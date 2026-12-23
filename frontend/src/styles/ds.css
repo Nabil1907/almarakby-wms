@@ -330,6 +330,17 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+/* Below the top bar, the page's buttons and a drawer's close button. Clicks go through to the page. */
+.ds-toasts[data-position^='top-'] {
+  top: 162px !important;
+  pointer-events: none;
+}
+/* On a phone the page's buttons drop under the title, so messages sit over the title instead. */
+@media (max-width: 600px) {
+  .ds-toasts[data-position^='top-'] {
+    top: 96px !important;
+  }
+}
 .ds-kpis {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
