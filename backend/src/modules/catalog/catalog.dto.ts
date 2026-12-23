@@ -2,8 +2,10 @@ import { TrackingMode } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -60,21 +62,31 @@ export class CreateColorDto {
   @Transform(upper) @Matches(CODE_PATTERN, { message: CODE_MESSAGE }) code!: string;
   @NameAr(1, 40) nameAr!: string;
   @NameEn(1, 40) nameEn!: string;
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @Matches(HEX_COLOR, { message: 'لون غير صالح' }) hex?: string | null;
+  @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, v) => v != null)
+  @Matches(HEX_COLOR, { message: 'لون غير صالح' })
+  hex?: string | null;
 }
 
 export class UpdateColorDto {
   @NameArOptional(1, 40) nameAr?: string;
   @NameEnPatch(1, 40) nameEn?: string;
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @Matches(HEX_COLOR, { message: 'لون غير صالح' }) hex?: string | null;
+  @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, v) => v != null)
+  @Matches(HEX_COLOR, { message: 'لون غير صالح' })
+  hex?: string | null;
 }
 
 /** Starts with a letter, then letters/digits/`-`, up to 12 characters (e.g. `TW` or `D2074`). */
 export const ITEM_BASE_CODE_PATTERN = /^[A-Z][A-Z0-9-]{0,11}$/;
-const ITEM_BASE_CODE_MESSAGE = 'كود الصنف الأساسي يبدأ بحرف ثم حروف أو أرقام أو شرطة، بحد أقصى 12 حرفًا';
+const ITEM_BASE_CODE_MESSAGE =
+  'كود الصنف الأساسي يبدأ بحرف ثم حروف أو أرقام أو شرطة، بحد أقصى 12 حرفًا';
 
 export class CreateItemBaseDto {
-  @Transform(upper) @Matches(ITEM_BASE_CODE_PATTERN, { message: ITEM_BASE_CODE_MESSAGE })
+  @Transform(upper)
+  @Matches(ITEM_BASE_CODE_PATTERN, { message: ITEM_BASE_CODE_MESSAGE })
   code!: string;
   @NameAr(2, 120) nameAr!: string;
   @NameEn(2, 120) nameEn!: string;
@@ -94,7 +106,10 @@ export class UpdateItemBaseDto {
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(200) spec?: string | null;
   @IsOptional() @IsUUID() stockUnitId?: string;
   @IsOptional() @IsUUID() purchaseUnitId?: string;
-  @IsOptional() @Transform(asString) @Matches(DECIMAL_6, { message: DECIMAL_6_MSG }) purchaseFactor?: string;
+  @IsOptional()
+  @Transform(asString)
+  @Matches(DECIMAL_6, { message: DECIMAL_6_MSG })
+  purchaseFactor?: string;
 }
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -105,23 +120,68 @@ const ITEM_CODE_MESSAGE = 'كود الصنف يجب أن يكون حروفًا �
 export class CreateItemDto {
   @NameAr(1, 80) variantNameAr!: string;
   @NameEn(1, 80) variantNameEn!: string;
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @Matches(HEX, { message: 'لون غير صالح' })
+  @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, v) => v != null)
+  @Matches(HEX, { message: 'لون غير صالح' })
   colorHex?: string | null;
   /** An admin may type the code instead of the generated `{base}-{NN}`; an import may bring its own. */
-  @IsOptional() @Transform(upper) @Matches(ITEM_CODE_PATTERN, { message: ITEM_CODE_MESSAGE }) code?: string;
+  @IsOptional()
+  @Transform(upper)
+  @Matches(ITEM_CODE_PATTERN, { message: ITEM_CODE_MESSAGE })
+  code?: string;
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(40) designNo?: string | null;
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @IsUUID() colorId?: string | null;
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @IsUUID() customerId?: string | null;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @IsUUID() colorId?:
+    string | null;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @IsUUID() customerId?:
+    string | null;
+  /** Fabric: the design it is printed or woven from. Its metres per kilo measure rolls received by weight. */
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @IsUUID() designId?:
+    string | null;
+  /** Company fabric only: where it comes from. */
+  @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, v) => v != null)
+  @IsIn(['EGYPTIAN', 'TURKISH', 'CHINESE'])
+  fabricOrigin?: 'EGYPTIAN' | 'TURKISH' | 'CHINESE' | null;
 }
 
 export class UpdateItemDto {
   @NameArOptional(1, 80) variantNameAr?: string;
   @NameEnPatch(1, 80) variantNameEn?: string;
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @Matches(HEX, { message: 'لون غير صالح' })
+  @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, v) => v != null)
+  @Matches(HEX, { message: 'لون غير صالح' })
   colorHex?: string | null;
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(40) designNo?: string | null;
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @IsUUID() colorId?: string | null;
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @IsUUID() customerId?: string | null;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @IsUUID() colorId?:
+    string | null;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @IsUUID() customerId?:
+    string | null;
+  /** Fabric: the design it is printed or woven from. Its metres per kilo measure rolls received by weight. */
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @IsUUID() designId?:
+    string | null;
+  /** Company fabric only: where it comes from. */
+  @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, v) => v != null)
+  @IsIn(['EGYPTIAN', 'TURKISH', 'CHINESE'])
+  fabricOrigin?: 'EGYPTIAN' | 'TURKISH' | 'CHINESE' | null;
+}
+
+export class AddSizesDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(40)
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value) ? value.map((v) => String(v).trim().toUpperCase()) : value,
+  )
+  @Matches(/^[A-Z0-9]{1,6}$/, {
+    each: true,
+    message: 'المقاس أرقام أو حروف إنجليزية بس، زي 48 أو XL',
+  })
+  sizes!: string[];
 }
 
 export class ItemListQuery extends ListQuery {
@@ -138,11 +198,17 @@ export class BaseListQuery extends ListQuery {
 
 export class MinLevelDto {
   @ValidateIf((_, v) => v !== null) @IsUUID() warehouseId!: string | null;
-  @Transform(asString) @Matches(/^\d{1,11}(\.\d{1,3})?$/, { message: 'الحد الأدنى رقم غير سالب' }) minQty!: string;
+  @Transform(asString)
+  @Matches(/^\d{1,11}(\.\d{1,3})?$/, { message: 'الحد الأدنى رقم غير سالب' })
+  minQty!: string;
 }
 
 export class SetMinLevelsDto {
-  @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => MinLevelDto) levels!: MinLevelDto[];
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => MinLevelDto)
+  levels!: MinLevelDto[];
 }
 
 export class SetItemLocationsDto {

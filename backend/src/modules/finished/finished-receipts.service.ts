@@ -177,7 +177,7 @@ export class FinishedReceiptsService {
   async reverse(id: string, reason: string) {
     const userId = this.ctx.requireUserId();
     const doc = await this.load(id);
-    await this.access.require('receipts.reverse', {
+    await this.access.require('finished.reverse', {
       factoryId: doc.factoryId,
       warehouseId: doc.warehouseId ?? undefined,
     });

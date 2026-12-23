@@ -334,18 +334,15 @@ describe('catalog (e2e)', () => {
       [
         'create base',
         () =>
-          http(app)
-            .post('/item-bases')
-            .set(admin.auth)
-            .send({
-              code: rndBaseCode(),
-              nameAr: rndName(),
-              nameEn: rndEn(),
-              categoryId: ref.fabric,
-              stockUnitId: ref.m,
-              purchaseUnitId: ref.m,
-              purchaseFactor: '1',
-            }),
+          http(app).post('/item-bases').set(admin.auth).send({
+            code: rndBaseCode(),
+            nameAr: rndName(),
+            nameEn: rndEn(),
+            categoryId: ref.fabric,
+            stockUnitId: ref.m,
+            purchaseUnitId: ref.m,
+            purchaseFactor: '1',
+          }),
       ],
       [
         'edit base',
@@ -433,5 +430,67 @@ describe('catalog (e2e)', () => {
     expect(row.before).toMatchObject({ nameAr: base.nameAr });
     expect(row.after).toMatchObject({ nameAr: 'اسم بعد التعديل' });
     expect(row.after).not.toHaveProperty('code'); // unchanged fields are not in the diff
+  });
+
+  it('adds the sizes of a finished style and colour once, and only there', async () => {
+    const finished = await prisma.category.findUniqueOrThrow({ where: { code: 'FINISHED' } });
+    const base = await newBase({
+      categoryId: finished.id,
+      stockUnitId: ref.pc,
+      purchaseUnitId: ref.pc,
+    });
+    const style = (
+      await http(app)
+        .post(`/item-bases/${base.id}/items`)
+        .set(admin.auth)
+        .send({ variantNameAr: 'كحلي', variantNameEn: 'Navy' })
+        .expect(201)
+    ).body;
+    const add = (id: string, sizes: string[], who = admin) =>
+      http(app).post(`/items/${id}/sizes`).set(who.auth).send({ sizes });
+    expect((await add(style.id, ['48', ' 50 '])).body).toHaveLength(2);
+    // Asking again for one it has adds only the new one.
+    const all = (await add(style.id, ['50', 'xl'])).body as {
+      id: string;
+      code: string;
+      size: string;
+    }[];
+    expect(all.map((s) => [s.size, s.code]).sort()).toEqual([
+      ['48', `${style.code}-48`],
+      ['50', `${style.code}-50`],
+      ['XL', `${style.code}-XL`],
+    ]);
+    expect((await add(all[0].id, ['52'])).body.code).toBe('NOT_A_STYLE');
+    await add(style.id, ['4 8']).expect(400);
+    await add(style.id, ['54'], gamal).expect(403);
+  });
+
+  it('links a fabric to its design and to one owner', async () => {
+    const base = await newBase();
+    const design = (
+      await http(app)
+        .post('/designs/resolve')
+        .set(admin.auth)
+        .send({ supplierDesignNo: `D-${rndBaseCode()}` })
+    ).body;
+    const customer = await prisma.customer.findFirstOrThrow();
+    const add = (extra: object) =>
+      http(app)
+        .post(`/item-bases/${base.id}/items`)
+        .set(admin.auth)
+        .send({ variantNameAr: rndName('لون'), variantNameEn: rndEn(), ...extra });
+    const own = await add({ designId: design.id, fabricOrigin: 'TURKISH' }).expect(201);
+    expect(own.body).toMatchObject({ designId: design.id, fabricOrigin: 'TURKISH' });
+    const theirs = await add({ customerId: customer.id }).expect(201);
+    expect((await add({ customerId: customer.id, fabricOrigin: 'CHINESE' })).body.code).toBe(
+      'TWO_OWNERS',
+    );
+    expect((await add({ designId: customer.id })).body.code).toBe('DESIGN_NOT_FOUND');
+    const patched = await http(app)
+      .patch(`/items/${theirs.body.id}`)
+      .set(admin.auth)
+      .send({ designId: design.id })
+      .expect(200);
+    expect(patched.body.designId).toBe(design.id);
   });
 });

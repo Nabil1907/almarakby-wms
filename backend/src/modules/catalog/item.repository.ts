@@ -269,6 +269,10 @@ export class ItemRepository extends BaseRepository {
     });
   }
 
+  async designExists(id: string): Promise<boolean> {
+    return (await this.db.design.count({ where: { id } })) > 0;
+  }
+
   /** The size SKUs of these style-colors. */
   findSizesOf(parentItemIds: string[]) {
     return this.db.item.findMany({

@@ -58,6 +58,7 @@ export class ItemsService {
       const base = await this.bases.findById(baseId);
       if (!base) throw notFound('الصنف الأساسي غير موجود');
       if (!base.isActive) throw badRequest('BASE_INACTIVE', 'الصنف الأساسي موقوف');
+      await this.checkFabric(dto);
       const dup = await this.items.findActiveVariant(baseId, dto.variantNameAr);
       if (dup)
         throw badRequest('VARIANT_EXISTS', 'يوجد صنف بنفس اللون أو المقاس في هذا الصنف الأساسي');
@@ -80,6 +81,8 @@ export class ItemsService {
         designNo: dto.designNo ?? null,
         colorId: dto.colorId ?? null,
         customerId: dto.customerId ?? null,
+        designId: dto.designId ?? null,
+        fabricOrigin: dto.fabricOrigin ?? null,
         searchText: buildSearchText(dto.variantNameAr, dto.variantNameEn, code, dto.designNo),
         createdById: this.ctx.userId,
       });
@@ -97,6 +100,11 @@ export class ItemsService {
   update(id: string, dto: UpdateItemDto) {
     return this.tx.run(async () => {
       const before = await this.row(id);
+      await this.checkFabric({
+        designId: dto.designId,
+        customerId: dto.customerId === undefined ? before.customerId : dto.customerId,
+        fabricOrigin: dto.fabricOrigin,
+      });
       const variantNameAr = dto.variantNameAr ?? before.variantNameAr;
       const variantNameEn = dto.variantNameEn ?? before.variantNameEn;
       const designNo = dto.designNo !== undefined ? dto.designNo : before.designNo;
@@ -113,6 +121,64 @@ export class ItemsService {
         after,
       });
       return after;
+    });
+  }
+
+  /** Fabric has one owner, a customer or the company, and a design that is registered. */
+  private async checkFabric(dto: Pick<CreateItemDto, 'designId' | 'customerId' | 'fabricOrigin'>) {
+    if (dto.customerId && dto.fabricOrigin)
+      throw badRequest(
+        'TWO_OWNERS',
+        'القماش يا إما لعميل يا إما بتاع المصنع',
+        undefined,
+        "Fabric is either a customer's or the company's own",
+      );
+    if (dto.designId && !(await this.items.designExists(dto.designId)))
+      throw badRequest('DESIGN_NOT_FOUND', 'التصميم غير موجود', undefined, 'Design not found');
+  }
+
+  /** The sizes a finished style and colour is made in. Each is an item of its own; sizes it has are left alone. */
+  addSizes(id: string, sizes: string[]) {
+    return this.tx.run(async () => {
+      const [style] = await this.items.findByIdsWithCategory([id]);
+      if (!style) throw notFound('الصنف غير موجود');
+      if (style.base.category.code !== 'FINISHED' || style.parentItemId)
+        throw badRequest(
+          'NOT_A_STYLE',
+          'المقاسات بتتضاف على موديل ولون من المنتج التام بس',
+          undefined,
+          'Sizes are added to a finished style and colour only',
+        );
+      await this.bases.lock(style.baseId);
+      const have = new Set((await this.items.findSizesOf([id])).map((s) => s.size));
+      for (const size of new Set(sizes)) {
+        if (have.has(size)) continue;
+        const code = `${style.code}-${size}`;
+        if (await this.items.findByCode(code))
+          throw conflict('CODE_EXISTS', `كود الصنف ${code} مستخدم من قبل`);
+        const variantNameAr = `${style.variantNameAr} ${size}`;
+        const variantNameEn = `${style.variantNameEn} ${size}`;
+        const after = await this.items.create({
+          code,
+          baseId: style.baseId,
+          parentItemId: id,
+          size,
+          variantNameAr,
+          variantNameEn,
+          colorHex: style.colorHex,
+          colorId: style.colorId,
+          searchText: buildSearchText(variantNameAr, variantNameEn, code),
+          createdById: this.ctx.userId,
+        });
+        await this.audit.record({
+          action: ACTION,
+          entityType: 'Item',
+          entityId: after.id,
+          before: null,
+          after,
+        });
+      }
+      return this.items.findSizesOf([id]);
     });
   }
 

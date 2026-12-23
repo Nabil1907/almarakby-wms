@@ -116,8 +116,8 @@ export const PERMISSIONS = {
   },
   'finished.reverse': {
     module: 'finished',
-    nameAr: 'عكس إذن صرف بضاعة جاهزة',
-    nameEn: 'Reverse a finished goods issue',
+    nameAr: 'عكس إذن صرف أو استلام بضاعة جاهزة',
+    nameEn: 'Reverse a finished goods issue or receipt',
   },
   'finished.view': {
     module: 'finished',
