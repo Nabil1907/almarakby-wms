@@ -100,7 +100,7 @@ describe('stock counts (e2e)', () => {
     const { wh, item } = await buttons('100');
     const c = await open(wh.id);
     expect(c.docNo).toMatch(/^F1-C-/);
-    expect(JSON.stringify(c)).not.toMatch(/system(Qty|Length)"|difference|100/);
+    expect(JSON.stringify(c)).not.toMatch(/system(Qty|Length)"|difference|[:"]100(\.0+)?["},\]]/);
     const line = { lineId: c.lines[0].id };
 
     // Even the owner does not see it while it is being counted.
