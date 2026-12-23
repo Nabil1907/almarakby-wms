@@ -8,6 +8,7 @@ import { setAccessToken } from '../../../lib/api';
 import { authStore } from '../../../lib/auth-store';
 import { AdminItemsRoute } from './items';
 import { AdminPartiesRoute, PartyDrawer } from './parties';
+import { StructureRoute } from './structure';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const wrap = (ui: React.ReactNode) => (
@@ -114,5 +115,35 @@ describe('الكل in the active filter', () => {
     render(wrap(page));
     await waitFor(() => expect(calls.some((c) => c.includes(`${path}?`))).toBe(true));
     expect(calls.find((c) => c.includes(`${path}?`))).toContain('active=all');
+  });
+});
+
+describe('a new factory', () => {
+  it('shows up in the scope pickers straight away', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        calls.push(url);
+        if (url.endsWith('/me')) return json(200, { id: 'u1', isSuperAdmin: true });
+        if (url.includes('/me/permissions'))
+          return json(200, [
+            { key: 'warehouses.manage', scopes: [{ type: 'ALL' }], viaDelegation: false },
+          ]);
+        if (url.includes('/meta/scopes')) return json(200, { factories: [], warehouses: [] });
+        if (url.includes('/structure/tree')) return json(200, { factories: [] });
+        return json(201, { id: 'f1' });
+      }),
+    );
+    await authStore.loadUser();
+    render(wrap(<StructureRoute />));
+    fireEvent.click(await screen.findByText('+ مصنع'));
+    fireEvent.change(await screen.findByLabelText(/^الكود/), { target: { value: 'F1' } });
+    fireEvent.change(screen.getByLabelText('الاسم بالعربي'), { target: { value: 'الوراق' } });
+    fireEvent.change(screen.getByLabelText('الاسم بالإنجليزي'), { target: { value: 'Warraq' } });
+    const scopes = () => calls.filter((c) => c.includes('/meta/scopes')).length;
+    const before = scopes();
+    fireEvent.click(screen.getByText('احفظ'));
+    await waitFor(() => expect(scopes()).toBe(before + 1));
   });
 });

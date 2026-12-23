@@ -24,7 +24,7 @@ import {
 import { NameFields } from '../../../components/name-fields';
 import { initNames, nameBody, namesOk, useName, type NamePair } from '../../../lib/name';
 import { notifyOk } from '../../../lib/notify';
-import { usePermission } from '../../../lib/permissions';
+import { SCOPES_QUERY_KEY, usePermission } from '../../../lib/permissions';
 
 const t = S.md;
 const kindOptions = () =>
@@ -157,7 +157,10 @@ function useSave(onClose: () => void) {
   return (fn: () => Promise<unknown>) => ({
     mutationFn: fn,
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: MD_KEY });
+      // The factory and warehouse pickers (users, filters) read the scopes, not the tree.
+      await Promise.all(
+        [MD_KEY, SCOPES_QUERY_KEY].map((queryKey) => qc.invalidateQueries({ queryKey })),
+      );
       notifyOk(t.saved);
       onClose();
     },
