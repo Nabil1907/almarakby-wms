@@ -1,22 +1,43 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Ltr } from '../components/doc-no';
 import { Can } from '../components/can';
+import { ConfirmDialog } from '../components/confirm-dialog';
 import { DataTable, type Col } from '../components/data-table';
 import { FilterToolbar, useUrlFilters } from '../components/filter-toolbar';
 import { InfoGrid } from '../components/info-grid';
+import { DrawerPending } from '../components/load-error';
 import { PageHeader } from '../components/page-header';
+import { PrintButton } from '../components/print-button';
 import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
+import { QtyInput } from '../components/qty-input';
+import { useFabricOrders } from '../lib/fabric';
 import { S } from '../i18n';
-import { closeSeries, openSeries, recordSeriesVariance, useSeries, useSeriesList, type SeriesRow, type VarianceReason } from '../lib/finished';
-import { formatDateTime } from '../lib/format';
-import { useTree } from '../lib/master-data';
-import { useName } from '../lib/name';
+import {
+  closeSeries,
+  openSeries,
+  recordSeriesVariance,
+  useSeries,
+  useSeriesList,
+  type SeriesDetail,
+  type SeriesRow,
+  type VarianceReason,
+} from '../lib/finished';
+import { formatDateTime, formatQty } from '../lib/format';
+import { useCustomers, useTree } from '../lib/master-data';
+import { useItemName, useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
-import { usePermission } from '../lib/permissions';
+import { useAnyPermission, usePermission } from '../lib/permissions';
 
 const m = () => S.fin.m;
-const REASONS: VarianceReason[] = ['STILL_IN_PRODUCTION', 'CUTTING_WASTE', 'PRODUCTION_WASTE', 'OTHER'];
+const REASONS: VarianceReason[] = [
+  'STILL_IN_PRODUCTION',
+  'CUTTING_WASTE',
+  'PRODUCTION_WASTE',
+  'OTHER',
+];
 
 export function SeriesRoute() {
   const f = useUrlFilters();
@@ -24,15 +45,33 @@ export function SeriesRoute() {
   const { data: tree } = useTree('true');
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const { data: rows, isLoading } = useSeriesList({ factoryId: f.get('factoryId'), status: f.get('status') });
+  const {
+    data: rows,
+    isLoading,
+    error,
+  } = useSeriesList({ factoryId: f.get('factoryId'), status: f.get('status') });
   const factories = tree?.factories ?? [];
 
   const cols: Col<SeriesRow>[] = [
     { id: 'no', header: m().series, cell: (r) => <b>{r.displayNo}</b> },
     { id: 'factory', header: m().factory, cell: (r) => name(r.factory) },
     { id: 'customer', header: m().customer, cell: (r) => (r.customer ? name(r.customer) : '—') },
-    { id: 'at', header: S.ds.cols.date, sortValue: (r) => r.createdAt, cell: (r) => formatDateTime(r.createdAt) },
-    { id: 'st', header: S.ds.cols.status, cell: (r) => <StatusChip tone={r.isClosed ? 'muted' : 'ok'} label={r.isClosed ? m().seriesClosed : m().seriesOpen} /> },
+    {
+      id: 'at',
+      header: S.ds.cols.date,
+      sortValue: (r) => r.createdAt,
+      cell: (r) => formatDateTime(r.createdAt),
+    },
+    {
+      id: 'st',
+      header: S.ds.cols.status,
+      cell: (r) => (
+        <StatusChip
+          tone={r.isClosed ? 'muted' : 'ok'}
+          label={r.isClosed ? m().seriesClosed : m().seriesOpen}
+        />
+      ),
+    },
   ];
 
   return (
@@ -40,15 +79,42 @@ export function SeriesRoute() {
       <PageHeader
         title={S.fin.pages.series[0]}
         subtitle={S.fin.pages.series[1]}
-        actions={<Can perm="series.manage"><button type="button" className="ds-btn primary" onClick={() => setCreating(true)}>{m().openSeries}</button></Can>}
+        actions={
+          <Can perm="series.manage">
+            <button type="button" className="ds-btn primary" onClick={() => setCreating(true)}>
+              {m().openSeries}
+            </button>
+          </Can>
+        }
       />
       <FilterToolbar
+        searchKey={null}
         filters={[
-          { key: 'factoryId', label: m().factory, allLabel: S.ds.all, options: factories.map((f2) => ({ value: f2.id, label: name(f2) })) },
-          { key: 'status', label: S.ds.cols.status, allLabel: S.ds.all, options: [{ value: 'open', label: m().seriesOpen }, { value: 'closed', label: m().seriesClosed }] },
+          {
+            key: 'factoryId',
+            label: m().factory,
+            allLabel: S.ds.all,
+            options: factories.map((f2) => ({ value: f2.id, label: name(f2) })),
+          },
+          {
+            key: 'status',
+            label: S.ds.cols.status,
+            allLabel: S.ds.all,
+            options: [
+              { value: 'open', label: m().seriesOpen },
+              { value: 'closed', label: m().seriesClosed },
+            ],
+          },
         ]}
       />
-      <DataTable columns={cols} rows={rows ?? []} rowKey={(r) => r.id} loading={isLoading} onOpen={(r) => setOpen(r.id)} />
+      <DataTable
+        columns={cols}
+        rows={rows ?? []}
+        rowKey={(r) => r.id}
+        loading={isLoading}
+        error={error}
+        onOpen={(r) => setOpen(r.id)}
+      />
       {open && <SeriesDrawer id={open} onClose={() => setOpen(null)} />}
       {creating && <NewSeries onClose={() => setCreating(false)} />}
     </>
@@ -58,14 +124,20 @@ export function SeriesRoute() {
 function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const qc = useQueryClient();
   const name = useName();
-  const { data: s } = useSeries(id);
-  const canReconcile = usePermission('series.reconcile', s ? { factoryId: s.factoryId } : undefined);
+  const itemName = useItemName();
+  const { data: s, error } = useSeries(id);
+  const canReconcile = usePermission(
+    'series.reconcile',
+    s ? { factoryId: s.factoryId } : undefined,
+  );
   const [recording, setRecording] = useState<string | null>(null);
   const [reason, setReason] = useState<VarianceReason>('OTHER');
   const [qty, setQty] = useState('');
   const [note, setNote] = useState('');
+  // More pieces than planned are not waste or still in production: only "other" explains them.
+  const surplus = !!s?.reconciliation.some((r) => r.itemId === recording && r.unexplained < 0);
 
-  if (!s) return <SideDrawer open onClose={onClose} title="…"><div className="ds-skel" style={{ height: 160 }} /></SideDrawer>;
+  if (!s) return <DrawerPending onClose={onClose} error={error} />;
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['series'] });
 
@@ -75,29 +147,46 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       open
       onClose={onClose}
       title={s.displayNo}
-      chip={<StatusChip tone={s.isClosed ? 'muted' : 'ok'} label={s.isClosed ? m().seriesClosed : m().seriesOpen} />}
+      chip={
+        <StatusChip
+          tone={s.isClosed ? 'muted' : 'ok'}
+          label={s.isClosed ? m().seriesClosed : m().seriesOpen}
+        />
+      }
       footer={
-        canReconcile && !s.isClosed ? (
-          <button
-            type="button"
-            className="ds-btn ok"
-            onClick={async () => {
-              try {
-                await closeSeries(s.id);
-                notifyOk(m().closeSeries);
-                await refresh();
-                onClose();
-              } catch (e) {
-                notifyError(e);
-              }
-            }}
-          >
-            {m().closeSeries}
-          </button>
-        ) : null
+        <>
+          <PrintButton
+            path={`/series/${s.id}/pdf`}
+            fileName={s.displayNo}
+            perms={['series.reconcile', 'series.manage', 'series.view']}
+          />
+          {canReconcile && !s.isClosed && (
+            <button
+              type="button"
+              className="ds-btn ok"
+              onClick={async () => {
+                try {
+                  await closeSeries(s.id);
+                  notifyOk(m().closeSeries);
+                  await refresh();
+                  onClose();
+                } catch (e) {
+                  notifyError(e);
+                }
+              }}
+            >
+              {m().closeSeries}
+            </button>
+          )}
+        </>
       }
     >
-      <InfoGrid items={[{ label: m().factory, value: name(s.factory) }, ...(s.customer ? [{ label: m().customer, value: name(s.customer) }] : [])]} />
+      <InfoGrid
+        items={[
+          { label: m().factory, value: name(s.factory) },
+          ...(s.customer ? [{ label: m().customer, value: name(s.customer) }] : []),
+        ]}
+      />
       <div className="ds-tbl short" style={{ marginTop: 10 }}>
         <table>
           <thead>
@@ -112,14 +201,29 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           <tbody>
             {s.reconciliation.map((r) => (
               <tr key={r.itemId}>
-                <td>{r.itemId.slice(0, 8)}</td>
+                <td>
+                  {r.item
+                    ? `${itemName(r.item)}${r.item.size ? ` · ${m().size} ${r.item.size}` : ''}`
+                    : '—'}
+                </td>
                 <td className="num">{r.planned}</td>
                 <td className="num">{r.received}</td>
-                <td className={`num${r.unexplained !== 0 ? ' ds-neg' : ''}`}>{r.unexplained}</td>
+                <td className={`num${r.unexplained !== 0 ? ' ds-neg' : ''}`}>
+                  <Ltr>{r.unexplained}</Ltr>
+                </td>
                 {canReconcile && !s.isClosed && (
                   <td>
                     {r.unexplained !== 0 && (
-                      <button type="button" className="ds-btn ghost sm" onClick={() => setRecording(r.itemId)}>{m().recordVariance}</button>
+                      <button
+                        type="button"
+                        className="ds-btn ghost sm"
+                        onClick={() => {
+                          setRecording(r.itemId);
+                          setReason('OTHER');
+                        }}
+                      >
+                        {m().recordVariance}
+                      </button>
                     )}
                   </td>
                 )}
@@ -128,22 +232,42 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           </tbody>
         </table>
       </div>
+      <FabricAtCutting series={s} canWriteOff={canReconcile} onSaved={refresh} />
       {recording && (
         <div className="ds-form" style={{ marginTop: 12 }}>
           <label className="ds-fsel">
             <span>{m().reason}</span>
-            <select className="ds-input" value={reason} onChange={(e) => setReason(e.target.value as VarianceReason)}>
-              {REASONS.map((r) => <option key={r} value={r}>{m()[r]}</option>)}
+            <select
+              className="ds-input"
+              value={reason}
+              onChange={(e) => setReason(e.target.value as VarianceReason)}
+            >
+              {(surplus ? (['OTHER'] as const) : REASONS).map((r) => (
+                <option key={r} value={r}>
+                  {m()[r]}
+                </option>
+              ))}
             </select>
           </label>
-          <label className="ds-fsel"><span>{m().qty}</span><input className="ds-input" value={qty} onChange={(e) => setQty(e.target.value)} /></label>
-          <label className="ds-fsel"><span>{m().note}</span><input className="ds-input" value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          <label className="ds-fsel">
+            <span>{m().qty}</span>
+            <input className="ds-input" value={qty} onChange={(e) => setQty(e.target.value)} />
+          </label>
+          <label className="ds-fsel">
+            <span>{m().note}</span>
+            <input className="ds-input" value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
           <button
             type="button"
             className="ds-btn primary"
             onClick={async () => {
               try {
-                await recordSeriesVariance(s.id, { itemId: recording, reason, qty: Number(qty), note: note || undefined });
+                await recordSeriesVariance(s.id, {
+                  itemId: recording,
+                  reason,
+                  qty: Number(qty),
+                  note: note || undefined,
+                });
                 notifyOk(m().recordVariance);
                 setRecording(null);
                 setQty('');
@@ -162,17 +286,160 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
+/** Fabric cut for the series: what is still at cutting comes back or is written off before it closes. */
+function FabricAtCutting({
+  series: s,
+  canWriteOff,
+  onSaved,
+}: {
+  series: SeriesDetail;
+  canWriteOff: boolean;
+  onSaved: () => Promise<unknown>;
+}) {
+  const navigate = useNavigate();
+  const name = useName();
+  const itemName = useItemName();
+  const mayIssue = useAnyPermission(['fabric.issue']);
+  const mayReturn = useAnyPermission(['fabric.return_from_cutting']);
+  const [row, setRow] = useState<SeriesDetail['fabric'][number] | null>(null);
+  const [qty, setQty] = useState('');
+  const t = S.fab.m;
+  const left = Number(row?.outstanding ?? 0);
+  const waiting = s.fabric.some((f) => Number(f.outstanding) > 0);
+  const writeOff = async () => {
+    try {
+      await recordSeriesVariance(s.id, {
+        itemId: row!.itemId,
+        reason: 'FABRIC_CONSUMED',
+        qty: Number(qty),
+      });
+      notifyOk(t.writeOff);
+      await onSaved();
+    } catch (e) {
+      notifyError(e);
+    }
+  };
+  return (
+    <section style={{ marginTop: 18 }}>
+      <div className="ds-row" style={{ justifyContent: 'space-between' }}>
+        <b>{t.floorTitle}</b>
+        {!s.isClosed && (
+          <span className="ds-row">
+            {mayIssue && (
+              <button
+                type="button"
+                className="ds-btn sm"
+                onClick={() => navigate(`/fabric/issues/new?kind=TO_CUTTING&seriesId=${s.id}`)}
+              >
+                {t.issueToCutting}
+              </button>
+            )}
+            {mayReturn && waiting && (
+              <button
+                type="button"
+                className="ds-btn sm"
+                onClick={() => navigate(`/fabric/cutting-returns/new?seriesId=${s.id}`)}
+              >
+                {t.newCuttingReturn}
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+      {s.fabric.length === 0 ? (
+        <p className="ds-muted ds-small">{t.floorEmpty}</p>
+      ) : (
+        <div className="ds-tbl short" style={{ marginTop: 8 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>{t.item}</th>
+                <th className="num">{t.issued}</th>
+                <th className="num">{t.backFromCutting}</th>
+                <th className="num">{t.consumed}</th>
+                <th className="num">{t.onFloor}</th>
+                {canWriteOff && !s.isClosed && <th />}
+              </tr>
+            </thead>
+            <tbody>
+              {s.fabric.map((f) => (
+                <tr key={f.itemId}>
+                  <td>{f.item ? itemName(f.item) : '—'}</td>
+                  <td className="num">{formatQty(f.issued)}</td>
+                  <td className="num">{formatQty(f.returned)}</td>
+                  <td className="num">{formatQty(f.consumed)}</td>
+                  <td className={`num${Number(f.outstanding) !== 0 ? ' ds-neg' : ''}`}>
+                    <b>{formatQty(f.outstanding)}</b>
+                  </td>
+                  {canWriteOff && !s.isClosed && (
+                    <td>
+                      {Number(f.outstanding) > 0 && (
+                        <button
+                          type="button"
+                          className="ds-btn ghost sm"
+                          onClick={() => {
+                            setRow(f);
+                            setQty(String(Number(f.outstanding)));
+                          }}
+                        >
+                          {t.writeOff}
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!s.isClosed && waiting && <p className="ds-muted ds-small">{t.floorNote}</p>}
+      <ConfirmDialog
+        open={!!row}
+        onClose={() => setRow(null)}
+        title={t.writeOff}
+        message={
+          <>
+            {t.writeOffWhy(formatQty(left))}
+            <QtyInput
+              label={t.total}
+              unit={name(row?.item?.base.stockUnit)}
+              value={qty}
+              onChange={setQty}
+            />
+          </>
+        }
+        confirmLabel={t.writeOff}
+        ready={Number(qty) > 0 && Number(qty) <= left}
+        onConfirm={writeOff}
+      />
+    </section>
+  );
+}
+
 function NewSeries({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const name = useName();
   const { data: tree } = useTree('true');
+  const { data: customers } = useCustomers();
   const [factoryId, setFactoryId] = useState('');
+  const [customerId, setCustomerId] = useState('');
+  const [orderId, setOrderId] = useState('');
+  const seesOrders = useAnyPermission(['fabric_orders.manage']);
+  const { data: orders } = useFabricOrders(
+    { factoryId, status: 'OPEN' },
+    seesOrders && !!factoryId,
+  );
   const [saving, setSaving] = useState(false);
   const save = async () => {
     if (!factoryId) return;
     setSaving(true);
     try {
-      await openSeries({ factoryId });
+      await openSeries({
+        factoryId,
+        customerId: customerId || null,
+        customerFabricOrderId: orderId || null,
+      });
       notifyOk(m().openSeries);
       await qc.invalidateQueries({ queryKey: ['series'] });
       onClose();
@@ -183,12 +450,79 @@ function NewSeries({ onClose }: { onClose: () => void }) {
     }
   };
   return (
-    <SideDrawer open onClose={onClose} title={m().openSeries} footer={<button type="button" className="ds-btn primary" disabled={saving} onClick={() => void save()}>{S.common.save}</button>}>
+    <SideDrawer
+      open
+      onClose={onClose}
+      title={m().openSeries}
+      footer={
+        <button
+          type="button"
+          className="ds-btn primary"
+          disabled={saving}
+          onClick={() => void save()}
+        >
+          {S.common.save}
+        </button>
+      }
+    >
       <label className="ds-fsel">
         <span>{m().factory}</span>
-        <select className="ds-input" value={factoryId} onChange={(e) => setFactoryId(e.target.value)}>
+        <select
+          className="ds-input"
+          value={factoryId}
+          onChange={(e) => {
+            setFactoryId(e.target.value);
+            setOrderId('');
+          }}
+        >
           <option value="">—</option>
-          {(tree?.factories ?? []).map((f) => <option key={f.id} value={f.id}>{name(f)}</option>)}
+          {(tree?.factories ?? []).map((f) => (
+            <option key={f.id} value={f.id}>
+              {name(f)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {(orders?.items.length ?? 0) > 0 && (
+        <label className="ds-fsel">
+          <span>
+            {S.fab.m.fromOrder} ({S.ds.m.optional})
+          </span>
+          <select
+            className="ds-input"
+            value={orderId}
+            onChange={(e) => {
+              setOrderId(e.target.value);
+              // The series takes the order's customer.
+              const order = orders!.items.find((o) => o.id === e.target.value);
+              if (order) setCustomerId(order.customerId);
+            }}
+          >
+            <option value="">—</option>
+            {orders!.items.map((o) => (
+              <option key={o.id} value={o.id}>
+                {[o.displayNo, name(o.customer), o.model].filter(Boolean).join(' · ')}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="ds-fsel">
+        <span>
+          {m().customer} ({S.ds.m.optional})
+        </span>
+        <select
+          className="ds-input"
+          value={customerId}
+          disabled={!!orderId}
+          onChange={(e) => setCustomerId(e.target.value)}
+        >
+          <option value="">—</option>
+          {(customers?.items ?? []).map((c) => (
+            <option key={c.id} value={c.id}>
+              {name(c)}
+            </option>
+          ))}
         </select>
       </label>
     </SideDrawer>

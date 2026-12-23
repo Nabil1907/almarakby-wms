@@ -3,7 +3,16 @@ import { join } from 'node:path';
 import { HtmlPdfRenderer } from './html-pdf-renderer';
 
 const SAMPLES_DIR = join(__dirname, '..', '..', '..', '..', 'docs', 'print-templates', 'samples');
-const DOCS = ['fabric-receipt', 'fabric-issue', 'series-card', 'finished-receipt', 'finished-issue', 'invoice', 'delivery-note', 'transfer'];
+const DOCS = [
+  'fabric-receipt',
+  'fabric-issue',
+  'series-card',
+  'finished-receipt',
+  'finished-issue',
+  'invoice',
+  'delivery-note',
+  'transfer',
+];
 const NO_PRICE_DOCS = DOCS.filter((d) => d !== 'invoice' && d !== 'delivery-note');
 
 function sample(name: string): Record<string, unknown> {
@@ -20,7 +29,8 @@ describe('HtmlPdfRenderer', () => {
     expect((html.match(/class="sheet"/g) ?? []).length).toBe(copies);
     const doc = data.doc as { number: string };
     expect(html).toContain(doc.number);
-    for (const c of (data.copies as ({ labelAr: string; labelEn: string } | null)[] | undefined) ?? []) {
+    for (const c of (data.copies as ({ labelAr: string; labelEn: string } | null)[] | undefined) ??
+      []) {
       if (c?.labelAr) expect(html).toContain(c.labelAr);
     }
   });
@@ -32,11 +42,14 @@ describe('HtmlPdfRenderer', () => {
     expect(html.match(/class="tag"/g) ?? []).toHaveLength(1); // only the labelled copy gets a tag
   });
 
-  it.each(NO_PRICE_DOCS)('%s never contains a price, even though it is not asked for one', (name) => {
-    const data = sample(name);
-    const html = renderer.buildHtml(name, data);
-    expect(html).not.toMatch(/unitPrice|pieces.*price/i);
-  });
+  it.each(NO_PRICE_DOCS)(
+    '%s never contains a price, even though it is not asked for one',
+    (name) => {
+      const data = sample(name);
+      const html = renderer.buildHtml(name, data);
+      expect(html).not.toMatch(/unitPrice|pieces.*price/i);
+    },
+  );
 
   it('the invoice and delivery-note show prices and the amount in words', () => {
     for (const name of ['invoice', 'delivery-note']) {
@@ -55,6 +68,27 @@ describe('HtmlPdfRenderer', () => {
   it('pads short tables with empty ruled rows (blank helper)', () => {
     const html = renderer.buildHtml('fabric-receipt', sample('fabric-receipt'));
     expect(html).toContain('class="empty"');
+  });
+
+  it('a supplier return totals under the total column, and an unknown length is a dash, never 0', () => {
+    const line = {
+      itemName: 'صوف',
+      code: 'TW-01',
+      rolls: [20],
+      totalMeters: 20,
+      reason: 'لون غلط',
+    };
+    const render = (l: object) =>
+      renderer.buildHtml('supplier-return', {
+        ...sample('fabric-issue'),
+        lines: [{ ...line, ...l }],
+      });
+    expect(render({})).toMatch(
+      /<td colspan="6" class="label">الإجمالي<\/td>\s*<td class="c num">20<\/td>\s*<td><\/td>/,
+    );
+    const unknown = render({ rolls: [], totalMeters: 0 });
+    expect(unknown).toContain('<b>—</b>');
+    expect(unknown).toMatch(/<td class="c num">—<\/td>/);
   });
 
   // The full pixel-perfect proof (HTML -> real PDF -> rasterized PNG, pixel-diffed against

@@ -36,8 +36,10 @@ export const MESSAGES_EN: Record<string, string> = {
   EMPTY_FILE: 'The file has no data',
   FACTORY_INACTIVE: 'The factory is inactive. Activate it first',
   FACTORY_NOT_FOUND: 'The factory was not found or is inactive',
-  FACTORY_HAS_ACTIVE_WAREHOUSES: 'A factory with active warehouses cannot be deactivated. Deactivate its warehouses first',
-  FIELD_LOCKED: 'This field cannot be changed because the record is used by stock movements or documents',
+  FACTORY_HAS_ACTIVE_WAREHOUSES:
+    'A factory with active warehouses cannot be deactivated. Deactivate its warehouses first',
+  FIELD_LOCKED:
+    'This field cannot be changed because the record is used by stock movements or documents',
   IMPORT_COMMIT_FAILED: 'The import failed. Nothing was written',
   INVALID_FACTOR: 'The purchase factor is invalid',
   INVALID_PHONE: 'The phone number is invalid',
@@ -48,7 +50,7 @@ export const MESSAGES_EN: Record<string, string> = {
   MISSING_COLUMNS: 'Required columns are missing from the file. Download the template again',
   NO_FILE: 'No file was uploaded',
   NOTHING_TO_IMPORT: 'There are no valid rows to import',
-  OWNER_ROLE_LOCKED: 'The owner role cannot be changed',
+  ADMIN_ROLE_LOCKED: 'The System Admin role cannot be changed',
   POSSIBLE_DUPLICATE: 'A record with the same name or phone number exists. Is it the same one?',
   ROLE_ALREADY_ASSIGNED: 'This role is already assigned to the user in that scope',
   ROLE_CODE_TAKEN: 'This role code is already used',

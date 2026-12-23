@@ -1,8 +1,3 @@
-import type { Prisma } from '@prisma/client';
-import type { PrismaService } from '../../prisma/prisma.service';
-
-export type Db = Prisma.TransactionClient | PrismaService;
-
 /** `list` makes the template add a dropdown for the column, filled from the database. */
 export interface ImportColumn {
   key: string;
@@ -39,10 +34,12 @@ export interface Importer<P extends { row: number }> {
   columns: ImportColumn[];
   /** Checks every row without writing. Valid rows come back normalised, ready for `commit`.
    *  `userCtx` is only used by importers whose rows need a per-row permission check. */
-  validate(rows: RawRow[], db: Db, userCtx?: ImportUserCtx): Promise<{ valid: P[]; errors: ImportRowError[] }>;
-  /** Writes inside the caller's transaction. Throws ImportCommitError when a row no longer fits. */
+  validate(
+    rows: RawRow[],
+    userCtx?: ImportUserCtx,
+  ): Promise<{ valid: P[]; errors: ImportRowError[] }>;
+  /** Writes; the caller runs it inside a transaction. Throws ImportCommitError when a row no longer fits. */
   commit(
-    tx: Prisma.TransactionClient,
     rows: P[],
     userId: string | undefined,
     userCtx?: ImportUserCtx,

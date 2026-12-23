@@ -3,7 +3,20 @@ import { PrismaClient } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import { auditCount, createApp, http, login, rndBaseCode } from './helpers';
 
-const HEADERS = ['كود الصنف الأساسي', 'اسم الصنف الأساسي', 'اسم الصنف الأساسي بالإنجليزي', 'النوع', 'وحدة المخزون', 'وحدة الشراء', 'معامل الشراء', 'المنشأ', 'المواصفات', 'اللون أو المقاس', 'اللون أو المقاس بالإنجليزي', 'الحد الأدنى'];
+const HEADERS = [
+  'كود الصنف الأساسي',
+  'اسم الصنف الأساسي',
+  'اسم الصنف الأساسي بالإنجليزي',
+  'النوع',
+  'وحدة المخزون',
+  'وحدة الشراء',
+  'معامل الشراء',
+  'المنشأ',
+  'المواصفات',
+  'اللون أو المقاس',
+  'اللون أو المقاس بالإنجليزي',
+  'الحد الأدنى',
+];
 
 async function xlsx(rows: (string | number)[][], headers = HEADERS): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
@@ -16,12 +29,12 @@ async function xlsx(rows: (string | number)[][], headers = HEADERS): Promise<Buf
 describe('Excel import (e2e)', () => {
   let app: INestApplication;
   const prisma = new PrismaClient();
-  let owner: Awaited<ReturnType<typeof login>>;
+  let admin: Awaited<ReturnType<typeof login>>;
   let keeper: Awaited<ReturnType<typeof login>>;
 
   beforeAll(async () => {
     app = await createApp();
-    owner = await login(app, 'owner');
+    admin = await login(app, 'admin');
     keeper = await login(app, 'keeper1');
   });
   afterAll(async () => {
@@ -29,18 +42,25 @@ describe('Excel import (e2e)', () => {
     await prisma.$disconnect();
   });
 
-  const upload = (type: string, buf: Buffer, auth = owner.auth) =>
+  const upload = (type: string, buf: Buffer, auth = admin.auth) =>
     http(app).post(`/import/${type}/validate`).set(auth).attach('file', buf, 'items.xlsx');
 
   it('the template has Arabic headers, an instructions sheet and dropdowns', async () => {
-    const res = await http(app).get('/import/items/template').set(owner.auth).buffer().parse((r, cb) => {
-      const chunks: Buffer[] = [];
-      r.on('data', (c: Buffer) => chunks.push(c));
-      r.on('end', () => cb(null, Buffer.concat(chunks)));
-    }).expect(200);
+    const res = await http(app)
+      .get('/import/items/template')
+      .set(admin.auth)
+      .buffer()
+      .parse((r, cb) => {
+        const chunks: Buffer[] = [];
+        r.on('data', (c: Buffer) => chunks.push(c));
+        r.on('end', () => cb(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(res.body as unknown as ExcelJS.Buffer);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(expect.arrayContaining(['تعليمات', 'البيانات']));
+    expect(wb.worksheets.map((w) => w.name)).toEqual(
+      expect.arrayContaining(['تعليمات', 'البيانات']),
+    );
     const data = wb.getWorksheet('البيانات')!;
     expect(data.getRow(1).values).toEqual(expect.arrayContaining(HEADERS));
     expect(data.getCell('D2').dataValidation.type).toBe('list');
@@ -50,7 +70,20 @@ describe('Excel import (e2e)', () => {
   it('20 rows with 4 bad ones: exactly those 4 errors; commit writes 16 items and one audit row', async () => {
     const codes = Array.from({ length: 20 }, () => rndBaseCode());
     const uniq = [...new Set(codes)];
-    const rows: (string | number)[][] = Array.from({ length: 20 }, (_, i) => [`${uniq[i % uniq.length]}`, `صنف ${i}`, `Item ${i}`, 'أقمشة', 'متر', '', '', 'تركيا', '', `لون ${i}`, `Colour ${i}`, 10]);
+    const rows: (string | number)[][] = Array.from({ length: 20 }, (_, i) => [
+      `${uniq[i % uniq.length]}`,
+      `صنف ${i}`,
+      `Item ${i}`,
+      'أقمشة',
+      'متر',
+      '',
+      '',
+      'تركيا',
+      '',
+      `لون ${i}`,
+      `Colour ${i}`,
+      10,
+    ]);
     // Make every row its own base so a bad row cannot disturb a good one.
     const bases = new Set<string>();
     while (bases.size < 20) bases.add(rndBaseCode());
@@ -73,17 +106,23 @@ describe('Excel import (e2e)', () => {
     expect(await prisma.itemBase.count({ where: { code: { in: [...bases] } } })).toBe(0); // validate writes nothing
 
     const before = await auditCount(prisma);
-    const c = await http(app).post(`/import/${v.body.id}/commit`).set(owner.auth).expect(200);
-    expect(c.body).toMatchObject({ status: 'COMMITTED', summary: { rows: 16, itemsCreated: 16, basesCreated: 16 } });
+    const c = await http(app).post(`/import/${v.body.id}/commit`).set(admin.auth).expect(200);
+    expect(c.body).toMatchObject({
+      status: 'COMMITTED',
+      summary: { rows: 16, itemsCreated: 16, basesCreated: 16 },
+    });
     expect(await prisma.item.count({ where: { base: { code: { in: [...bases] } } } })).toBe(16);
     expect((await auditCount(prisma)) - before).toBe(1);
     // Items got generated codes and a company-wide minimum.
-    const item = await prisma.item.findFirstOrThrow({ where: { base: { code: { in: [...bases] } } }, include: { minLevels: true, base: true } });
+    const item = await prisma.item.findFirstOrThrow({
+      where: { base: { code: { in: [...bases] } } },
+      include: { minLevels: true, base: true },
+    });
     expect(item.code).toBe(`${item.base.code}-01`);
     expect(item.minLevels).toHaveLength(1);
     expect(item.variantNameEn).toMatch(/^Colour \d+$/);
     // A second commit is refused.
-    await http(app).post(`/import/${v.body.id}/commit`).set(owner.auth).expect(409);
+    await http(app).post(`/import/${v.body.id}/commit`).set(admin.auth).expect(409);
   });
 
   it('a failure at commit time writes nothing and marks the job FAILED', async () => {
@@ -97,13 +136,25 @@ describe('Excel import (e2e)', () => {
     // Meanwhile someone creates base `b` with a different category: row 3 no longer fits.
     const cat = await prisma.category.findUniqueOrThrow({ where: { code: 'BUTTON' } });
     const unit = await prisma.unit.findUniqueOrThrow({ where: { code: 'M' } });
-    await prisma.itemBase.create({ data: { code: b, nameAr: 'تعارض', nameEn: 'Conflict', categoryId: cat.id, stockUnitId: unit.id, purchaseUnitId: unit.id, searchText: 'تعارض' } });
+    await prisma.itemBase.create({
+      data: {
+        code: b,
+        nameAr: 'تعارض',
+        nameEn: 'Conflict',
+        categoryId: cat.id,
+        stockUnitId: unit.id,
+        purchaseUnitId: unit.id,
+        searchText: 'تعارض',
+      },
+    });
 
-    const res = await http(app).post(`/import/${v.body.id}/commit`).set(owner.auth).expect(409);
+    const res = await http(app).post(`/import/${v.body.id}/commit`).set(admin.auth).expect(409);
     expect(res.body.code).toBe('IMPORT_COMMIT_FAILED');
     expect(await prisma.itemBase.count({ where: { code: a } })).toBe(0); // the first base was rolled back too
     expect(await prisma.item.count({ where: { base: { code: { in: [a, b] } } } })).toBe(0);
-    expect((await prisma.importJob.findUniqueOrThrow({ where: { id: v.body.id } })).status).toBe('FAILED');
+    expect((await prisma.importJob.findUniqueOrThrow({ where: { id: v.body.id } })).status).toBe(
+      'FAILED',
+    );
   });
 
   it('customers import: unknown type, bad phone and duplicate names are reported per row', async () => {
@@ -117,9 +168,14 @@ describe('Excel import (e2e)', () => {
     ws.addRow([`عميل جديد ${n}`, 'Dup!', 'شركات', '', '']);
     const v = await upload('customers', Buffer.from(await wb.xlsx.writeBuffer())).expect(200);
     expect(v.body.validRows).toBe(1);
-    expect(v.body.errors.map((e: { row: number; column: string }) => [e.row, e.column])).toEqual([[3, 'النوع'], [4, 'الهاتف'], [5, 'اسم العميل'], [5, 'الاسم بالإنجليزي']]);
+    expect(v.body.errors.map((e: { row: number; column: string }) => [e.row, e.column])).toEqual([
+      [3, 'النوع'],
+      [4, 'الهاتف'],
+      [5, 'اسم العميل'],
+      [5, 'الاسم بالإنجليزي'],
+    ]);
     await http(app).post(`/import/${v.body.id}/commit`).set(keeper.auth).expect(403);
-    await http(app).post(`/import/${v.body.id}/commit`).set(owner.auth).expect(200);
+    await http(app).post(`/import/${v.body.id}/commit`).set(admin.auth).expect(200);
   });
 
   it('rejects files that are not Excel, empty files and wrong headers', async () => {
@@ -130,7 +186,7 @@ describe('Excel import (e2e)', () => {
   });
 
   it('an unknown import type is a 400', async () => {
-    await http(app).get('/import/rolls/template').set(owner.auth).expect(400);
+    await http(app).get('/import/rolls/template').set(admin.auth).expect(400);
   });
 
   describe('(0.8) ITEM_WAREHOUSE_SETTINGS: minimums and locations per warehouse', () => {
@@ -142,40 +198,77 @@ describe('Excel import (e2e)', () => {
       const unit = await prisma.unit.findUniqueOrThrow({ where: { code: 'M' } });
       const code = rndBaseCode();
       const base = await prisma.itemBase.create({
-        data: { code, nameAr: `قماش ${suffix}`, nameEn: `Fabric ${suffix}`, categoryId: cat.id, stockUnitId: unit.id, purchaseUnitId: unit.id, searchText: code },
+        data: {
+          code,
+          nameAr: `قماش ${suffix}`,
+          nameEn: `Fabric ${suffix}`,
+          categoryId: cat.id,
+          stockUnitId: unit.id,
+          purchaseUnitId: unit.id,
+          searchText: code,
+        },
       });
       return prisma.item.create({
-        data: { code: `${code}-01`, baseId: base.id, variantNameAr: 'لون', variantNameEn: 'Colour', searchText: `${code}-01` },
+        data: {
+          code: `${code}-01`,
+          baseId: base.id,
+          variantNameAr: 'لون',
+          variantNameEn: 'Colour',
+          searchText: `${code}-01`,
+        },
       });
     };
     const makeWarehouse = async (factoryCode: 'F1' | 'F2') => {
       const factory = await prisma.factory.findUniqueOrThrow({ where: { code: factoryCode } });
       const code = `IW-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-      return prisma.warehouse.create({ data: { code, nameAr: 'مخزن اختبار', nameEn: 'Test warehouse', factoryId: factory.id, kind: 'FABRIC', liveFrom: new Date('2020-01-01') } });
+      return prisma.warehouse.create({
+        data: {
+          code,
+          nameAr: 'مخزن اختبار',
+          nameEn: 'Test warehouse',
+          factoryId: factory.id,
+          kind: 'FABRIC',
+          liveFrom: new Date('2020-01-01'),
+        },
+      });
     };
     const makeLocation = (warehouseId: string, code: string) =>
-      prisma.location.create({ data: { warehouseId, code, nameAr: `رف ${code}`, nameEn: `Shelf ${code}` } });
+      prisma.location.create({
+        data: { warehouseId, code, nameAr: `رف ${code}`, nameEn: `Shelf ${code}` },
+      });
 
     it('30 items across 2 warehouses get their minimum and locations in one go', async () => {
       const wh1 = await makeWarehouse('F1');
       const wh2 = await makeWarehouse('F2');
-      const [locA, locB] = await Promise.all([makeLocation(wh1.id, 'A-1'), makeLocation(wh1.id, 'A-2')]);
+      const [locA, locB] = await Promise.all([
+        makeLocation(wh1.id, 'A-1'),
+        makeLocation(wh1.id, 'A-2'),
+      ]);
       const items = await Promise.all(Array.from({ length: 30 }, (_, i) => makeItem(`${i}`)));
 
-      const rows: (string | number)[][] = items.slice(0, 15).map((it) => [it.code, wh1.code, '5', `${locA.code},${locB.code}`]);
+      const rows: (string | number)[][] = items
+        .slice(0, 15)
+        .map((it) => [it.code, wh1.code, '5', `${locA.code},${locB.code}`]);
       rows.push(...items.slice(15, 30).map((it) => [it.code, wh2.code, '12.5', '']));
 
       const v = await upload('item_warehouse_settings', await iwXlsx(rows)).expect(200);
       expect(v.body).toMatchObject({ status: 'VALIDATED', totalRows: 30, validRows: 30 });
 
-      const c = await http(app).post(`/import/${v.body.id}/commit`).set(owner.auth).expect(200);
+      const c = await http(app).post(`/import/${v.body.id}/commit`).set(admin.auth).expect(200);
       expect(c.body.summary).toMatchObject({ rows: 30, minLevelsSet: 30, locationsSet: 15 });
 
-      const minLevel = await prisma.itemMinLevel.findFirstOrThrow({ where: { itemId: items[0].id, warehouseId: wh1.id } });
+      const minLevel = await prisma.itemMinLevel.findFirstOrThrow({
+        where: { itemId: items[0].id, warehouseId: wh1.id },
+      });
       expect(minLevel.minQty.toString()).toBe('5');
-      const locs = await prisma.itemLocation.findMany({ where: { itemId: items[0].id }, select: { location: { select: { code: true } } } });
+      const locs = await prisma.itemLocation.findMany({
+        where: { itemId: items[0].id },
+        select: { location: { select: { code: true } } },
+      });
       expect(locs.map((l) => l.location.code).sort()).toEqual(['A-1', 'A-2']);
-      const minLevel2 = await prisma.itemMinLevel.findFirstOrThrow({ where: { itemId: items[29].id, warehouseId: wh2.id } });
+      const minLevel2 = await prisma.itemMinLevel.findFirstOrThrow({
+        where: { itemId: items[29].id, warehouseId: wh2.id },
+      });
       expect(minLevel2.minQty.toString()).toBe('12.5');
     });
 
@@ -185,12 +278,20 @@ describe('Excel import (e2e)', () => {
       const loc = await makeLocation(wh1.id, 'B-1');
       const item = await makeItem('perm-test');
 
-      const v = await upload('item_warehouse_settings', await iwXlsx([[item.code, wh1.code, '3', loc.code]]), gamal.auth).expect(200);
+      const v = await upload(
+        'item_warehouse_settings',
+        await iwXlsx([[item.code, wh1.code, '3', loc.code]]),
+        gamal.auth,
+      ).expect(200);
       expect(v.body.validRows).toBe(0);
       expect(v.body.errors).toEqual([expect.objectContaining({ row: 2, column: 'الحد الأدنى' })]);
 
       // Dropping the minimum column, only locations, succeeds for gamal.
-      const v2 = await upload('item_warehouse_settings', await iwXlsx([[item.code, wh1.code, '', loc.code]]), gamal.auth).expect(200);
+      const v2 = await upload(
+        'item_warehouse_settings',
+        await iwXlsx([[item.code, wh1.code, '', loc.code]]),
+        gamal.auth,
+      ).expect(200);
       expect(v2.body.validRows).toBe(1);
       await http(app).post(`/import/${v2.body.id}/commit`).set(gamal.auth).expect(200);
       expect(await prisma.itemLocation.count({ where: { itemId: item.id } })).toBe(1);
@@ -202,11 +303,16 @@ describe('Excel import (e2e)', () => {
 
     it('the template warehouse dropdown only lists the warehouses the caller can see', async () => {
       const gamal = await login(app, 'gamal');
-      const res = await http(app).get('/import/item_warehouse_settings/template').set(gamal.auth).buffer().parse((r, cb) => {
-        const chunks: Buffer[] = [];
-        r.on('data', (c: Buffer) => chunks.push(c));
-        r.on('end', () => cb(null, Buffer.concat(chunks)));
-      }).expect(200);
+      const res = await http(app)
+        .get('/import/item_warehouse_settings/template')
+        .set(gamal.auth)
+        .buffer()
+        .parse((r, cb) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (c: Buffer) => chunks.push(c));
+          r.on('end', () => cb(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(res.body as unknown as ExcelJS.Buffer);
       const lists = wb.getWorksheet('القوائم')!;

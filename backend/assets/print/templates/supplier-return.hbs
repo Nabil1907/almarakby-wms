@@ -3,6 +3,8 @@
      pack (docs/print-templates/): that pack has no supplier-return sample, so this file is new, built
      from fabric-issue.hbs's layout and _base.css classes (same grid, same partials) rather than
      invented from scratch — the one addition is a السبب/Reason column per line (Sprint 6, section 8). --}}
+{{!-- Headings say metres (the approved wording) unless a line has another unit: then the real unit is
+     named, and different units get a total each. See print-units.ts. --}}
 {{> header titleAr="مرتجع مورد" titleEn="Supplier Return"}}
 <section class="meta c4">
   <div class="field"><span class="k">التاريخ</span><span class="v num">{{doc.date}}</span></div>
@@ -17,8 +19,8 @@
     <th>الدسان<span class="en">Design</span></th>
     <th>اللون<span class="en">Color</span></th>
     <th>الكود الداخلي<span class="en">Code</span></th>
-    <th style="width:22%">المتراج<span class="en">Roll lengths (m)</span></th>
-    <th>إجمالي المتراج<span class="en">Total m</span></th>
+    <th style="width:22%">{{#if units}}الأطوال<span class="en">Roll lengths</span>{{else}}المتراج<span class="en">Roll lengths (m)</span>{{/if}}</th>
+    <th>{{#if units}}الإجمالي{{#if units.ar}} ({{units.ar}}){{/if}}<span class="en">Total{{#if units.en}} ({{units.en}}){{/if}}</span>{{else}}إجمالي المتراج<span class="en">Total m</span>{{/if}}</th>
     <th style="width:16%">السبب<span class="en">Reason</span></th>
   </tr></thead>
   <tbody>
@@ -30,15 +32,15 @@
       <td class="c">{{color}}</td>
       <td class="code num">{{code}}</td>
       <td class="rolls">{{join rolls " / "}}</td>
-      <td class="c num"><b>{{fmt totalMeters}}</b></td>
+      <td class="c num"><b>{{#if totalMeters}}{{#if unitLabel}}<span dir="rtl">{{fmt totalMeters}} {{unitLabel}}</span>{{else}}{{fmt totalMeters}}{{/if}}{{else}}—{{/if}}</b></td>
       <td class="muted">{{reason}}</td>
     </tr>
     {{/each}}
     {{#each (blank lines 8)}}<tr class="empty">{{#times 8}}<td>.</td>{{/times}}</tr>{{/each}}
   </tbody>
   <tfoot><tr>
-    <td colspan="5" class="label">الإجمالي</td>
-    <td class="num">{{fmt (sum lines "totalMeters")}}</td>
+    <td colspan="6" class="label">الإجمالي</td>
+    <td class="c num">{{#if units}}{{#each units.totals}}<div dir="rtl">{{#if qty}}{{fmt qty}}{{else}}—{{/if}}{{#if unit}} {{unit}}{{/if}}</div>{{/each}}{{else}}{{#if (sum lines "totalMeters")}}{{fmt (sum lines "totalMeters")}}{{else}}—{{/if}}{{/if}}</td>
     <td></td>
   </tr></tfoot>
 </table>

@@ -1,5 +1,7 @@
 {{!-- page: A4 landscape --}}
 {{!-- إذن صرف — fabric issued to cutting, an outside maker, or back to a customer. No prices. --}}
+{{!-- Headings say metres (the approved wording) unless a line has another unit: then the real unit is
+     named, and different units get a total each. See print-units.ts. --}}
 {{> header titleAr="إذن صرف" titleEn="Goods Issue"}}
 <section class="meta c4">
   <div class="field"><span class="k">التاريخ</span><span class="v num">{{doc.date}}</span></div>
@@ -15,8 +17,8 @@
     <th>الدسان<span class="en">Design</span></th>
     <th>اللون<span class="en">Color</span></th>
     <th>الكود الداخلي<span class="en">Code</span></th>
-    <th style="width:30%">المتراج<span class="en">Roll lengths (m)</span></th>
-    <th>إجمالي المتراج<span class="en">Total m</span></th>
+    <th style="width:30%">{{#if units}}الأطوال<span class="en">Roll lengths</span>{{else}}المتراج<span class="en">Roll lengths (m)</span>{{/if}}</th>
+    <th>{{#if units}}الإجمالي{{#if units.ar}} ({{units.ar}}){{/if}}<span class="en">Total{{#if units.en}} ({{units.en}}){{/if}}</span>{{else}}إجمالي المتراج<span class="en">Total m</span>{{/if}}</th>
     <th>عدد الأتواب<span class="en">Rolls</span></th>
     <th>ملاحظات<span class="en">Notes</span></th>
   </tr></thead>
@@ -29,7 +31,7 @@
       <td class="c">{{color}}</td>
       <td class="code num">{{code}}</td>
       <td class="rolls">{{join rolls " / "}}</td>
-      <td class="c num"><b>{{fmt totalMeters}}</b></td>
+      <td class="c num"><b>{{#if unitLabel}}<span dir="rtl">{{fmt totalMeters}} {{unitLabel}}</span>{{else}}{{fmt totalMeters}}{{/if}}</b></td>
       <td class="c num">{{rolls.length}}</td>
       <td class="muted">{{notes}}</td>
     </tr>
@@ -38,7 +40,7 @@
   </tbody>
   <tfoot><tr>
     <td colspan="6" class="label">الإجمالي</td>
-    <td class="num">{{fmt (sum lines "totalMeters")}}</td>
+    <td class="num">{{#if units}}{{#each units.totals}}<div dir="rtl">{{#if qty}}{{fmt qty}}{{else}}—{{/if}}{{#if unit}} {{unit}}{{/if}}</div>{{/each}}{{else}}{{fmt (sum lines "totalMeters")}}{{/if}}</td>
     <td class="num">{{sumLen lines "rolls"}}</td>
     <td></td>
   </tr></tfoot>

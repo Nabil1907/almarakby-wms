@@ -40,13 +40,31 @@ describe('fabric flow (e2e)', () => {
     touchedWarehouseIds.add(wh.id);
     return wh;
   }
-  async function receiveRoll(itemId: string, warehouseId: string, actualLength: string, ownerCustomerId?: string) {
+  async function receiveRoll(
+    itemId: string,
+    warehouseId: string,
+    actualLength: string,
+    ownerCustomerId?: string,
+  ) {
     const doc = await world.doc('RECEIPT');
-    return h.tx((tx) => h.engine.receiveRolls(tx, { documentId: doc.id, warehouseId, itemId, ownerCustomerId, rolls: [{ actualLength: new Decimal(actualLength) }], userId: world.userId }));
+    return h.tx(() =>
+      h.engine.receiveRolls({
+        documentId: doc.id,
+        warehouseId,
+        itemId,
+        ownerCustomerId,
+        rolls: [{ actualLength: new Decimal(actualLength) }],
+        userId: world.userId,
+      }),
+    );
   }
   /** Decides a pending approval on a document that's currently PENDING_APPROVAL, as the approver. */
   async function decide(path: string, id: string, decision: 'APPROVED' | 'REJECTED' = 'APPROVED') {
-    return http(app).post(`/${path}/${id}/decide`).set(approver.auth).send({ decision }).expect(200);
+    return http(app)
+      .post(`/${path}/${id}/decide`)
+      .set(approver.auth)
+      .send({ decision })
+      .expect(200);
   }
 
   describe('customer fabric orders', () => {
@@ -56,7 +74,12 @@ describe('fabric flow (e2e)', () => {
       const res = await http(app)
         .post('/customer-fabric-orders')
         .set(owner.auth)
-        .send({ factoryId: world.f1.id, customerId: customer.id, model: 'موديل اختبار', lines: [{ itemId: item.id }] })
+        .send({
+          factoryId: world.f1.id,
+          customerId: customer.id,
+          model: 'موديل اختبار',
+          lines: [{ itemId: item.id }],
+        })
         .expect(201);
       const orderId = res.body.id as string;
       expect(res.body.number).toBeGreaterThan(0);
@@ -64,7 +87,10 @@ describe('fabric flow (e2e)', () => {
       const wh = await customerMaterialWarehouse('ORD');
       await receiveRoll(item.id, wh.id, '100', customer.id);
 
-      const detail = await http(app).get(`/customer-fabric-orders/${orderId}`).set(owner.auth).expect(200);
+      const detail = await http(app)
+        .get(`/customer-fabric-orders/${orderId}`)
+        .set(owner.auth)
+        .expect(200);
       const line = detail.body.lines.find((l: { itemId: string }) => l.itemId === item.id);
       expect(line.remainingRolls.length).toBe(1);
     });
@@ -75,12 +101,22 @@ describe('fabric flow (e2e)', () => {
       const item = await world.item('fabric');
       const wh = await fabricWarehouse('CUT');
       const roll = await receiveRoll(item.id, wh.id, '50');
-      const series = await http(app).post('/series').set(owner.auth).send({ factoryId: world.f1.id }).expect(201);
+      const series = await http(app)
+        .post('/series')
+        .set(owner.auth)
+        .send({ factoryId: world.f1.id })
+        .expect(201);
 
       const issue = await http(app)
         .post('/fabric-issues')
         .set(owner.auth)
-        .send({ factoryId: world.f1.id, warehouseId: wh.id, kind: 'TO_CUTTING', seriesId: series.body.id, lines: [{ itemId: item.id, rollId: roll[0].id }] })
+        .send({
+          factoryId: world.f1.id,
+          warehouseId: wh.id,
+          kind: 'TO_CUTTING',
+          seriesId: series.body.id,
+          lines: [{ itemId: item.id, rollId: roll[0].id }],
+        })
         .expect(201);
       expect(issue.body.status).toBe('PENDING_APPROVAL');
       expect(issue.body.workOrderNo).toBe(series.body.displayNo);
@@ -88,7 +124,9 @@ describe('fabric flow (e2e)', () => {
       const posted = await decide('fabric-issues', issue.body.id);
       expect(posted.body.status).toBe('POSTED');
 
-      const balance = await h.prisma.stockBalance.findFirst({ where: { itemId: item.id, warehouseId: wh.id } });
+      const balance = await h.prisma.stockBalance.findFirst({
+        where: { itemId: item.id, warehouseId: wh.id },
+      });
       expect(Number(balance?.qty ?? 0)).toBe(0);
 
       const pdf = await http(app)
@@ -106,12 +144,22 @@ describe('fabric flow (e2e)', () => {
       const customerA = await world.customer();
       const customerB = await world.customer();
       const roll = await receiveRoll(item.id, wh.id, '30', customerA.id);
-      const series = await http(app).post('/series').set(owner.auth).send({ factoryId: world.f1.id, customerId: customerB.id }).expect(201);
+      const series = await http(app)
+        .post('/series')
+        .set(owner.auth)
+        .send({ factoryId: world.f1.id, customerId: customerB.id })
+        .expect(201);
 
       await http(app)
         .post('/fabric-issues')
         .set(owner.auth)
-        .send({ factoryId: world.f1.id, warehouseId: wh.id, kind: 'TO_CUTTING', seriesId: series.body.id, lines: [{ itemId: item.id, rollId: roll[0].id }] })
+        .send({
+          factoryId: world.f1.id,
+          warehouseId: wh.id,
+          kind: 'TO_CUTTING',
+          seriesId: series.body.id,
+          lines: [{ itemId: item.id, rollId: roll[0].id }],
+        })
         .expect(400);
     });
 
@@ -123,7 +171,13 @@ describe('fabric flow (e2e)', () => {
       await http(app)
         .post('/fabric-issues')
         .set(owner.auth)
-        .send({ factoryId: world.f1.id, warehouseId: wh.id, kind: 'BACK_TO_CUSTOMER', customerId: customer.id, lines: [{ itemId: item.id, rollId: roll[0].id }] })
+        .send({
+          factoryId: world.f1.id,
+          warehouseId: wh.id,
+          kind: 'BACK_TO_CUSTOMER',
+          customerId: customer.id,
+          lines: [{ itemId: item.id, rollId: roll[0].id }],
+        })
         .expect(400);
     });
 
@@ -135,13 +189,25 @@ describe('fabric flow (e2e)', () => {
       const issue = await http(app)
         .post('/fabric-issues')
         .set(owner.auth)
-        .send({ factoryId: world.f1.id, warehouseId: wh.id, kind: 'SOLD', customerId: customer.id, lines: [{ itemId: item.id, rollId: roll[0].id }] })
+        .send({
+          factoryId: world.f1.id,
+          warehouseId: wh.id,
+          kind: 'SOLD',
+          customerId: customer.id,
+          lines: [{ itemId: item.id, rollId: roll[0].id }],
+        })
         .expect(201);
       const posted = await decide('fabric-issues', issue.body.id);
       expect(posted.body.status).toBe('POSTED');
 
-      await http(app).post(`/fabric-issues/${issue.body.id}/reverse`).set(owner.auth).send({ reason: 'اختبار' }).expect(200);
-      const balance = await h.prisma.stockBalance.findFirst({ where: { itemId: item.id, warehouseId: wh.id, ownerCustomerId: customer.id } });
+      await http(app)
+        .post(`/fabric-issues/${issue.body.id}/reverse`)
+        .set(owner.auth)
+        .send({ reason: 'اختبار' })
+        .expect(200);
+      const balance = await h.prisma.stockBalance.findFirst({
+        where: { itemId: item.id, warehouseId: wh.id, ownerCustomerId: customer.id },
+      });
       expect(Number(balance?.qty ?? 0)).toBe(40);
     });
   });
@@ -151,11 +217,21 @@ describe('fabric flow (e2e)', () => {
       const item = await world.item('fabric');
       const wh = await fabricWarehouse('CLS');
       const roll = await receiveRoll(item.id, wh.id, '60');
-      const series = await http(app).post('/series').set(owner.auth).send({ factoryId: world.f1.id }).expect(201);
+      const series = await http(app)
+        .post('/series')
+        .set(owner.auth)
+        .send({ factoryId: world.f1.id })
+        .expect(201);
       const issue = await http(app)
         .post('/fabric-issues')
         .set(owner.auth)
-        .send({ factoryId: world.f1.id, warehouseId: wh.id, kind: 'TO_CUTTING', seriesId: series.body.id, lines: [{ itemId: item.id, rollId: roll[0].id }] })
+        .send({
+          factoryId: world.f1.id,
+          warehouseId: wh.id,
+          kind: 'TO_CUTTING',
+          seriesId: series.body.id,
+          lines: [{ itemId: item.id, rollId: roll[0].id }],
+        })
         .expect(201);
       await decide('fabric-issues', issue.body.id);
 
@@ -164,7 +240,12 @@ describe('fabric flow (e2e)', () => {
       await http(app)
         .post('/cutting-returns')
         .set(owner.auth)
-        .send({ factoryId: world.f1.id, warehouseId: wh.id, seriesId: series.body.id, lines: [{ itemId: item.id, rolls: [{ actualLength: '60' }] }] })
+        .send({
+          factoryId: world.f1.id,
+          warehouseId: wh.id,
+          seriesId: series.body.id,
+          lines: [{ itemId: item.id, rolls: [{ actualLength: '60' }] }],
+        })
         .expect(201);
 
       await http(app).post(`/series/${series.body.id}/close`).set(owner.auth).expect(200);
@@ -172,20 +253,29 @@ describe('fabric flow (e2e)', () => {
   });
 
   describe('supplier returns', () => {
-    it("creates a supplier return and posts it once the owner approves", async () => {
+    it('creates a supplier return and posts it once the owner approves', async () => {
       const item = await world.item('fabric');
       const wh = await fabricWarehouse('SR');
-      const supplier = await h.prisma.supplier.create({ data: { nameAr: 'مورد اختبار', searchText: 'sr-test' } });
+      const supplier = await h.prisma.supplier.create({
+        data: { nameAr: 'مورد اختبار', searchText: 'sr-test' },
+      });
       const roll = await receiveRoll(item.id, wh.id, '25');
       const ret = await http(app)
         .post('/supplier-returns')
         .set(owner.auth)
-        .send({ factoryId: world.f1.id, warehouseId: wh.id, supplierId: supplier.id, lines: [{ itemId: item.id, rollId: roll[0].id, reason: 'DEFECT' }] })
+        .send({
+          factoryId: world.f1.id,
+          warehouseId: wh.id,
+          supplierId: supplier.id,
+          lines: [{ itemId: item.id, rollId: roll[0].id, reason: 'DEFECT' }],
+        })
         .expect(201);
       expect(ret.body.status).toBe('PENDING_APPROVAL');
       const posted = await decide('supplier-returns', ret.body.id);
       expect(posted.body.status).toBe('POSTED');
-      const balance = await h.prisma.stockBalance.findFirst({ where: { itemId: item.id, warehouseId: wh.id } });
+      const balance = await h.prisma.stockBalance.findFirst({
+        where: { itemId: item.id, warehouseId: wh.id },
+      });
       expect(Number(balance?.qty ?? 0)).toBe(0);
 
       const pdf = await http(app)
@@ -207,7 +297,12 @@ describe('fabric flow (e2e)', () => {
       const create = await http(app)
         .post('/transfers')
         .set(owner.auth)
-        .send({ factoryId: world.f1.id, warehouseId: from.id, toWarehouseId: to.id, lines: [{ itemId: item.id, rollId: sent[0].id }] })
+        .send({
+          factoryId: world.f1.id,
+          warehouseId: from.id,
+          toWarehouseId: to.id,
+          lines: [{ itemId: item.id, rollId: sent[0].id }],
+        })
         .expect(201);
       const id = create.body.id as string;
       expect(create.body.status).toBe('PENDING_APPROVAL');
@@ -215,16 +310,29 @@ describe('fabric flow (e2e)', () => {
       await decide('transfers', id);
       await http(app).post(`/transfers/${id}/send`).set(owner.auth).expect(200);
 
-      const pdf = await http(app).get(`/transfers/${id}/pdf`).set(owner.auth).buffer(true).parse(binary as never).expect(200);
+      const pdf = await http(app)
+        .get(`/transfers/${id}/pdf`)
+        .set(owner.auth)
+        .buffer(true)
+        .parse(binary as never)
+        .expect(200);
       expect((pdf.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
 
-      const received = await http(app).post(`/transfers/${id}/receive`).set(owner.auth).send({ rolls: [] }).expect(200);
+      const received = await http(app)
+        .post(`/transfers/${id}/receive`)
+        .set(owner.auth)
+        .send({ rolls: [] })
+        .expect(200);
       expect(received.body.status).toBe('RECEIVED_WITH_DIFF');
 
       const roll = await h.prisma.roll.findUniqueOrThrow({ where: { id: sent[0].id } });
       expect(roll.status).toBe('IN_TRANSIT');
 
-      await http(app).post(`/transfers/${id}/resolve`).set(approver.auth).send({ decision: 'LOST', reason: 'اختبار فقدان' }).expect(200);
+      await http(app)
+        .post(`/transfers/${id}/resolve`)
+        .set(approver.auth)
+        .send({ decision: 'LOST', reason: 'اختبار فقدان' })
+        .expect(200);
     });
   });
 

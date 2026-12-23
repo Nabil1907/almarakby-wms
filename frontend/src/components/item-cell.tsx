@@ -1,8 +1,16 @@
-import { IconCircleDot, IconHanger, IconLayoutGrid, IconLink, IconPackage, IconNeedleThread } from '@tabler/icons-react';
+import {
+  IconCircleDot,
+  IconHanger,
+  IconLayoutGrid,
+  IconLink,
+  IconPackage,
+  IconNeedleThread,
+} from '@tabler/icons-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Ltr } from './doc-no';
 
-export type ItemKind = 'fabric' | 'lining' | 'button' | 'thread' | 'zipper' | 'padding' | 'packing' | 'finished';
+export type ItemKind =
+  'fabric' | 'lining' | 'button' | 'thread' | 'zipper' | 'padding' | 'packing' | 'finished';
 
 const ICONS: Record<Exclude<ItemKind, 'fabric' | 'lining'>, typeof IconPackage> = {
   button: IconCircleDot,
@@ -14,7 +22,15 @@ const ICONS: Record<Exclude<ItemKind, 'fabric' | 'lining'>, typeof IconPackage> 
 };
 
 /** A rounded square in the item's colour: diagonal texture for fabrics and linings, an icon for the rest. */
-export function Swatch({ hex, kind = 'fabric', big }: { hex: string; kind?: ItemKind; big?: boolean }) {
+export function Swatch({
+  hex,
+  kind = 'fabric',
+  big,
+}: {
+  hex: string;
+  kind?: ItemKind;
+  big?: boolean;
+}) {
   const textured = kind === 'fabric' || kind === 'lining';
   const Icon = textured ? null : ICONS[kind];
   return (
@@ -32,18 +48,33 @@ export function Swatch({ hex, kind = 'fabric', big }: { hex: string; kind?: Item
   );
 }
 
-/** Swatch, the name, and the code muted under it. */
-export function ItemCell({ name, code, hex, kind }: { name: ReactNode; code?: string; hex: string; kind?: ItemKind }) {
+/** Swatch, the name, and the code and the fabric's owner muted under it. */
+export function ItemCell({
+  name,
+  code,
+  owner,
+  hex,
+  kind,
+}: {
+  name: ReactNode;
+  code?: string;
+  /** `ownerLabel(item)`: whose fabric it is. */
+  owner?: string;
+  hex: string;
+  kind?: ItemKind;
+}) {
   return (
     <span className="ds-cell">
       <Swatch hex={hex} kind={kind} />
       <span>
         {name}
-        {code && (
+        {(code || owner) && (
           <>
             <br />
             <small>
-              <Ltr>{code}</Ltr>
+              {code && <Ltr>{code}</Ltr>}
+              {code && owner && ' · '}
+              {owner}
             </small>
           </>
         )}

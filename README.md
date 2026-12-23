@@ -10,7 +10,7 @@ Requirements: Node.js 20+ (developed on 22), pnpm 12, Docker.
 ```bash
 pnpm i
 pnpm db:up        # PostgreSQL 16 + Redis 7
-# first time only: create the two .env files and add the seed folder (see below)
+# first time only: create the two .env files (see below)
 pnpm db:migrate
 pnpm db:seed
 pnpm dev          # API on :3000 (Swagger at /docs), web on :5173
@@ -22,12 +22,13 @@ Open http://localhost:5173 (RTL, Arabic, shows API / DB / Redis status) and http
 
 Env files and real business data are git-ignored. Get the data folders privately from the project owner.
 
-| Path                                                  | Needed for                                                                            |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `backend/.env`, `frontend/.env`                       | Running the app (create them as shown below)                                          |
-| `backend/prisma/seed/`                                | `pnpm db:seed`, `pnpm db:reset`, `pnpm typecheck`, backend e2e tests, some unit tests |
-| `docs/print-templates/samples/`, `preview/`           | `pnpm --filter backend print:check` and the print renderer unit test                  |
-| `docs/print-templates/from-app/`, `docs/paper-forms/` | Reference only                                                                        |
+| Path                                                  | Needed for                                                                                      |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `backend/.env`, `frontend/.env`                       | Running the app (create them as shown below)                                                    |
+| `backend/.env.test`                                   | Backend e2e tests (see Tests)                                                                   |
+| `backend/prisma/seed/`                                | Demo data only: `pnpm db:seed:demo`, `pnpm typecheck` and one unit test (`fabric-code.spec.ts`) |
+| `docs/print-templates/samples/`, `preview/`           | `pnpm --filter backend print:check` and the print renderer unit test                            |
+| `docs/print-templates/from-app/`, `docs/paper-forms/` | Reference only                                                                                  |
 
 `backend/.env` (the database values match `docker-compose.yml`):
 
@@ -41,6 +42,9 @@ PORT=3000
 TZ=Africa/Cairo
 # Comma-separated list of allowed browser origins
 CORS_ORIGIN=http://localhost:5173
+# Optional, at least 8 characters: first password of the `admin` user. Without it the seed makes a random one and
+# saves it in a private file in your home folder.
+ADMIN_INITIAL_PASSWORD=
 ```
 
 `frontend/.env`:
@@ -52,41 +56,51 @@ VITE_API_URL=http://localhost:3000
 If port 5432 is already in use, create a `.env` in the project root with another port, for example `POSTGRES_PORT=5434`,
 and use the same port in `DATABASE_URL` in `backend/.env`.
 
-Without the seed folder, skip `pnpm db:seed`. The app starts, but the database has no users, so nobody can log in.
+`pnpm db:seed` creates the system data and two users. Random first passwords are never printed: they are saved in
+`~/almarakby-first-passwords-<time>.txt`, readable only by you, and the first login asks for a new one.
 
-### Demo accounts (DEMO ONLY)
-
-Password for all of them: `Demo@1234`. **Never** seed these into a real environment.
-
-| username  | name                | role                | scope |
-| --------- | ------------------- | ------------------- | ----- |
-| `owner`   | الحاج أحمد المراكبي | owner (super admin) | all   |
-| `mohamed` | محمد المراكبي       | purchasing_sales    | all   |
-| `gamal`   | جمال                | warehouse_manager   | F1    |
-| `sameh`   | سامح                | warehouse_manager   | F2    |
-| `keeper1` | أمين مخزن م1        | storekeeper         | F1    |
-| `keeper2` | أمين مخزن م2        | storekeeper         | F2    |
-| `acct`    | المحاسب             | accountant          | all   |
-| `mgamal`  | محمد جمال           | invoicing           | all   |
+- `admin` (مدير النظام, super admin) sets the system up: users, roles, factories, warehouses, series prefix and next series
+  number, items, settings, imports and the activity log.
+- `owner` (المالك) runs the business: stock and its value, orders, prices, approvals, reversals, invoices, series, transfers,
+  fabric, customers and suppliers. This account has no administration section and the API refuses it there.
 
 Log in at http://localhost:5173/login. The sidebar shows only what the user's permissions allow.
 
 ## Scripts (run from the repo root)
 
-| Script                             | What it does                                                                                                                                                                                                                 |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm db:up` / `db:down`           | Start / stop docker-compose (waits until healthy)                                                                                                                                                                            |
-| `pnpm db:migrate`                  | `prisma migrate deploy` (apply committed migrations)                                                                                                                                                                         |
-| `pnpm db:migrate:dev`              | `prisma migrate dev` (create a new migration while developing)                                                                                                                                                               |
-| `pnpm db:seed`                     | Idempotent seed                                                                                                                                                                                                              |
-| `pnpm db:reset`                    | Drop, migrate and seed (**destroys the dev database**)                                                                                                                                                                       |
-| `pnpm dev`                         | Backend and frontend together (`dev:backend`, `dev:frontend` for one)                                                                                                                                                        |
-| `pnpm lint` / `typecheck` / `test` | ESLint (0 warnings allowed) / `tsc --noEmit` in both projects / Jest + Vitest. The backend e2e tests need `pnpm db:up`: they build a throwaway `almarakby_test` database and use Redis db 1 (the dev data is never touched). |
-| `pnpm format`                      | Prettier                                                                                                                                                                                                                     |
+| Script                             | What it does                                                                                                                                                                                         |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm db:up` / `db:down`           | Start / stop docker-compose (waits until healthy)                                                                                                                                                    |
+| `pnpm db:migrate`                  | `prisma migrate deploy` (apply committed migrations)                                                                                                                                                 |
+| `pnpm db:migrate:dev`              | `prisma migrate dev` (create a new migration while developing)                                                                                                                                       |
+| `pnpm db:seed`                     | System data and the `admin` and `owner` users, nothing else. Safe to run twice                                                                                                                       |
+| `pnpm db:grants`                   | Adds new permission keys to the roles of a running system, and nothing else. Safe to run twice                                                                                                       |
+| `pnpm db:seed:demo`                | Adds the demo data (see "Demo data (optional)"). Never runs on its own                                                                                                                               |
+| `pnpm db:reset`                    | Drop, migrate and `db:seed` (**destroys the dev database**)                                                                                                                                          |
+| `pnpm db:reset:clean --yes`        | The same, but the owner keeps the same username and password; also clears `backend/uploads` and the app's own Redis keys. Refuses in production, or when the database or Redis is not on `localhost` |
+| `pnpm dev`                         | Backend and frontend together (`dev:backend`, `dev:frontend` for one)                                                                                                                                |
+| `pnpm lint` / `typecheck` / `test` | ESLint (0 warnings allowed), migration and layer checks / `tsc --noEmit` in both projects / Jest + Vitest. The backend e2e tests need `pnpm db:up` and `backend/.env.test` (see Tests).              |
+| `pnpm test:e2e`                    | Backend e2e tests only, on their own database (see Tests)                                                                                                                                            |
+| `pnpm format`                      | Prettier                                                                                                                                                                                             |
 
 A Husky pre-commit hook runs lint-staged on staged files: ESLint + Prettier on backend and frontend code, Prettier on
 JSON, Markdown, YAML, CSS and HTML. It skips `schema.prisma` (Prettier has no Prisma plugin here; use
 `pnpm --filter backend exec prisma format`) and the scripts in `docs/print-templates/` (ignored by ESLint).
+
+## Tests
+
+The e2e tests never touch the development database. They read `backend/.env.test` (git-ignored, create it once):
+
+```dotenv
+# The database name must end in _test
+DATABASE_URL=postgresql://almarakby:almarakby@localhost:5432/almarakby_test?schema=public
+REDIS_URL=redis://localhost:6379/1
+```
+
+Use the same port as in `backend/.env`. `pnpm test:e2e` drops and recreates that database, migrates it, adds the bootstrap data
+and the test rows in `backend/test/fixtures/` (never the demo seed), and gives each jest worker its own copy (`almarakby_w1_test`, …) and Redis database, so test files run side by side. Before every
+file the worker's database is truncated back to the seeded rows (`test/reset-database.ts`). A guard (`assertTestDatabase` in `test/env.ts`) refuses to run when the database name does not end in `_test`;
+the shared helpers call it too, so a single spec started with a hand-written jest config is also stopped.
 
 ## Structure
 
@@ -97,8 +111,9 @@ almarakby-wms/
 │  ├─ src/
 │  │  ├─ common/       permissions.ts (catalog), enums.ts, labels.ar.ts, filter, middleware
 │  │  ├─ config/       zod-validated env
-│  │  ├─ prisma/ redis/ health/ meta/
-│  │  └─ modules/      19 empty module shells (auth, rbac, audit, ... settings)
+│  │  ├─ prisma/       client, TransactionManager, BaseRepository, list of repositories
+│  │  ├─ redis/ health/ meta/
+│  │  └─ modules/      one folder per module: controller, service, repository, DTOs
 │  └─ test/
 ├─ frontend/           React 18 + Vite + Mantine 8 (RTL) + TanStack Query + React Router
 │  └─ src/             app/ routes/ features/ components/ lib/ i18n/ styles/
@@ -109,6 +124,50 @@ almarakby-wms/
 The backend owns the permission catalog, the enums and their Arabic labels. The frontend never hardcodes
 them: it reads `GET /meta/permissions` and `GET /meta/enums` (and, from Sprint 1, `GET /me/permissions`).
 Both `/meta` endpoints are public in Sprint 0.
+
+## Architecture: controller → service → repository
+
+| Layer      | Does                                                                                         | Never does                                            |
+| ---------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Controller | Route, permission decorator, DTO validation, calls one service                               | Touch a repository or a transaction                   |
+| Service    | Business rules, errors, audit, opens the transaction with `TransactionManager.run`           | Import Prisma, build a `where` / `include` / `select` |
+| Repository | Every query of its module, raw SQL included (`<name>.repository.ts`), named by what is asked | Decide business rules, check permissions, hide prices |
+
+Example, the color list in `modules/catalog`:
+
+```ts
+// color.repository.ts: the only file that knows how colors are stored
+@Injectable()
+export class ColorRepository extends BaseRepository {
+  findByCode(code: string) {
+    return this.db.color.findUnique({ where: { code } });
+  }
+  create(data: Prisma.ColorUncheckedCreateInput) {
+    return this.db.color.create({ data });
+  }
+}
+
+// master-lists.service.ts: the rules
+createColor(dto: CreateColorDto) {
+  return this.tx.run(async () => {
+    if (await this.colors.findByCode(dto.code)) throw conflict('CODE_EXISTS', 'كود اللون مستخدم من قبل');
+    const after = await this.colors.create(dto);
+    await this.audit.record({ action: 'items.manage', entityType: 'Color', entityId: after.id, before: null, after });
+    return after;
+  });
+}
+```
+
+- **Transactions.** Nobody passes a `tx` around. `run` keeps the active transaction in `AsyncLocalStorage` and
+  `BaseRepository.db` picks it up, so document numbers, stock movements and the audit row of one call commit or roll
+  back together. A `run` inside another joins it. `runSeparately` is for what must survive a rollback (denied and
+  failed events in the audit log).
+- **New repository.** Extend `BaseRepository` and add the class to `src/prisma/repositories.ts`. They are global, so any
+  service can inject it.
+- **Unit tests** mock the repository, not Prisma.
+- **Enforced by `pnpm lint`.** ESLint refuses `PrismaService` and value imports from `@prisma/client` in services,
+  controllers, guards, processors, jobs and task providers (`import type` is fine), and repositories in controllers.
+  `backend/scripts/check-layers.ts` refuses the calls themselves anywhere outside a repository.
 
 ## Database rules
 
@@ -249,22 +308,22 @@ Backend only so far (the admin screens come next). Every write is audited in its
 
 ### Endpoints added in Sprint 2
 
-| Endpoint                                                                                                                   | Permission                                                    |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `GET /structure/tree`                                                                                                      | logged in (filtered to scopes)                                |
-| `POST /factories`                                                                                                          | super admin                                                   |
-| `PATCH /factories/:id`, `POST /factories/:id/(de)activate`                                                                 | `warehouses.manage` (that factory)                            |
-| `POST /warehouses`, `PATCH /warehouses/:id`, `POST /warehouses/:id/(de)activate`                                           | `warehouses.manage` (that factory)                            |
-| `POST /locations`, `PATCH /locations/:id`, `POST /locations/:id/(de)activate`                                              | `warehouses.manage` or `items.edit_location` (that warehouse) |
-| `GET /categories`, `/units`, `/item-bases`, `/item-bases/:id`, `/items`, `/items/:id`, `/usage/:entity/:id`                | logged in                                                     |
-| `POST/PATCH /categories`, `/units`, `/item-bases`, `POST /item-bases/:id/items`, `PATCH /items/:id`, `POST …/(de)activate` | `items.manage`                                                |
-| `PUT /items/:id/min-levels`                                                                                                | `items.edit_min` (company-wide entry needs scope ALL)         |
-| `PUT /items/:id/locations`                                                                                                 | `items.edit_location` (each location's warehouse)             |
-| `GET /customers`, `/suppliers`, `/workshops` (+ `/:id`)                                                                    | logged in                                                     |
-| `POST/PATCH /customers`, `/suppliers`, `/workshops`, `POST …/(de)activate`                                                 | `parties.manage`                                              |
-| `GET /currencies`, `/currencies/:code/history`                                                                             | logged in                                                     |
-| `POST/PATCH /currencies`, `POST /currencies/:code/(de)activate`, `GET/PUT /settings`                                       | `settings.manage`                                             |
-| `GET /import/:type/template`, `POST /import/:type/validate`, `POST /import/:jobId/commit`, `GET /import/jobs`              | `items.manage` (items) / `parties.manage` (parties)           |
+| Endpoint                                                                                                                   | Permission                                                          |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `GET /structure/tree`                                                                                                      | logged in (filtered to scopes)                                      |
+| `POST /factories`                                                                                                          | super admin                                                         |
+| `PATCH /factories/:id`, `POST /factories/:id/(de)activate`                                                                 | `warehouses.manage` (that factory)                                  |
+| `POST /warehouses`, `PATCH /warehouses/:id`, `POST /warehouses/:id/(de)activate`                                           | `warehouses.manage` (that factory)                                  |
+| `POST /locations`, `PATCH /locations/:id`, `POST /locations/:id/(de)activate`                                              | `warehouses.manage` or `items.edit_location` (that warehouse)       |
+| `GET /categories`, `/units`, `/item-bases`, `/item-bases/:id`, `/items`, `/items/:id`, `/usage/:entity/:id`                | logged in                                                           |
+| `POST/PATCH /categories`, `/units`, `/item-bases`, `POST /item-bases/:id/items`, `PATCH /items/:id`, `POST …/(de)activate` | `items.manage`                                                      |
+| `PUT /items/:id/min-levels`                                                                                                | `items.edit_min` (company-wide entry needs scope ALL)               |
+| `PUT /items/:id/locations`                                                                                                 | `items.edit_location` (each location's warehouse)                   |
+| `GET /customers`, `/suppliers`, `/workshops` (+ `/:id`)                                                                    | logged in                                                           |
+| `POST/PATCH /customers`, `/suppliers`, `/workshops`, `POST …/(de)activate`                                                 | `parties.manage`                                                    |
+| `GET /currencies`, `/currencies/:code/history`                                                                             | logged in                                                           |
+| `POST/PATCH /currencies`, `POST /currencies/:code/(de)activate`, `GET/PUT /settings`                                       | `settings.manage`                                                   |
+| `GET /import/:type/template`, `POST /import/:type/validate`, `POST /import/:jobId/commit`, `GET /import/jobs`              | `imports.run` + `items.manage` (items) / `parties.manage` (parties) |
 
 ## Arabic and English names (Sprint 3, Part A, backend)
 
@@ -303,7 +362,8 @@ its movements, keeps balances / layers / rolls in step and writes one audit row.
 **How the numbers are defined** (and what `StockIntegrityService` re-computes every night):
 
 - balance(item, warehouse, owner) = sum of that key's movements;
-- a roll's remaining length = sum of its movements **except transfers** (a transfer moves a roll, it does not change its length);
+- a roll's remaining length = sum of its movements; a transfer counts only once the roll arrived, and then only by
+  what it came short (sent minus arrived);
 - a layer's remaining quantity = sum of the movements that point at it (`cost_layer_id`);
 - transit (whole-company runs): sent minus arrived per document and item = the open `transit_lots`.
 
@@ -323,11 +383,16 @@ engine call the engine sorts itself; across calls of one transaction only the ca
 `qty_remaining`, `unit_cost_egp` and the one-time `source_movement_id` link may change. `transit_lots` and `rolls`: no
 delete. `setCost` therefore changes rolls and layers; ledger rows keep the cost they were written with.
 
+**Pricing a receipt** (`/pricing/receipts`, `receipts.price`): one EGP price per item, per purchase unit; `setCost` writes the
+cost per stock unit, and follows quantities that were transferred before the pricing. Pricing again corrects the cost.
+Foreign currency, payments and landed cost are not used yet. Rolls and quantities that came back from cutting have no cost.
+
 **Transit:** `startTransit` writes `TRANSFER_OUT` per roll / per layer touched (rolls become `IN_TRANSIT`; quantities
 become `transit_lots`, one per source layer, carrying the cost). `endTransit` writes `TRANSFER_IN` and returns the
-differences: a roll received short gets a `COUNT_ADJUSTMENT` for the shortfall; a roll not listed stays `IN_TRANSIT`
+differences: a roll received short enters with the length that came, the rest stays on the road; a roll not listed stays `IN_TRANSIT`
 (`missingRolls`); quantity not received stays in its lots (still "in transit"). Resolving leftovers is the transfer
-module's decision (`adjust` with `lostRollIds` marks an in-transit roll `LOST`). **Transfers are not reversible**
+module's decision: `writeOffTransit` books the loss into the source warehouse and out again as a `COUNT_ADJUSTMENT`
+with its cost; calling `endTransit` again receives what was found (or, towards the source, what was sent back). **Transfers are not reversible**
 (`REVERSE_UNSUPPORTED`): correct them with a return transfer.
 
 **Reversal:** `reverse` writes `REVERSAL` movements (`reverses_movement_id` points at each original, copying item,
@@ -496,37 +561,63 @@ Both screens work in Arabic/English, RTL/LTR, via the existing `S`/`useName` i18
 
 **Seed data** (`prisma/seed/receipts.ts`): one demo receipt per status, created through the real `ReceiptsService`
 (not raw Prisma) so StockEngine/numbering/approvals run exactly as from the UI. It needs the full Nest DI graph, which
-`tsx` (the rest of `prisma/seed/*`) cannot reliably boot for an app this size — see Assumptions. Run it with:
-`cd backend && npx jest --config '{"rootDir":".","testEnvironment":"node","testMatch":["<rootDir>/prisma/seed/seed-demo-receipts.run.ts"],"transform":{"^.+\\.ts$":["ts-jest",{"tsconfig":"<rootDir>/tsconfig.json","diagnostics":false}]}}' --runInBand`
-after the regular `pnpm db:seed`.
+`tsx` (the rest of `prisma/seed/*`) cannot reliably boot for an app this size — see Assumptions. It is the second step
+of `pnpm db:seed:demo`.
 
 ## Adding a new endpoint
 
 ```ts
+// controller: protect + scope, then hand over to the service
 @Post(':id/approve')
-@RequirePermission('sales.approve', { scope: (req) => ({ factoryId: req.body.factoryId }) }) // protect + scope
-async approve(@Param('id') id: string) {
-  return this.prisma.$transaction(async (tx) => {
-    const before = await tx.document.findUniqueOrThrow({ where: { id } });
-    const after = await tx.document.update({ where: { id }, data: { status: 'APPROVED' } });
-    await this.audit.record(tx, { action: 'sales.approve', entityType: 'Document', entityId: id, factoryId: after.factoryId, before, after }); // audit, same transaction
+@RequirePermission('sales.approve', { scope: (req) => ({ factoryId: req.body.factoryId }) })
+approve(@Param('id') id: string) {
+  return this.sales.approve(id);
+}
+
+// service: the rules, and one transaction for the change and its audit row
+approve(id: string) {
+  return this.tx.run(async () => {
+    const before = await this.documents.getById(id);
+    const after = await this.documents.setStatus(id, 'APPROVED');
+    await this.audit.record({ action: 'sales.approve', entityType: 'Document', entityId: id, factoryId: after.factoryId, before, after });
     return after; // price fields: mark them @PriceField() in the response DTO class
   });
 }
 ```
 
-Add a new permission key in `common/permissions.ts` first (the seed syncs it). Forget the decorator and the app will not start.
+The queries go in a repository (see Architecture). Add a new permission key in `common/permissions.ts` first (the seed syncs it). Forget the decorator and the app will not start.
 
 ## Seed
 
-`pnpm db:seed` is idempotent (upserts, or find-then-create where a table has no natural unique key). Run it
-twice and row counts do not change. Seeded: 38 permissions, 5 system roles (74 role-permission links),
-2 factories, 11 warehouses, 36 demo shelves, 8 categories, 9 units, 6 item bases with 16 items,
-4 currencies, 7 demo users, 4 approval rules, 2 settings, and a few demo customers, suppliers and workshops.
-**No** stock, rolls or documents.
+`pnpm db:seed` (`backend/prisma/bootstrap/`) holds only what the system needs before anyone can log in:
 
-Re-seed behavior worth knowing: the owner role always gets every catalog key; other roles get their default
-keys only when first created (so admin edits survive); passwords, currency rates and settings are never overwritten.
+- the permission catalog, and the built-in roles with their permission sets
+- categories, units, colors 001 to 024, and currencies with starting rates
+- the reserved "unknown owner" customer, which is hidden from customer lists
+- approval rules and default settings (company name, logo, print copies)
+- the first audit entry, `system.bootstrap`, and the `admin` and `owner` users
+
+Size grids and fabric origins are fixed in the code. Running it again changes no admin edits: the `super_admin` role
+always gets every catalog key and is locked, other roles get their default keys once, and existing users keep their
+passwords. The `owner` role starts with every key except `TECHNICAL_KEYS` (`common/permissions.ts`).
+
+### Demo data (optional)
+
+`pnpm db:seed:demo` adds the demo factories, items, parties, documents and the users below on top of the bootstrap. It
+needs the git-ignored folder `backend/prisma/seed/`.
+
+Password for all of them: `Demo@1234`. **Never** seed these into a real environment.
+
+| username  | name                | role              | scope |
+| --------- | ------------------- | ----------------- | ----- |
+| `owner`   | الحاج أحمد المراكبي | owner             | all   |
+| `mohamed` | محمد المراكبي       | purchasing_sales  | all   |
+| `gamal`   | جمال                | warehouse_manager | F1    |
+| `sameh`   | سامح                | warehouse_manager | F2    |
+| `keeper1` | أمين مخزن م1        | storekeeper       | F1    |
+| `keeper2` | أمين مخزن م2        | storekeeper       | F2    |
+| `acct`    | المحاسب             | accountant        | all   |
+| `mgamal`  | محمد جمال           | invoicing         | all   |
 
 ## The Elmarakby brand, paper forms, and realistic seed data (standalone task, after Sprint 4)
 
@@ -562,7 +653,7 @@ unchanged in the UI (sidebar/title) — only the printed-document and seeded-dem
 **The paper forms.** `DocumentPdfService`'s table gained الدسان and اللون columns (`PdfLine.designNo`/`colorAr`),
 in the paper form's own order: الصنف، الدسان، اللون، الكود الداخلي، المتراج، إجمالي المتراج، عدد الأتواب، ملاحظات.
 `paperSerialNo` prints under the system document number; copies are read from the new `print.copies.RECEIPT` /
-`print.copies.ISSUE` settings (JSON-encoded `{labelAr,labelEn}[]`, defaulting to "الأصل - المخزن" and "صورة - أ.
+`print.copies.ISSUE` settings (fabric issues and supplier returns: `print.copies.FABRIC_ISSUE`; JSON-encoded `{labelAr,labelEn}[]`, defaulting to "الأصل - المخزن" and "صورة - أ.
 محمد جمال" per section 3.1), and `pilot.requirePaperSerial` (default **true**) makes the field required on submit
 — turn it off once the paper book stops. `GET /dev/documents/receipt` and `/issue` (hidden outside
 `NODE_ENV=production`, same convention as `RbacDemoController`) render both templates with fixture data for
@@ -655,7 +746,7 @@ the service for routes marked `@Authenticated()` only):
 | `GET /invoices`, `GET /invoices/:id`, `GET /invoices/:id/pdf` | `sales.invoice`                               |                                                                                                                                   |
 | `POST /invoices/:id/cancel`                                   | `invoices.cancel`                             |                                                                                                                                   |
 | `GET /admin/prices`, `POST /admin/prices`                     | `prices.set`                                  | append-only price list, latest `effectiveFrom ≤ now` wins                                                                         |
-| `GET /invoices/:id/delivery-note/pdf`                         | `delivery_note.print`                         | no price column                                                                                                                   |
+| `GET /invoices/:id/delivery-note/pdf`                         | `delivery_note.print`                         | shows unit prices and the total                                                                                                   |
 | `POST /invoices/:id/delivery-note/sign`, `/photo`             | `delivery_note.print`                         | sign is idempotent-refusing (`ALREADY_SIGNED`); photo is JPEG/PNG ≤10MB                                                           |
 
 **Seed** (idempotent, through the real services where the action has one — same convention as
@@ -769,9 +860,6 @@ purpose to test the detector itself).
   only prices pieces; this is the biggest functional gap left from this sprint's spec.
 - The outside-makers follow-up screen and the dashboard/stock screens (Sections 6, 9) are frontend-only
   gaps — the backend data for both already exists.
-- `TransfersService.resolve()`'s `LOST`/`SENT_BACK` decisions don't write off stock — `StockEngine` has
-  no "write off from transit" primitive yet; worth adding if that decision needs to actually zero the
-  balance rather than just record the owner's call.
 - The Design registry, unknown-stock reclassification, and weight-based receiving gaps flagged at the
   end of Sprint 5 are still open; none of this sprint's work depended on them, but they're still the
   oldest unaddressed items.
@@ -854,7 +942,7 @@ purpose to test the detector itself).
   receipt form lists every active item of the matching tracking mode (ROLL for FABRIC/LINING/CUSTOMER_MATERIAL
   warehouses, QUANTITY for ACCESSORY) rather than a true per-warehouse-kind category mapping, since that mapping is
   backend-only; the dashboard task widget and notification bell cover receipts only, the one module this sprint
-  built — other modules still show their Sprint-0 mock rows until they exist for real. The frontend screens follow
+  built (every screen has read real data since; `frontend/src/app/no-samples.test.ts` keeps sample data out). The frontend screens follow
   the existing design-system conventions pixel-for-pixel is not attempted against the `docs/design/screens/`
   mockups given the size of this sprint; the drawer/form/list structure and every action-by-status-and-permission
   rule are real.
@@ -909,9 +997,8 @@ purpose to test the detector itself).
   `seriesNextNo` counter as `Series.no` (an order and a series share one numbering line, so a first cut can reuse
   the order's own number — see `SeriesService.open()`). Transfer `driver`/`vehicle` are folded into the document's
   free-text `notes` (no dedicated columns exist on `Document`/`DocumentLine` for them). `TransfersService.resolve()`
-  records the owner's `FOUND_LATER`/`LOST`/`SENT_BACK` decision as metadata only (`DocumentLine.diffDecision` etc.);
-  it does **not** write off stock for `LOST`/`SENT_BACK`, because `StockEngine` has no "write off from transit"
-  primitive and building one was out of scope for this pass — `FOUND_LATER` is meant to be resolved by calling
+  saves the owner's decision on the line and acts on it: `LOST` writes the missing goods off, `SENT_BACK` returns them
+  to the source (not for part of a roll), and `FOUND_LATER` leaves them in transit, to be received by calling
   `receive()` again once the roll/quantity turns up (`endTransit` already supports more than one call per
   document). The spec's `transfers.resolve` permission key was mapped onto the pre-existing `transfers.decide_diff`
   key instead of adding a duplicate. The sample-photo feature (on an item and on a customer-fabric-order line) was

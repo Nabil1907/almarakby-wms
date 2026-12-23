@@ -18,11 +18,11 @@ import {
   type ScopeRequirement,
 } from '../../common/decorators';
 import { RequestContext, type AppRequest } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { verifyAccessToken } from '../auth/tokens';
 import { PermissionService } from './permission.service';
 import type { ScopeEntry } from './resolver';
+import { SessionRepository } from '../auth/session.repository';
 
 export const FORBIDDEN_BODY = {
   code: 'FORBIDDEN',
@@ -43,7 +43,8 @@ export const FORBIDDEN_BODY = {
 export class PermissionGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly prisma: PrismaService,
+
+    private readonly sessions: SessionRepository,
     private readonly perms: PermissionService,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
@@ -97,22 +98,7 @@ export class PermissionGuard implements CanActivate {
     const payload = token ? verifyAccessToken(this.env.JWT_ACCESS_SECRET, token) : null;
     if (!payload) throw new UnauthorizedException();
 
-    const session = await this.prisma.session.findUnique({
-      where: { id: payload.sid },
-      select: {
-        revokedAt: true,
-        expiresAt: true,
-        user: {
-          select: {
-            id: true,
-            username: true,
-            isActive: true,
-            isSuperAdmin: true,
-            mustChangePassword: true,
-          },
-        },
-      },
-    });
+    const session = await this.sessions.findForGuard(payload.sid);
     if (!session || session.revokedAt || session.expiresAt < new Date())
       throw new UnauthorizedException();
     if (session.user.id !== payload.sub || !session.user.isActive)

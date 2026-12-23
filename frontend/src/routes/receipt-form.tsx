@@ -11,11 +11,19 @@ import { QtyInput } from '../components/qty-input';
 import { RollInputTable, type RollRow } from '../components/roll-input-table';
 import { S } from '../i18n';
 import { formatNumber } from '../lib/format';
+import { useFabricOrders } from '../lib/fabric';
 import { useTree } from '../lib/master-data';
+import { useAnyPermission } from '../lib/permissions';
+import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
 import {
-  createReceipt, submitReceipt, updateReceipt, useReceipt, useReceiptPickerItems, type ReceiptLineInput,
+  createReceipt,
+  submitReceipt,
+  updateReceipt,
+  useReceipt,
+  useReceiptPickerItems,
+  type ReceiptLineInput,
 } from '../lib/receipts';
 import { itemKind } from '../lib/stock';
 import type { ItemRow } from '../lib/master-data';
@@ -29,10 +37,21 @@ interface FormLine {
   qtyActual: string;
 }
 
-const toFormLine = (item: ItemRow, existing?: { rolls: { lot: string | null; supplierLength: string | null; actualLength: string | null }[]; qtyInvoicedPurchaseUnit: string | null; qtyActualPurchaseUnit: string | null }): FormLine => ({
+const toFormLine = (
+  item: ItemRow,
+  existing?: {
+    rolls: { lot: string | null; supplierLength: string | null; actualLength: string | null }[];
+    qtyInvoicedPurchaseUnit: string | null;
+    qtyActualPurchaseUnit: string | null;
+  },
+): FormLine => ({
   item,
   rolls: existing?.rolls.length
-    ? existing.rolls.map((r) => ({ lot: r.lot ?? '', supplierLength: r.supplierLength ?? '', measured: r.actualLength ?? '' }))
+    ? existing.rolls.map((r) => ({
+        lot: r.lot ?? '',
+        supplierLength: r.supplierLength ?? '',
+        measured: r.actualLength ?? '',
+      }))
     : [{ lot: '', supplierLength: '', measured: '' }],
   qtyInvoiced: existing?.qtyInvoicedPurchaseUnit ?? '',
   qtyActual: existing?.qtyActualPurchaseUnit ?? '',
@@ -50,6 +69,7 @@ export function ReceiptFormRoute() {
 
   const [warehouseId, setWarehouseId] = useState(existing?.warehouseId ?? '');
   const [partyId, setPartyId] = useState(existing?.supplierId ?? existing?.customerId ?? '');
+  const [orderId, setOrderId] = useState(existing?.customerFabricOrderId ?? '');
   const [invoiceNo, setInvoiceNo] = useState(existing?.supplierInvoiceNo ?? '');
   const [containerNo, setContainerNo] = useState(existing?.containerNo ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
@@ -60,6 +80,7 @@ export function ReceiptFormRoute() {
   if (existing && !loaded) {
     setWarehouseId(existing.warehouseId);
     setPartyId(existing.supplierId ?? existing.customerId ?? '');
+    setOrderId(existing.customerFabricOrderId ?? '');
     setInvoiceNo(existing.supplierInvoiceNo ?? '');
     setContainerNo(existing.containerNo ?? '');
     setNotes(existing.notes ?? '');
@@ -67,11 +88,24 @@ export function ReceiptFormRoute() {
     setLoaded(true);
   }
 
-  const warehouse = (tree?.factories ?? []).flatMap((f) => f.warehouses).find((w) => w.id === warehouseId);
+  const warehouse = (tree?.factories ?? [])
+    .flatMap((f) => f.warehouses)
+    .find((w) => w.id === warehouseId);
   const isCustomerMaterial = warehouse?.kind === 'CUSTOMER_MATERIAL';
+  const seesOrders = useAnyPermission(['fabric_orders.manage']);
+  const { data: orders } = useFabricOrders(
+    { factoryId: warehouse?.factoryId, customerId: partyId, status: 'OPEN' },
+    seesOrders && isCustomerMaterial && !!partyId,
+  );
   const { data: itemPage } = useReceiptPickerItems(warehouse?.kind);
   const pickerItems: PickerItem[] = useMemo(
-    () => (itemPage?.items ?? []).map((i) => ({ code: i.code, name: itemName(i), hex: i.colorHex ?? '#8a93a3', kind: itemKind(i.base.category.code) })),
+    () =>
+      (itemPage?.items ?? []).map((i) => ({
+        code: i.code,
+        name: itemName(i),
+        hex: i.colorHex ?? '#8a93a3',
+        kind: itemKind(i.base.category.code),
+      })),
     [itemPage, itemName],
   );
   const addedCodes = lines.map((l) => l.item.code);
@@ -81,26 +115,43 @@ export function ReceiptFormRoute() {
     if (item) setLines([...lines, toFormLine(item)]);
   };
   const removeItem = (code: string) => setLines(lines.filter((l) => l.item.code !== code));
-  const setLine = (code: string, patch: Partial<FormLine>) => setLines(lines.map((l) => (l.item.code === code ? { ...l, ...patch } : l)));
+  const setLine = (code: string, patch: Partial<FormLine>) =>
+    setLines(lines.map((l) => (l.item.code === code ? { ...l, ...patch } : l)));
 
   const toDto = () => ({
     factoryId: warehouse?.factoryId ?? '',
     warehouseId,
     supplierId: isCustomerMaterial ? null : partyId || null,
     customerId: isCustomerMaterial ? partyId || null : null,
+    customerFabricOrderId: isCustomerMaterial ? orderId || null : null,
     supplierInvoiceNo: invoiceNo || null,
     containerNo: containerNo || null,
     notes: notes || null,
     lines: lines.map<ReceiptLineInput>((l) =>
       l.item.base.category.trackingMode === 'ROLL'
-        ? { itemId: l.item.id, rolls: l.rolls.filter((r) => r.measured.trim() !== '').map((r) => ({ lot: r.lot || null, supplierLength: r.supplierLength || null, actualLength: r.measured })) }
-        : { itemId: l.item.id, qtyInvoicedPurchaseUnit: l.qtyInvoiced, qtyActualPurchaseUnit: l.qtyActual },
+        ? {
+            itemId: l.item.id,
+            rolls: l.rolls
+              .filter((r) => r.measured.trim() !== '')
+              .map((r) => ({
+                lot: r.lot || null,
+                supplierLength: r.supplierLength || null,
+                actualLength: r.measured,
+              })),
+          }
+        : {
+            itemId: l.item.id,
+            qtyInvoicedPurchaseUnit: l.qtyInvoiced,
+            qtyActualPurchaseUnit: l.qtyActual,
+          },
     ),
   });
 
   const save = async () => {
     try {
-      const saved = existing ? await updateReceipt(existing.id, toDto()) : await createReceipt(toDto());
+      const saved = existing
+        ? await updateReceipt(existing.id, toDto())
+        : await createReceipt(toDto());
       notifyOk(m().saveReceipt);
       await qc.invalidateQueries({ queryKey: ['receipts'] });
       navigate(`/receipts/${saved.id}/edit`, { replace: true });
@@ -123,7 +174,10 @@ export function ReceiptFormRoute() {
     }
   };
 
-  const rollCount = lines.reduce((a, l) => a + (l.item.base.category.trackingMode === 'ROLL' ? l.rolls.length : 0), 0);
+  const rollCount = lines.reduce(
+    (a, l) => a + (l.item.base.category.trackingMode === 'ROLL' ? l.rolls.length : 0),
+    0,
+  );
 
   return (
     <>
@@ -132,13 +186,62 @@ export function ReceiptFormRoute() {
         header={
           <>
             <div className="ds-three">
-              <WarehousePicker label={m().warehouse} kind={['FABRIC', 'LINING', 'ACCESSORY', 'CUSTOMER_MATERIAL']} value={warehouseId} onChange={setWarehouseId} />
-              <PartyPicker type={isCustomerMaterial ? 'customer' : 'supplier'} label={isCustomerMaterial ? m().customer : m().supplier} value={partyId} onChange={setPartyId} />
-              <Field label={m().invoice}><input className="ds-input" dir="ltr" value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} /></Field>
+              <WarehousePicker
+                label={m().warehouse}
+                kind={['FABRIC', 'LINING', 'ACCESSORY', 'CUSTOMER_MATERIAL']}
+                value={warehouseId}
+                onChange={setWarehouseId}
+              />
+              <PartyPicker
+                type={isCustomerMaterial ? 'customer' : 'supplier'}
+                label={isCustomerMaterial ? m().customer : m().supplier}
+                value={partyId}
+                onChange={(id) => {
+                  setPartyId(id);
+                  setOrderId('');
+                }}
+              />
+              <Field label={m().invoice}>
+                <input
+                  className="ds-input"
+                  dir="ltr"
+                  value={invoiceNo}
+                  onChange={(e) => setInvoiceNo(e.target.value)}
+                />
+              </Field>
             </div>
+            {isCustomerMaterial && (orders?.items.length ?? 0) > 0 && (
+              <Field label={`${S.fab.m.order} (${S.fab.m.optional})`}>
+                <select
+                  className="ds-input"
+                  value={orderId}
+                  onChange={(e) => setOrderId(e.target.value)}
+                >
+                  <option value="" />
+                  {orders!.items.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {[o.displayNo, o.model].filter(Boolean).join(' · ')}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <div className="ds-two">
-              <Field label={S.ds.m.containerNo}><input className="ds-input" dir="ltr" value={containerNo} onChange={(e) => setContainerNo(e.target.value)} /></Field>
-              <Field label={S.ds.m.note}><input className="ds-input" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+              <Field label={S.ds.m.containerNo}>
+                <input
+                  className="ds-input"
+                  dir="ltr"
+                  value={containerNo}
+                  onChange={(e) => setContainerNo(e.target.value)}
+                />
+              </Field>
+              <Field label={S.ds.m.note}>
+                <input
+                  className="ds-input"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </Field>
             </div>
           </>
         }
@@ -147,11 +250,28 @@ export function ReceiptFormRoute() {
             {lines.map((l) => (
               <div className="ds-fline" key={l.item.code}>
                 <div className="ds-flh">
-                  <ItemCell name={itemName(l.item)} code={l.item.code} hex={l.item.colorHex ?? '#8a93a3'} kind={itemKind(l.item.base.category.code)} />
-                  <button type="button" className="ds-x" aria-label={S.common.remove} onClick={() => removeItem(l.item.code)}><IconX size={16} /></button>
+                  <ItemCell
+                    name={itemName(l.item)}
+                    code={l.item.code}
+                    owner={ownerLabel(l.item)}
+                    hex={l.item.colorHex ?? '#8a93a3'}
+                    kind={itemKind(l.item.base.category.code)}
+                  />
+                  <button
+                    type="button"
+                    className="ds-x"
+                    aria-label={S.common.remove}
+                    onClick={() => removeItem(l.item.code)}
+                  >
+                    <IconX size={16} />
+                  </button>
                 </div>
                 {l.item.base.category.trackingMode === 'ROLL' ? (
-                  <RollInputTable rows={l.rolls} onChange={(rolls) => setLine(l.item.code, { rolls })} unit={name(l.item.base.stockUnit)} />
+                  <RollInputTable
+                    rows={l.rolls}
+                    onChange={(rolls) => setLine(l.item.code, { rolls })}
+                    unit={name(l.item.base.stockUnit)}
+                  />
                 ) : (
                   <div className="ds-two">
                     <QtyInput
@@ -176,13 +296,37 @@ export function ReceiptFormRoute() {
             ))}
           </>
         }
-        picker={warehouseId ? <ItemPickerPanel items={pickerItems} added={addedCodes} onAdd={addItem} /> : undefined}
-        summary={<span>{formatNumber(lines.length)} · {formatNumber(rollCount)}</span>}
+        picker={
+          warehouseId ? (
+            <ItemPickerPanel items={pickerItems} added={addedCodes} onAdd={addItem} />
+          ) : undefined
+        }
+        summary={
+          <span>
+            {formatNumber(lines.length)} · {formatNumber(rollCount)}
+          </span>
+        }
         actions={
           <>
-            <button type="button" className="ds-btn primary" disabled={!warehouseId || lines.length === 0} onClick={() => void saveAndSubmit()}>{m().saveReceipt}</button>
-            <button type="button" className="ds-btn" disabled={!warehouseId} onClick={() => void save()}>{S.common.save}</button>
-            <button type="button" className="ds-btn ghost" onClick={() => navigate('/receipts')}>{S.ds.cancel}</button>
+            <button
+              type="button"
+              className="ds-btn primary"
+              disabled={!warehouseId || lines.length === 0}
+              onClick={() => void saveAndSubmit()}
+            >
+              {m().saveReceipt}
+            </button>
+            <button
+              type="button"
+              className="ds-btn"
+              disabled={!warehouseId}
+              onClick={() => void save()}
+            >
+              {S.common.save}
+            </button>
+            <button type="button" className="ds-btn ghost" onClick={() => navigate('/receipts')}>
+              {S.ds.cancel}
+            </button>
           </>
         }
       />

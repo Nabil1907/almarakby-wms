@@ -1,23 +1,29 @@
+import type { PermissionKey } from '../../../common/permissions';
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { badRequest, notFound } from '../../../common/errors';
+import { unitFactor } from '../../../common/units';
 import { RequestContext } from '../../../common/request-context';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { TransactionManager } from '../../../prisma/transaction-manager';
 import { ApprovalService } from '../../approvals/approval.service';
 import { AuditService } from '../../audit/audit.service';
 import { NumberingService } from '../../documents/numbering/numbering.service';
 import { AccessService } from '../../rbac/access.service';
 import { StockEngine } from '../stock.engine';
-import { docNoOf, itemInclude } from '../stock-view';
-import type { CreateReclassificationDto, DecideReclassificationDto } from './reclassification.dto';
+import { docNoOf } from '../stock-view';
+import type {
+  CreateReclassificationDto,
+  DecideReclassificationDto,
+  ReclassificationListQuery,
+} from './reclassification.dto';
+import { ReclassificationRepository } from './reclassification.repository';
+import { DocumentRepository } from '../../documents/document.repository';
+import { DocumentLineRepository } from '../../documents/document-line.repository';
+import { ItemRepository } from '../../catalog/item.repository';
+import { WarehouseRepository } from '../../structure/warehouse.repository';
+import { RollRepository } from '../roll.repository';
 
-const INCLUDE = {
-  factory: true,
-  warehouse: true,
-  createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  lines: { include: { item: { include: itemInclude }, toItem: { include: itemInclude }, rolls: { include: { roll: true } } } },
-  approvals: { orderBy: { createdAt: 'desc' as const }, take: 1 },
-} as const;
+const READ_KEYS: PermissionKey[] = ['stock.reclassify', 'stock.opening_balance.post'];
 
 /**
  * إعادة تصنيف: moves a roll or a quantity from an unclassified (owner/origin unknown) item code
@@ -29,7 +35,13 @@ const INCLUDE = {
 @Injectable()
 export class ReclassificationService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
+    private readonly reclassifications: ReclassificationRepository,
+    private readonly documents: DocumentRepository,
+    private readonly lines: DocumentLineRepository,
+    private readonly rolls: RollRepository,
+    private readonly items: ItemRepository,
+    private readonly warehouses: WarehouseRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -38,99 +50,253 @@ export class ReclassificationService {
     private readonly approvals: ApprovalService,
   ) {}
 
+  async list(q: ReclassificationListQuery) {
+    const seen = await this.access.visible(READ_KEYS, q.factoryId);
+    const page = Number(q.page ?? 1);
+    const { items, total } = await this.reclassifications.findPage(q, seen, page);
+    return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
+  }
+
   async get(id: string) {
     const doc = await this.load(id);
-    await this.access.requireAny(['stock.reclassify', 'stock.opening_balance.post'], { factoryId: doc.factoryId, warehouseId: doc.warehouseId ?? undefined });
+    await this.access.requireAny(READ_KEYS, {
+      factoryId: doc.factoryId,
+      warehouseId: doc.warehouseId ?? undefined,
+    });
     return { ...doc, docNo: docNoOf(doc) };
   }
 
   private async load(id: string) {
-    const doc = await this.prisma.document.findUnique({ where: { id }, include: INCLUDE });
-    if (!doc || doc.type !== 'RECLASSIFICATION') throw notFound('المستند غير موجود', 'Document not found');
+    const doc = await this.reclassifications.findDetail(id);
+    if (!doc) throw notFound('المستند غير موجود', 'Document not found');
     return doc;
   }
 
   async create(dto: CreateReclassificationDto) {
     const userId = this.ctx.requireUserId();
-    await this.access.require('stock.reclassify', { factoryId: dto.factoryId, warehouseId: dto.warehouseId });
-    if (dto.lines.length === 0) throw badRequest('NO_LINES', 'لازم سطر واحد على الأقل', undefined, 'At least one line is required');
+    await this.access.require('stock.reclassify', {
+      factoryId: dto.factoryId,
+      warehouseId: dto.warehouseId,
+    });
+    if (dto.lines.length === 0)
+      throw badRequest(
+        'NO_LINES',
+        'لازم سطر واحد على الأقل',
+        undefined,
+        'At least one line is required',
+      );
     for (const l of dto.lines) {
-      if (!l.rollId && !l.qty) throw badRequest('NO_QTY_OR_ROLL', 'لازم توب أو كمية', undefined, 'Pick a roll or give a quantity');
-      if (l.fromItemId === l.toItemId) throw badRequest('SAME_ITEM', 'لا يمكن إعادة التصنيف لنفس الصنف', undefined, 'Cannot reclassify to the same item');
+      if (!l.rollId && !l.qty)
+        throw badRequest(
+          'NO_QTY_OR_ROLL',
+          'لازم توب أو كمية',
+          undefined,
+          'Pick a roll or give a quantity',
+        );
+      if (l.fromItemId === l.toItemId)
+        throw badRequest(
+          'SAME_ITEM',
+          'لا يمكن إعادة التصنيف لنفس الصنف',
+          undefined,
+          'Cannot reclassify to the same item',
+        );
+      await this.factorBetween(l.fromItemId, l.toItemId);
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const { number, year } = await this.numbering.next(tx, dto.factoryId, 'RECLASSIFICATION');
-      const doc = await tx.document.create({
-        data: { type: 'RECLASSIFICATION', factoryId: dto.factoryId, warehouseId: dto.warehouseId, notes: dto.notes ?? null, status: 'DRAFT', year, number, createdById: userId },
+    return this.tx.run(async () => {
+      const { number, year } = await this.numbering.next(dto.factoryId, 'RECLASSIFICATION');
+      const doc = await this.documents.create({
+        type: 'RECLASSIFICATION',
+        factoryId: dto.factoryId,
+        warehouseId: dto.warehouseId,
+        notes: dto.notes ?? null,
+        status: 'DRAFT',
+        year,
+        number,
+        createdById: userId,
       });
       for (let i = 0; i < dto.lines.length; i++) {
         const l = dto.lines[i];
-        const line = await tx.documentLine.create({ data: { documentId: doc.id, lineNo: i + 1, itemId: l.fromItemId, toItemId: l.toItemId, reason: l.reason ?? null, qtyActual: l.qty ?? null } });
-        if (l.rollId) await tx.documentLineRoll.create({ data: { lineId: line.id, rollId: l.rollId } });
+        const line = await this.lines.create({
+          documentId: doc.id,
+          lineNo: i + 1,
+          itemId: l.fromItemId,
+          toItemId: l.toItemId,
+          reason: l.reason ?? null,
+          qtyActual: l.qty ?? null,
+        });
+        if (l.rollId) await this.lines.addRoll({ lineId: line.id, rollId: l.rollId });
       }
 
-      const approval = await this.approvals.request(tx, { documentId: doc.id, docType: 'RECLASSIFICATION', factoryId: dto.factoryId });
+      const approval = await this.approvals.request({
+        documentId: doc.id,
+        docType: 'RECLASSIFICATION',
+        factoryId: dto.factoryId,
+      });
       if (approval) {
-        const after = await tx.document.update({ where: { id: doc.id }, data: { status: 'PENDING_APPROVAL' } });
-        await this.audit.record(tx, { action: 'stock.reclassify', entityType: 'Document', entityId: doc.id, factoryId: dto.factoryId, before: null, after: { docNo: `${year}/${number}`, status: after.status } });
-        return this.full(tx, doc.id);
+        const after = await this.documents.setStatus(doc.id, 'PENDING_APPROVAL');
+        await this.audit.record({
+          action: 'stock.reclassify',
+          entityType: 'Document',
+          entityId: doc.id,
+          factoryId: dto.factoryId,
+          before: null,
+          after: { docNo: `${year}/${number}`, status: after.status },
+        });
+        return this.full(doc.id);
       }
-      await this.postLines(tx, doc.id, dto.warehouseId, userId);
-      const posted = await tx.document.update({ where: { id: doc.id }, data: { status: 'POSTED', postedAt: new Date(), postedById: userId } });
-      await this.audit.record(tx, { action: 'stock.reclassify', entityType: 'Document', entityId: doc.id, factoryId: dto.factoryId, before: null, after: { docNo: `${year}/${number}`, status: posted.status } });
-      return this.full(tx, doc.id);
+      await this.postLines(doc.id, dto.warehouseId, userId);
+      const posted = await this.documents.markPosted(doc.id, userId, new Date());
+      await this.audit.record({
+        action: 'stock.reclassify',
+        entityType: 'Document',
+        entityId: doc.id,
+        factoryId: dto.factoryId,
+        before: null,
+        after: { docNo: `${year}/${number}`, status: posted.status },
+      });
+      return this.full(doc.id);
     });
   }
 
   async decide(id: string, dto: DecideReclassificationDto) {
     const userId = this.ctx.requireUserId();
     const doc = await this.load(id);
-    await this.access.require('stock.opening_balance.post', { factoryId: doc.factoryId, warehouseId: doc.warehouseId ?? undefined });
-    if (doc.status !== 'PENDING_APPROVAL') throw badRequest('NOT_PENDING', 'المستند ليس في انتظار الاعتماد', { status: doc.status }, 'The document is not awaiting approval');
+    await this.access.require('stock.opening_balance.post', {
+      factoryId: doc.factoryId,
+      warehouseId: doc.warehouseId ?? undefined,
+    });
+    if (doc.status !== 'PENDING_APPROVAL')
+      throw badRequest(
+        'NOT_PENDING',
+        'المستند ليس في انتظار الاعتماد',
+        { status: doc.status },
+        'The document is not awaiting approval',
+      );
     const approval = doc.approvals[0];
-    if (!approval || approval.decision !== 'PENDING') throw notFound('لا يوجد طلب اعتماد مفتوح لهذا المستند', 'No open approval for this document');
+    if (!approval || approval.decision !== 'PENDING')
+      throw notFound('لا يوجد طلب اعتماد مفتوح لهذا المستند', 'No open approval for this document');
 
-    return this.prisma.$transaction(async (tx) => {
-      await this.approvals.decide(tx, { approvalId: approval.id, decision: dto.decision, reason: dto.reason ?? null });
+    return this.tx.run(async () => {
+      await this.approvals.decide({
+        approvalId: approval.id,
+        decision: dto.decision,
+        reason: dto.reason ?? null,
+      });
       if (dto.decision === 'REJECTED') {
-        const after = await tx.document.update({ where: { id }, data: { status: 'CANCELLED' } });
-        await this.audit.record(tx, { action: 'stock.opening_balance.post', entityType: 'Document', entityId: id, factoryId: doc.factoryId, before: { status: doc.status }, after: { status: after.status } });
-        return this.full(tx, id);
+        const after = await this.documents.setStatus(id, 'REJECTED');
+        await this.audit.record({
+          action: 'stock.opening_balance.post',
+          entityType: 'Document',
+          entityId: id,
+          factoryId: doc.factoryId,
+          before: { status: doc.status },
+          after: { status: after.status },
+        });
+        return this.full(id);
       }
-      await this.postLines(tx, id, doc.warehouseId!, userId);
-      const after = await tx.document.update({ where: { id }, data: { status: 'POSTED', postedAt: new Date(), postedById: userId } });
-      await this.audit.record(tx, { action: 'stock.opening_balance.post', entityType: 'Document', entityId: id, factoryId: doc.factoryId, before: { status: doc.status }, after: { status: after.status } });
-      return this.full(tx, id);
+      await this.postLines(id, doc.warehouseId!, userId);
+      const after = await this.documents.markPosted(id, userId, new Date());
+      await this.audit.record({
+        action: 'stock.opening_balance.post',
+        entityType: 'Document',
+        entityId: id,
+        factoryId: doc.factoryId,
+        before: { status: doc.status },
+        after: { status: after.status },
+      });
+      return this.full(id);
     });
   }
 
-  private async postLines(tx: Parameters<StockEngine['consumeQty']>[0], documentId: string, warehouseId: string, userId: string) {
-    const lines = await tx.documentLine.findMany({ where: { documentId }, include: { rolls: true } });
+  /** Correcting a code never changes how much cloth there is: metres become yards, not the same number. */
+  private async factorBetween(fromItemId: string, toItemId: string) {
+    const found = await this.items.findByIdsWithCategory([fromItemId, toItemId]);
+    const unitOf = (id: string) => found.find((i) => i.id === id)?.base.stockUnit;
+    const from = unitOf(fromItemId);
+    const to = unitOf(toItemId);
+    if (!from || !to) throw notFound('الصنف غير موجود', 'Item not found');
+    const factor = unitFactor(from.code, to.code);
+    if (!factor)
+      throw badRequest(
+        'DIFFERENT_UNIT',
+        `الصنفين وحدتهم مختلفة: ${from.nameAr} و${to.nameAr}`,
+        { from: from.code, to: to.code },
+        `The two items are counted in different units: ${from.nameEn} and ${to.nameEn}`,
+      );
+    return factor;
+  }
+
+  /** In a customer-material store the stock belongs to the customer whose fabric the new code is. */
+  private async ownerAfter(toItemId: string, warehouseId: string) {
+    const [warehouse, [item]] = await Promise.all([
+      this.warehouses.findById(warehouseId),
+      this.items.findByIdsWithCategory([toItemId]),
+    ]);
+    return warehouse?.kind === 'CUSTOMER_MATERIAL' ? (item?.customerId ?? null) : null;
+  }
+
+  private async postLines(documentId: string, warehouseId: string, userId: string) {
+    const lines = await this.lines.findWithRolls(documentId);
     for (const line of lines) {
+      const factor = await this.factorBetween(line.itemId, line.toItemId!);
       if (line.rolls.length > 0) {
         for (const r of line.rolls) {
-          const peek = await tx.roll.findUniqueOrThrow({ where: { id: r.rollId! } });
+          const peek = await this.rolls.getById(r.rollId!);
           const movedLength = peek.remainingLength.toString();
-          await this.stock.consumeRoll(tx, { documentId, lineId: line.id, rollId: r.rollId!, type: 'RECLASSIFY_OUT', userId });
-          const [created] = await this.stock.receiveRolls(tx, {
+          await this.stock.consumeRoll({
+            documentId,
+            lineId: line.id,
+            rollId: r.rollId!,
+            type: 'RECLASSIFY_OUT',
+            userId,
+          });
+          const [created] = await this.stock.receiveRolls({
             documentId,
             lineId: line.id,
             warehouseId,
             itemId: line.toItemId!,
-            rolls: [{ lot: peek.lot, actualLength: movedLength, locationId: peek.locationId, unitCostEgp: peek.unitCostEgp?.toString() ?? null }],
+            ownerCustomerId: await this.ownerAfter(line.toItemId!, warehouseId),
+            rolls: [
+              {
+                lot: peek.lot,
+                actualLength: factor.mul(movedLength).toFixed(3),
+                locationId: peek.locationId,
+                unitCostEgp: peek.unitCostEgp
+                  ? new Decimal(peek.unitCostEgp).div(factor).toFixed(2)
+                  : null,
+              },
+            ],
           });
-          await tx.documentLineRoll.update({ where: { id: r.id }, data: { rollId: created.id } });
+          await this.lines.linkRoll(r.id, created.id);
+          // The paper keeps what moved, in the old code's unit, whatever is cut from the roll later.
+          await this.lines.setRollLength(r.id, movedLength);
         }
       } else {
-        await this.stock.consumeQty(tx, { documentId, lineId: line.id, warehouseId, itemId: line.itemId, qty: new Decimal(line.qtyActual!), type: 'RECLASSIFY_OUT', userId });
-        await this.stock.receiveQty(tx, { documentId, lineId: line.id, warehouseId, itemId: line.toItemId!, qty: new Decimal(line.qtyActual!), userId });
+        await this.stock.consumeQty({
+          documentId,
+          lineId: line.id,
+          warehouseId,
+          itemId: line.itemId,
+          qty: new Decimal(line.qtyActual!),
+          type: 'RECLASSIFY_OUT',
+          userId,
+        });
+        await this.stock.receiveQty({
+          documentId,
+          lineId: line.id,
+          warehouseId,
+          itemId: line.toItemId!,
+          ownerCustomerId: await this.ownerAfter(line.toItemId!, warehouseId),
+          qty: factor.mul(line.qtyActual!).toDecimalPlaces(3),
+          userId,
+        });
       }
     }
   }
 
-  private async full(tx: { document: PrismaService['document'] }, id: string) {
-    const doc = await tx.document.findUniqueOrThrow({ where: { id }, include: INCLUDE });
+  private async full(id: string) {
+    const doc = await this.reclassifications.getDetail(id);
     return { ...doc, docNo: docNoOf(doc) };
   }
 }

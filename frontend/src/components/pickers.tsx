@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { S } from '../i18n';
 import { api } from '../lib/api';
 import { qs, useTree, type ItemRow, type Paged, type Party } from '../lib/master-data';
+import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName } from '../lib/name';
-import { usePermission } from '../lib/permissions';
+import { usePermission, useScopes } from '../lib/permissions';
 import { ItemCell } from './item-cell';
 
 const t = S.md.pickers;
@@ -18,8 +19,18 @@ function useDebounced<T>(value: T, ms = 250): T {
   return v;
 }
 
-const KIND: Record<string, 'fabric' | 'lining' | 'button' | 'thread' | 'zipper' | 'padding' | 'packing' | 'finished'> = {
-  FABRIC: 'fabric', LINING: 'lining', BUTTON: 'button', THREAD: 'thread', ZIPPER: 'zipper', PADDING: 'padding', PACKING: 'packing', FINISHED: 'finished',
+const KIND: Record<
+  string,
+  'fabric' | 'lining' | 'button' | 'thread' | 'zipper' | 'padding' | 'packing' | 'finished'
+> = {
+  FABRIC: 'fabric',
+  LINING: 'lining',
+  BUTTON: 'button',
+  THREAD: 'thread',
+  ZIPPER: 'zipper',
+  PADDING: 'padding',
+  PACKING: 'packing',
+  FINISHED: 'finished',
 };
 
 /** Search-as-you-type over GET /items (the server normalises, so "كتان تركى" finds "كتان تركي"). */
@@ -40,7 +51,8 @@ export function ItemPicker({
   const dq = useDebounced(q);
   const { data } = useQuery({
     queryKey: ['md', 'item-picker', dq, categoryId, trackingMode],
-    queryFn: () => api<Paged<ItemRow>>(`/items${qs({ q: dq, categoryId, trackingMode, pageSize: 20 })}`),
+    queryFn: () =>
+      api<Paged<ItemRow>>(`/items${qs({ q: dq, categoryId, trackingMode, pageSize: 20 })}`),
     enabled: open,
   });
   const box = useRef<HTMLDivElement>(null);
@@ -66,7 +78,24 @@ export function ItemPicker({
         }}
       />
       {open && (
-        <ul className="ds-menu" role="listbox" style={{ position: 'absolute', insetInline: 0, zIndex: 20, maxHeight: 320, overflow: 'auto', margin: 0, padding: 4, listStyle: 'none', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 10 }}>
+        <ul
+          // not "ds-menu": that is the phone menu button, hidden on wide screens
+          className="ds-options"
+          role="listbox"
+          style={{
+            position: 'absolute',
+            insetInline: 0,
+            zIndex: 20,
+            maxHeight: 320,
+            overflow: 'auto',
+            margin: 0,
+            padding: 4,
+            listStyle: 'none',
+            background: 'var(--surface)',
+            border: '1px solid var(--line)',
+            borderRadius: 10,
+          }}
+        >
           {(data?.items ?? []).map((i) => (
             <li key={i.id} role="option" aria-selected={false}>
               <button
@@ -79,11 +108,21 @@ export function ItemPicker({
                   setQ('');
                 }}
               >
-                <ItemCell name={itemName(i)} code={i.code} hex={i.colorHex ?? '#8a93a3'} kind={KIND[i.base.category.code] ?? 'fabric'} />
+                <ItemCell
+                  name={itemName(i)}
+                  code={i.code}
+                  owner={ownerLabel(i)}
+                  hex={i.colorHex ?? '#8a93a3'}
+                  kind={KIND[i.base.category.code] ?? 'fabric'}
+                />
               </button>
             </li>
           ))}
-          {data && data.items.length === 0 && <li className="ds-muted" style={{ padding: 10 }}>{t.none}</li>}
+          {data && data.items.length === 0 && (
+            <li className="ds-muted" style={{ padding: 10 }}>
+              {t.none}
+            </li>
+          )}
         </ul>
       )}
     </div>
@@ -110,7 +149,9 @@ export function WarehousePicker({
   const options = useMemo(
     () =>
       (data?.factories ?? []).flatMap((f) =>
-        f.warehouses.filter((w) => !kinds || kinds.includes(w.kind)).map((w) => ({ id: w.id, label: `${name(w)} · ${name(f)}` })),
+        f.warehouses
+          .filter((w) => !kinds || kinds.includes(w.kind))
+          .map((w) => ({ id: w.id, label: `${name(w)} · ${name(f)}` })),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data, kinds?.join(), name],
@@ -125,6 +166,36 @@ export function WarehousePicker({
             {o.label}
           </option>
         ))}
+      </select>
+    </label>
+  );
+}
+
+/** Where a transfer goes: any warehouse, also of a factory the user does not work in. */
+export function DestinationPicker({
+  value,
+  onChange,
+  label,
+  except,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+  label: string;
+  except?: string;
+}) {
+  const { data } = useScopes();
+  const name = useName();
+  const factoryName = (id: string) => name(data?.factories.find((f) => f.id === id));
+  return (
+    <label className="ds-lbl">
+      <span>{label}</span>
+      <select className="ds-input" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{t.pickWarehouse}</option>
+        {(data?.warehouses ?? [])
+          .filter((w) => w.id !== except)
+          .map((w) => (
+            <option key={w.id} value={w.id}>{`${name(w)} · ${factoryName(w.factoryId)}`}</option>
+          ))}
       </select>
     </label>
   );
@@ -158,8 +229,24 @@ export function PartyPicker({
   return (
     <div className="ds-lbl">
       {label && <span>{label}</span>}
-      <input className="ds-input" type="search" value={q} placeholder={t.searchParty} aria-label={t.searchParty} onChange={(e) => setQ(e.target.value)} />
-      <select className="ds-input" value={value} onChange={(e) => onChange(e.target.value, items.find((p) => p.id === e.target.value))}>
+      <input
+        className="ds-input"
+        type="search"
+        value={q}
+        placeholder={t.searchParty}
+        aria-label={t.searchParty}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      <select
+        className="ds-input"
+        value={value}
+        onChange={(e) =>
+          onChange(
+            e.target.value,
+            items.find((p) => p.id === e.target.value),
+          )
+        }
+      >
         <option value="" />
         {items.map((p) => (
           <option key={p.id} value={p.id}>
@@ -176,4 +263,3 @@ export function PartyPicker({
     </div>
   );
 }
-

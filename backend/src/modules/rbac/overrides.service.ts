@@ -5,15 +5,18 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
 import { PERMISSION_KEYS, isPermissionKey } from '../../common/permissions';
 import { RequestContext } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
 import type { CreateOverrideDto } from './rbac.dto';
 import { overrideIsActive } from './resolver';
-import { scopeColumns } from './scope.util';
+import { resolveScope } from './scope.util';
+import { OverrideRepository } from './override.repository';
+import { UserRepository } from '../users/user.repository';
+import { FactoryRepository } from '../structure/factory.repository';
+import { WarehouseRepository } from '../structure/warehouse.repository';
 
 export type OverrideStatus = 'active' | 'upcoming' | 'expired' | 'revoked';
 
@@ -26,43 +29,23 @@ export function overrideStatus(
   return o.validFrom > now ? 'upcoming' : 'expired';
 }
 
-const view = {
-  id: true,
-  permissionKey: true,
-  effect: true,
-  scopeType: true,
-  factoryId: true,
-  warehouseId: true,
-  validFrom: true,
-  validTo: true,
-  reason: true,
-  createdAt: true,
-  revokedAt: true,
-  delegationId: true,
-  createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  revokedBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  factory: { select: { code: true, nameAr: true, nameEn: true } },
-  warehouse: { select: { code: true, nameAr: true, nameEn: true } },
-  permission: { select: { nameAr: true, nameEn: true } },
-} satisfies Prisma.UserPermissionOverrideSelect;
-
 const SELF = { code: 'CANNOT_EDIT_SELF', message: 'مينفعش تعدّل صلاحيات نفسك' };
 
 @Injectable()
 export class OverridesService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
+    private readonly overrides: OverrideRepository,
+    private readonly users: UserRepository,
+    private readonly factories: FactoryRepository,
+    private readonly warehouses: WarehouseRepository,
     private readonly audit: AuditService,
     private readonly perms: PermissionService,
     private readonly ctx: RequestContext,
   ) {}
 
   async list(userId: string, status?: OverrideStatus) {
-    const rows = await this.prisma.userPermissionOverride.findMany({
-      where: { userId },
-      select: view,
-      orderBy: { createdAt: 'desc' },
-    });
+    const rows = await this.overrides.findAllOfUser(userId);
     const now = new Date();
     return rows
       .map((r) => ({ ...r, status: overrideStatus(r, now) }))
@@ -83,16 +66,19 @@ export class OverridesService {
       });
     }
 
-    const row = await this.prisma.$transaction(async (tx) => {
-      const target = await tx.user.findUnique({ where: { id: userId } });
+    const row = await this.tx.run(async () => {
+      const target = await this.users.findById(userId);
       if (!target) throw new NotFoundException();
       if (target.isSuperAdmin) {
         throw new ForbiddenException({
           code: 'SUPER_ADMIN_PROTECTED',
-          message: 'صلاحيات المالك مينفعش تتغير',
+          message: 'صلاحيات مدير النظام مينفعش تتغير',
         });
       }
-      const scope = await scopeColumns(tx, dto);
+      const scope = await resolveScope(
+        { factories: this.factories, warehouses: this.warehouses },
+        dto,
+      );
       if (dto.effect === 'ALLOW' && !this.ctx.isSuperAdmin) {
         const grant = await this.perms.can(actorId, dto.permissionKey, {
           factoryId: scope.factoryId,
@@ -108,21 +94,18 @@ export class OverridesService {
           });
         }
       }
-      const created = await tx.userPermissionOverride.create({
-        data: {
-          userId,
-          permissionKey: dto.permissionKey,
-          effect: dto.effect,
-          scopeType: dto.scopeType,
-          ...scope,
-          validFrom,
-          validTo: dto.validTo ?? null,
-          reason: dto.reason,
-          createdById: actorId,
-        },
-        select: view,
+      const created = await this.overrides.create({
+        userId,
+        permissionKey: dto.permissionKey,
+        effect: dto.effect,
+        scopeType: dto.scopeType,
+        ...scope,
+        validFrom,
+        validTo: dto.validTo ?? null,
+        reason: dto.reason,
+        createdById: actorId,
       });
-      await this.audit.record(tx, {
+      await this.audit.record({
         action: 'permissions.override_create',
         entityType: 'UserPermissionOverride',
         entityId: created.id,
@@ -149,8 +132,8 @@ export class OverridesService {
   async revoke(overrideId: string) {
     const actorId = this.ctx.requireUserId();
     let userId = '';
-    const row = await this.prisma.$transaction(async (tx) => {
-      const before = await tx.userPermissionOverride.findUnique({ where: { id: overrideId } });
+    const row = await this.tx.run(async () => {
+      const before = await this.overrides.findById(overrideId);
       if (!before) throw new NotFoundException();
       userId = before.userId;
       if (userId === actorId) throw new ForbiddenException(SELF);
@@ -164,12 +147,8 @@ export class OverridesService {
         throw new ConflictException({ code: 'ALREADY_REVOKED', message: 'الاستثناء ملغي قبل كده' });
       const now = new Date();
       // Nothing is deleted: revoking closes the window and records who did it.
-      const updated = await tx.userPermissionOverride.update({
-        where: { id: overrideId },
-        data: { revokedAt: now, revokedById: actorId, validTo: now },
-        select: view,
-      });
-      await this.audit.record(tx, {
+      const updated = await this.overrides.revoke(overrideId, actorId, now);
+      await this.audit.record({
         action: 'permissions.override_revoke',
         entityType: 'UserPermissionOverride',
         entityId: overrideId,
@@ -185,10 +164,7 @@ export class OverridesService {
 
   /** Every key the user holds, with its scopes and where each grant comes from. */
   async effective(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, fullNameAr: true, fullNameEn: true, isSuperAdmin: true },
-    });
+    const user = await this.users.findName(userId);
     if (!user) throw new NotFoundException();
     const resolved = await this.perms.resolve(userId);
     return {

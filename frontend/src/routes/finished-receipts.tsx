@@ -6,12 +6,19 @@ import { Ltr } from '../components/doc-no';
 import { FilterToolbar, useUrlFilters } from '../components/filter-toolbar';
 import { InfoGrid } from '../components/info-grid';
 import { ItemCell } from '../components/item-cell';
+import { DrawerPending } from '../components/load-error';
 import { PageHeader } from '../components/page-header';
+import { PrintButton } from '../components/print-button';
 import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
 import {
-  createFinishedReceipt, useFinishedItems, useFinishedReceipt, useFinishedReceipts, useSeriesList, type FinishedReceiptRow,
+  createFinishedReceipt,
+  useFinishedItems,
+  useFinishedReceipt,
+  useFinishedReceipts,
+  useSeriesList,
+  type FinishedReceiptRow,
 } from '../lib/finished';
 import { formatDateTime, formatQty } from '../lib/format';
 import { useTree } from '../lib/master-data';
@@ -27,17 +34,39 @@ export function FinishedReceiptsRoute() {
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const page = Number(f.get('page') || 1);
-  const { data, isLoading } = useFinishedReceipts({ factoryId: f.get('factoryId'), seriesId: f.get('seriesId'), page });
+  const { data, isLoading, error } = useFinishedReceipts({
+    factoryId: f.get('factoryId'),
+    seriesId: f.get('seriesId'),
+    page,
+  });
   const rows = data?.items ?? [];
   const factories = tree?.factories ?? [];
 
   const cols: Col<FinishedReceiptRow>[] = [
-    { id: 'no', header: S.ds.cols.doc, cell: (r) => <b><Ltr>{r.docNo ?? '—'}</Ltr></b> },
-    { id: 'at', header: S.ds.cols.date, sortValue: (r) => r.createdAt, cell: (r) => formatDateTime(r.createdAt) },
+    {
+      id: 'no',
+      header: S.ds.cols.doc,
+      cell: (r) => (
+        <b>
+          <Ltr>{r.docNo ?? '—'}</Ltr>
+        </b>
+      ),
+    },
+    {
+      id: 'at',
+      header: S.ds.cols.date,
+      sortValue: (r) => r.createdAt,
+      cell: (r) => formatDateTime(r.createdAt),
+    },
     { id: 'factory', header: m().factory, cell: (r) => name(r.factory) },
-    { id: 'series', header: m().series, cell: (r) => r.series?.no ?? '' },
+    { id: 'series', header: m().series, cell: (r) => <Ltr>{r.series?.displayNo ?? ''}</Ltr> },
+    { id: 'customer', header: m().customer, cell: (r) => name(r.series?.customer) || '—' },
     { id: 'wh', header: S.ds.cols.warehouse, cell: (r) => name(r.warehouse) },
-    { id: 'st', header: S.ds.cols.status, cell: (r) => <StatusChip type="FINISHED_RECEIPT" status={r.status} /> },
+    {
+      id: 'st',
+      header: S.ds.cols.status,
+      cell: (r) => <StatusChip type="FINISHED_RECEIPT" status={r.status} />,
+    },
   ];
 
   return (
@@ -45,10 +74,33 @@ export function FinishedReceiptsRoute() {
       <PageHeader
         title={S.fin.pages.finishedReceipts[0]}
         subtitle={S.fin.pages.finishedReceipts[1]}
-        actions={<Can perm="finished.receive"><button type="button" className="ds-btn primary" onClick={() => setCreating(true)}>{m().newFinishedReceipt}</button></Can>}
+        actions={
+          <Can perm="finished.receive">
+            <button type="button" className="ds-btn primary" onClick={() => setCreating(true)}>
+              {m().newFinishedReceipt}
+            </button>
+          </Can>
+        }
       />
-      <FilterToolbar filters={[{ key: 'factoryId', label: m().factory, allLabel: S.ds.all, options: factories.map((f2) => ({ value: f2.id, label: name(f2) })) }]} />
-      <DataTable columns={cols} rows={rows} rowKey={(r) => r.id} loading={isLoading} onOpen={(r) => setOpen(r.id)} />
+      <FilterToolbar
+        searchKey={null}
+        filters={[
+          {
+            key: 'factoryId',
+            label: m().factory,
+            allLabel: S.ds.all,
+            options: factories.map((f2) => ({ value: f2.id, label: name(f2) })),
+          },
+        ]}
+      />
+      <DataTable
+        columns={cols}
+        rows={rows}
+        rowKey={(r) => r.id}
+        loading={isLoading}
+        error={error}
+        onOpen={(r) => setOpen(r.id)}
+      />
       {open && <FinishedReceiptDrawer id={open} onClose={() => setOpen(null)} />}
       {creating && <NewFinishedReceipt onClose={() => setCreating(false)} />}
     </>
@@ -58,21 +110,41 @@ export function FinishedReceiptsRoute() {
 function FinishedReceiptDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const name = useName();
   const itemName = useItemName();
-  const { data: doc } = useFinishedReceipt(id);
-  if (!doc) return <SideDrawer open onClose={onClose} title="…"><div className="ds-skel" style={{ height: 160 }} /></SideDrawer>;
+  const { data: doc, error } = useFinishedReceipt(id);
+  if (!doc) return <DrawerPending onClose={onClose} error={error} />;
   return (
-    <SideDrawer wide open onClose={onClose} title={doc.docNo ?? ''} chip={<StatusChip type="FINISHED_RECEIPT" status={doc.status} />}>
+    <SideDrawer
+      wide
+      open
+      onClose={onClose}
+      title={doc.docNo ?? ''}
+      chip={<StatusChip type="FINISHED_RECEIPT" status={doc.status} />}
+      footer={
+        <PrintButton
+          path={`/finished/receipts/${id}/pdf`}
+          fileName={doc.docNo ?? id}
+          perms={['finished.receive']}
+        />
+      }
+    >
       <InfoGrid
         items={[
           { label: m().factory, value: name(doc.factory) },
           { label: S.ds.cols.warehouse, value: name(doc.warehouse) },
-          { label: m().series, value: doc.series?.no ?? '' },
+          { label: m().series, value: <Ltr>{doc.series?.displayNo ?? ''}</Ltr> },
+          ...(doc.series?.customer
+            ? [{ label: m().customer, value: name(doc.series.customer) }]
+            : []),
           { label: S.ds.cols.date, value: formatDateTime(doc.createdAt) },
           { label: S.ds.m.receivedBy, value: name(doc.createdBy) },
         ]}
       />
       {doc.lines.map((l) => (
-        <div key={l.id} className="ds-row" style={{ marginTop: 6, justifyContent: 'space-between' }}>
+        <div
+          key={l.id}
+          className="ds-row"
+          style={{ marginTop: 6, justifyContent: 'space-between' }}
+        >
           <ItemCell name={itemName(l.item)} code={l.item.code} hex={l.item.colorHex ?? '#8a93a3'} />
           <b>{formatQty(l.qtyActual)}</b>
         </div>
@@ -98,10 +170,15 @@ function NewFinishedReceipt({ onClose }: { onClose: () => void }) {
   const factory = (tree?.factories ?? []).find((f) => f.id === factoryId);
   const warehouses = (factory?.warehouses ?? []).filter((w) => w.kind === 'FINISHED');
   const styleColors = useMemo(() => (items?.items ?? []).filter((i) => !i.parentItemId), [items]);
-  const sizes = useMemo(() => (items?.items ?? []).filter((i) => i.parentItemId === styleColorId), [items, styleColorId]);
+  const sizes = useMemo(
+    () => (items?.items ?? []).filter((i) => i.parentItemId === styleColorId),
+    [items, styleColorId],
+  );
 
   const save = async () => {
-    const lines = sizes.filter((s) => Number(qtyBySize[s.id] || 0) > 0).map((s) => ({ itemId: s.id, qty: qtyBySize[s.id] }));
+    const lines = sizes
+      .filter((s) => Number(qtyBySize[s.id] || 0) > 0)
+      .map((s) => ({ itemId: s.id, qty: qtyBySize[s.id] }));
     if (!factoryId || !warehouseId || !seriesId || lines.length === 0) return;
     setSaving(true);
     try {
@@ -122,41 +199,96 @@ function NewFinishedReceipt({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title={S.fin.pages.finishedReceipts[0]}
-      footer={<button type="button" className="ds-btn primary" disabled={saving} onClick={() => void save()}>{S.common.save}</button>}
+      footer={
+        <button
+          type="button"
+          className="ds-btn primary"
+          disabled={saving}
+          onClick={() => void save()}
+        >
+          {S.common.save}
+        </button>
+      }
     >
       <div className="ds-form">
         <label className="ds-fsel">
           <span>{m().factory}</span>
-          <select className="ds-input" value={factoryId} onChange={(e) => { setFactoryId(e.target.value); setWarehouseId(''); setSeriesId(''); }}>
+          <select
+            className="ds-input"
+            value={factoryId}
+            onChange={(e) => {
+              setFactoryId(e.target.value);
+              setWarehouseId('');
+              setSeriesId('');
+            }}
+          >
             <option value="">—</option>
-            {(tree?.factories ?? []).map((f) => <option key={f.id} value={f.id}>{name(f)}</option>)}
+            {(tree?.factories ?? []).map((f) => (
+              <option key={f.id} value={f.id}>
+                {name(f)}
+              </option>
+            ))}
           </select>
         </label>
         <label className="ds-fsel">
           <span>{S.ds.cols.warehouse}</span>
-          <select className="ds-input" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} disabled={!factoryId}>
+          <select
+            className="ds-input"
+            value={warehouseId}
+            onChange={(e) => setWarehouseId(e.target.value)}
+            disabled={!factoryId}
+          >
             <option value="">—</option>
-            {warehouses.map((w) => <option key={w.id} value={w.id}>{name(w)}</option>)}
+            {warehouses.map((w) => (
+              <option key={w.id} value={w.id}>
+                {name(w)}
+              </option>
+            ))}
           </select>
         </label>
         <label className="ds-fsel">
           <span>{m().series}</span>
-          <select className="ds-input" value={seriesId} onChange={(e) => setSeriesId(e.target.value)} disabled={!factoryId}>
+          <select
+            className="ds-input"
+            value={seriesId}
+            onChange={(e) => setSeriesId(e.target.value)}
+            disabled={!factoryId}
+          >
             <option value="">—</option>
-            {(seriesList ?? []).map((s) => <option key={s.id} value={s.id}>{s.displayNo}</option>)}
+            {(seriesList ?? []).map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.displayNo}
+              </option>
+            ))}
           </select>
         </label>
         <label className="ds-fsel">
           <span>{m().styleColor}</span>
-          <select className="ds-input" value={styleColorId} onChange={(e) => { setStyleColorId(e.target.value); setQtyBySize({}); }}>
+          <select
+            className="ds-input"
+            value={styleColorId}
+            onChange={(e) => {
+              setStyleColorId(e.target.value);
+              setQtyBySize({});
+            }}
+          >
             <option value="">—</option>
-            {styleColors.map((i) => <option key={i.id} value={i.id}>{itemName(i)} ({i.code})</option>)}
+            {styleColors.map((i) => (
+              <option key={i.id} value={i.id}>
+                {itemName(i)} ({i.code})
+              </option>
+            ))}
           </select>
         </label>
         {sizes.length > 0 && (
           <div className="ds-tbl short" style={{ marginTop: 10 }}>
             <table>
-              <thead><tr><th>{m().size}</th><th className="num">{S.ds.m.qty}</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>{m().size}</th>
+                  <th className="num">{S.ds.m.qty}</th>
+                </tr>
+              </thead>
               <tbody>
                 {sizes.map((s) => (
                   <tr key={s.id}>

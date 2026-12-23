@@ -1,10 +1,11 @@
-import { Prisma } from '@prisma/client';
 import Decimal from 'decimal.js';
 import { categoryClass, WAREHOUSE_KINDS_FOR_CLASS, type ItemClass } from '../../common/enums';
 import { badRequest, conflict, notFound } from '../../common/errors';
+import type { ItemRepository } from '../catalog/item.repository';
+import type { DocumentRepository } from '../documents/document.repository';
+import type { WarehouseRepository } from '../structure/warehouse.repository';
+import type { BalanceRepository } from './balance.repository';
 import type { BalanceKey, Dec } from './stock.types';
-
-export type Tx = Prisma.TransactionClient;
 
 export const D = (v: Dec | { toString(): string }): Decimal => new Decimal(v.toString());
 export const keyOf = (k: BalanceKey) => `${k.itemId}|${k.warehouseId}|${k.ownerCustomerId ?? ''}`;
@@ -44,12 +45,18 @@ export interface DocInfo {
 export class Lookups {
   private items = new Map<string, ItemInfo>();
   private whs = new Map<string, WarehouseInfo>();
-  constructor(private readonly tx: Tx) {}
+  constructor(
+    private readonly repos: {
+      items: ItemRepository;
+      warehouses: WarehouseRepository;
+      documents: DocumentRepository;
+    },
+  ) {}
 
   async item(id: string): Promise<ItemInfo> {
     const hit = this.items.get(id);
     if (hit) return hit;
-    const i = await this.tx.item.findUnique({ where: { id }, include: { base: { include: { category: true } } } });
+    const i = await this.repos.items.findWithCategory(id);
     if (!i) throw notFound('الصنف غير موجود', 'Item not found');
     const info: ItemInfo = {
       id: i.id,
@@ -66,15 +73,23 @@ export class Lookups {
   async warehouse(id: string): Promise<WarehouseInfo> {
     const hit = this.whs.get(id);
     if (hit) return hit;
-    const w = await this.tx.warehouse.findUnique({ where: { id } });
+    const w = await this.repos.warehouses.findById(id);
     if (!w) throw notFound('المخزن غير موجود', 'Warehouse not found');
-    const info: WarehouseInfo = { id: w.id, code: w.code, nameAr: w.nameAr, nameEn: w.nameEn, kind: w.kind, factoryId: w.factoryId, liveFrom: w.liveFrom };
+    const info: WarehouseInfo = {
+      id: w.id,
+      code: w.code,
+      nameAr: w.nameAr,
+      nameEn: w.nameEn,
+      kind: w.kind,
+      factoryId: w.factoryId,
+      liveFrom: w.liveFrom,
+    };
     this.whs.set(id, info);
     return info;
   }
 
   async document(id: string): Promise<DocInfo> {
-    const d = await this.tx.document.findUnique({ where: { id }, select: { id: true, type: true, factoryId: true, postedAt: true } });
+    const d = await this.repos.documents.findPostingInfo(id);
     if (!d) throw notFound('المستند غير موجود', 'Document not found');
     return d;
   }
@@ -87,12 +102,24 @@ const where = (i: ItemInfo, w: WarehouseInfo) => ({
 });
 
 /** 409 with Arabic and English text naming the item and the warehouse. */
-export function stockError(code: string, i: ItemInfo, w: WarehouseInfo, ar: string, en: string, extra: object = {}) {
+export function stockError(
+  code: string,
+  i: ItemInfo,
+  w: WarehouseInfo,
+  ar: string,
+  en: string,
+  extra: object = {},
+) {
   const at = where(i, w);
   return conflict(code, `${ar}: ${at.ar}`, { ...at.details, ...extra }, `${en}: ${at.en}`);
 }
 
-export function insufficient(i: ItemInfo, w: WarehouseInfo, requested: Decimal, available: Decimal) {
+export function insufficient(
+  i: ItemInfo,
+  w: WarehouseInfo,
+  requested: Decimal,
+  available: Decimal,
+) {
   return stockError(
     'INSUFFICIENT_STOCK',
     i,
@@ -106,11 +133,30 @@ export function insufficient(i: ItemInfo, w: WarehouseInfo, requested: Decimal, 
 /** The customer-material and warehouse-kind rules. */
 export function assertPlacement(i: ItemInfo, w: WarehouseInfo, owner: string | null) {
   if (!(WAREHOUSE_KINDS_FOR_CLASS[i.cls] as readonly string[]).includes(w.kind))
-    throw stockError('WAREHOUSE_KIND_MISMATCH', i, w, 'نوع المخزن لا يقبل هذا الصنف', 'The warehouse kind does not accept this item', { kind: w.kind });
+    throw stockError(
+      'WAREHOUSE_KIND_MISMATCH',
+      i,
+      w,
+      'نوع المخزن لا يقبل هذا الصنف',
+      'The warehouse kind does not accept this item',
+      { kind: w.kind },
+    );
   if (owner && w.kind !== 'CUSTOMER_MATERIAL' && w.kind !== 'WIP')
-    throw stockError('CUSTOMER_MATERIAL_PLACEMENT', i, w, 'خامة العميل لا تدخل إلا مخزن خامات العملاء أو التشغيل', 'Customer material can only go into a customer-material or WIP warehouse');
+    throw stockError(
+      'CUSTOMER_MATERIAL_PLACEMENT',
+      i,
+      w,
+      'خامة العميل لا تدخل إلا مخزن خامات العملاء أو التشغيل',
+      'Customer material can only go into a customer-material or WIP warehouse',
+    );
   if (!owner && w.kind === 'CUSTOMER_MATERIAL')
-    throw stockError('CUSTOMER_MATERIAL_PLACEMENT', i, w, 'مخزن خامات العملاء لا يقبل مخزون الشركة', 'A customer-material warehouse cannot hold company stock');
+    throw stockError(
+      'CUSTOMER_MATERIAL_PLACEMENT',
+      i,
+      w,
+      'مخزن خامات العملاء لا يقبل مخزون الشركة',
+      'A customer-material warehouse cannot hold company stock',
+    );
 }
 
 /**
@@ -140,15 +186,33 @@ export function assertLive(doc: DocInfo, w: WarehouseInfo, opening: boolean, now
 
 export function positive(v: Dec, what: string, whatEn: string, dp = 3): Decimal {
   const d = D(v);
-  if (!d.isFinite() || d.lte(0)) throw badRequest('INVALID_QTY', `${what} يجب أن تكون أكبر من صفر`, undefined, `${whatEn} must be greater than zero`);
-  if (d.decimalPlaces() > dp) throw badRequest('INVALID_QTY', `${what}: ${dp} خانات عشرية كحد أقصى`, undefined, `${whatEn}: at most ${dp} decimal places`);
+  if (!d.isFinite() || d.lte(0))
+    throw badRequest(
+      'INVALID_QTY',
+      `${what} يجب أن تكون أكبر من صفر`,
+      undefined,
+      `${whatEn} must be greater than zero`,
+    );
+  if (d.decimalPlaces() > dp)
+    throw badRequest(
+      'INVALID_QTY',
+      `${what}: ${dp} خانات عشرية كحد أقصى`,
+      undefined,
+      `${whatEn}: at most ${dp} decimal places`,
+    );
   return d;
 }
 
 export function cost(v: Dec | null | undefined): Decimal | null {
   if (v === null || v === undefined) return null;
   const d = D(v);
-  if (!d.isFinite() || d.lt(0) || d.decimalPlaces() > 2) throw badRequest('INVALID_COST', 'التكلفة غير صالحة (رقم غير سالب بخانتين عشريتين)', undefined, 'Invalid cost (a non-negative number with at most 2 decimals)');
+  if (!d.isFinite() || d.lt(0) || d.decimalPlaces() > 2)
+    throw badRequest(
+      'INVALID_COST',
+      'التكلفة غير صالحة (رقم غير سالب بخانتين عشريتين)',
+      undefined,
+      'Invalid cost (a non-negative number with at most 2 decimals)',
+    );
   return d;
 }
 
@@ -161,57 +225,29 @@ export interface LockedBalance {
  * Locks (creating when missing) the balance rows, in key order. Always the FIRST lock of an engine call;
  * then layers (per key, oldest first), then rolls (by code): one global order, so no deadlock.
  */
-export async function lockBalances(tx: Tx, keys: BalanceKey[]): Promise<Map<string, LockedBalance>> {
+export async function lockBalances(
+  balances: BalanceRepository,
+  keys: BalanceKey[],
+): Promise<Map<string, LockedBalance>> {
   const uniq = new Map(keys.map((k) => [keyOf(k), k]));
   const out = new Map<string, LockedBalance>();
   for (const k of [...uniq.values()].sort(cmpKey)) {
-    await tx.$executeRaw`
-      INSERT INTO stock_balances (id, item_id, warehouse_id, owner_customer_id, qty, updated_at)
-      VALUES (gen_random_uuid(), ${k.itemId}::uuid, ${k.warehouseId}::uuid, ${k.ownerCustomerId}::uuid, 0, now())
-      ON CONFLICT ON CONSTRAINT stock_balances_item_wh_owner_key DO NOTHING`;
-    const rows = await tx.$queryRaw<{ id: string; qty: Prisma.Decimal }[]>`
-      SELECT id, qty FROM stock_balances
-      WHERE item_id = ${k.itemId}::uuid AND warehouse_id = ${k.warehouseId}::uuid
-        AND owner_customer_id IS NOT DISTINCT FROM ${k.ownerCustomerId}::uuid
-      FOR UPDATE`;
-    out.set(keyOf(k), { id: rows[0].id, qty: D(rows[0].qty) });
+    const row = await balances.lock(k);
+    out.set(keyOf(k), { id: row.id, qty: D(row.qty) });
   }
   return out;
 }
 
-export async function flushBalances(tx: Tx, balances: Map<string, LockedBalance>, before: Map<string, string>) {
+export async function flushBalances(
+  repo: BalanceRepository,
+  balances: Map<string, LockedBalance>,
+  before: Map<string, string>,
+) {
   for (const [k, b] of balances) {
     if (before.get(k) === b.qty.toString()) continue;
-    await tx.stockBalance.update({ where: { id: b.id }, data: { qty: fmtQty(b.qty) } });
+    await repo.saveQty(b.id, fmtQty(b.qty));
   }
 }
 
-export const snapshotBalances = (b: Map<string, LockedBalance>) => new Map([...b].map(([k, v]) => [k, v.qty.toString()]));
-
-/** Open layers of a key, oldest first, locked. */
-export async function lockLayers(tx: Tx, k: BalanceKey) {
-  const rows = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM cost_layers
-    WHERE item_id = ${k.itemId}::uuid AND warehouse_id = ${k.warehouseId}::uuid
-      AND owner_customer_id IS NOT DISTINCT FROM ${k.ownerCustomerId}::uuid AND qty_remaining > 0
-    ORDER BY created_at, source_movement_id, id
-    FOR UPDATE`;
-  if (rows.length === 0) return [];
-  return tx.costLayer.findMany({
-    where: { id: { in: rows.map((r) => r.id) } },
-    orderBy: [{ createdAt: 'asc' }, { sourceMovementId: 'asc' }, { id: 'asc' }],
-  });
-}
-
-/** Locks rolls in code order and returns them. */
-export async function lockRolls(tx: Tx, ids: string[]) {
-  if (ids.length === 0) return new Map<string, Awaited<ReturnType<Tx['roll']['findMany']>>[number]>();
-  await tx.$queryRaw`SELECT id FROM rolls WHERE id = ANY(${ids}::uuid[]) ORDER BY code FOR UPDATE`;
-  const rolls = await tx.roll.findMany({ where: { id: { in: ids } } });
-  return new Map(rolls.map((r) => [r.id, r]));
-}
-
-export async function nextRollCodes(tx: Tx, n: number): Promise<string[]> {
-  const rows = await tx.$queryRaw<{ n: bigint }[]>`SELECT nextval('roll_code_seq') AS n FROM generate_series(1, ${n}::int) ORDER BY 1`;
-  return rows.map((r) => `T-${String(r.n).padStart(6, '0')}`);
-}
+export const snapshotBalances = (b: Map<string, LockedBalance>) =>
+  new Map([...b].map(([k, v]) => [k, v.qty.toString()]));

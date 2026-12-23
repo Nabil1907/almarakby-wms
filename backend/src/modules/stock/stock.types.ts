@@ -111,8 +111,23 @@ export interface EndTransitResult {
   arrivedRolls: Roll[];
   /** Rolls sent on this document that have not arrived: they stay IN_TRANSIT. */
   missingRolls: { rollId: string; code: string; itemId: string; length: string }[];
-  /** Everything where received differs from sent (short rolls, short quantities). Quantity left over stays in transit. */
+  /** Everything where received differs from sent (short rolls, short quantities). What is left over stays in transit. */
   differences: TransitDifference[];
+}
+
+export interface WriteOffTransitInput {
+  documentId: string;
+  /** The warehouse the transfer left from. */
+  fromWarehouseId: string;
+  userId?: string;
+  /** Rolls that never arrived, or arrived short. */
+  rollIds?: string[];
+  /** Quantity items with something left on the road. */
+  itemIds?: string[];
+}
+export interface WriteOffTransitResult {
+  movements: StockMovement[];
+  lost: { itemId: string; rollId?: string; qty: string }[];
 }
 
 export interface AdjustInput {

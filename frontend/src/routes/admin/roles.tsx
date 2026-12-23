@@ -22,7 +22,15 @@ import { PageHeader, PageLoader } from '../../components/ui';
 import { S } from '../../i18n';
 import { api } from '../../lib/api';
 import { NameFields } from '../../components/name-fields';
-import { copyOfNames, initNames, nameBody, namesOk, useName, type Named, type NamePair } from '../../lib/name';
+import {
+  copyOfNames,
+  initNames,
+  nameBody,
+  namesOk,
+  useName,
+  type Named,
+  type NamePair,
+} from '../../lib/name';
 import { notifyOk } from '../../lib/notify';
 
 interface RoleRow extends Named {
@@ -180,7 +188,7 @@ export function RolesRoute() {
                         >
                           <Checkbox
                             checked={checked}
-                            disabled={r.code === 'owner'}
+                            disabled={r.code === 'super_admin'}
                             onChange={() => toggle(r.id, p.key)}
                             aria-label={`${name(r)} - ${name(p)}`}
                             style={{ display: 'inline-flex' }}
@@ -282,7 +290,10 @@ function RoleEditModal({
   const save = useMutation({
     mutationFn: () =>
       role
-        ? api(`/roles/${role.id}`, { method: 'PATCH', json: { ...nameBody(names), description, isActive } })
+        ? api(`/roles/${role.id}`, {
+            method: 'PATCH',
+            json: { ...nameBody(names), description, isActive },
+          })
         : api('/roles', {
             method: 'POST',
             json: { code, ...nameBody(names), description: description || undefined },
@@ -320,7 +331,7 @@ function RoleEditModal({
           <Switch
             label={S.roles.active}
             checked={isActive}
-            disabled={role.code === 'owner'}
+            disabled={role.code === 'super_admin'}
             onChange={(e) => setIsActive(e.currentTarget.checked)}
           />
         )}
@@ -381,7 +392,8 @@ function RoleCloneModal({ source, onClose }: { source: RoleRow | null; onClose: 
     setNames(source ? copyOfNames(initNames(source)) : { nameAr: '', nameEn: '' });
   }, [source]);
   const clone = useMutation({
-    mutationFn: () => api(`/roles/${source!.id}/clone`, { method: 'POST', json: { code, ...nameBody(names) } }),
+    mutationFn: () =>
+      api(`/roles/${source!.id}/clone`, { method: 'POST', json: { code, ...nameBody(names) } }),
     onSuccess: () => {
       notifyOk(S.users.saved);
       void qc.invalidateQueries({ queryKey: ['roles'] });

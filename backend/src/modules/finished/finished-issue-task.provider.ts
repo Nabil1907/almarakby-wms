@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../prisma/prisma.service';
 import { PermissionService } from '../rbac/permission.service';
 import { docNoOf } from '../stock/stock-view';
 import type { TaskItem, TaskProvider } from '../tasks/task.types';
+import { FinishedIssueRepository } from './finished-issue.repository';
 
 /** إذن صرف مستني فاتورة: posted issues with no invoice yet, for whoever can invoice. */
 @Injectable()
 export class FinishedIssueTaskProvider implements TaskProvider {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly finishedIssues: FinishedIssueRepository,
     private readonly perms: PermissionService,
   ) {}
 
@@ -19,15 +19,7 @@ export class FinishedIssueTaskProvider implements TaskProvider {
     const factoryIds = new Set(scopes.filter((s) => s.type === 'FACTORY').map((s) => s.factoryId!));
     if (!allFactories && factoryIds.size === 0) return [];
 
-    const docs = await this.prisma.document.findMany({
-      where: {
-        type: 'FINISHED_ISSUE',
-        status: 'POSTED',
-        OR: [{ invoice: null }, { invoice: { status: 'CANCELLED' } }],
-        ...(allFactories ? {} : { factoryId: { in: [...factoryIds] } }),
-      },
-      include: { factory: true },
-    });
+    const docs = await this.finishedIssues.findAwaitingInvoice(allFactories ? 'ALL' : factoryIds);
 
     return docs.map((d) => ({
       type: 'finished_issue.invoice',

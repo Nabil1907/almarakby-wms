@@ -1,11 +1,11 @@
 import { Inject, Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
 import { Queue, QueueEvents, Worker } from 'bullmq';
 import Redis from 'ioredis';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
-import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from './audit.service';
+import { UserRepository } from '../users/user.repository';
+import { NotificationRepository } from '../notifications/notification.repository';
 
 export const VERIFY_QUEUE = 'audit-verify';
 const FULL_CHECK_JOB = 'full-check';
@@ -35,7 +35,9 @@ export class AuditVerifyJob implements OnModuleInit, OnApplicationShutdown {
 
   constructor(
     private readonly audit: AuditService,
-    private readonly prisma: PrismaService,
+
+    private readonly users: UserRepository,
+    private readonly notifications: NotificationRepository,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -62,7 +64,9 @@ export class AuditVerifyJob implements OnModuleInit, OnApplicationShutdown {
         { connection: conn(), concurrency: 1 },
       );
       this.worker.on('error', () => undefined);
-      this.worker.on('failed', (_job, err) => this.logger.error(`Audit verify job failed: ${err.message}`));
+      this.worker.on('failed', (_job, err) =>
+        this.logger.error(`Audit verify job failed: ${err.message}`),
+      );
     } catch (e) {
       this.logger.warn(`Could not schedule the audit verify queue: ${(e as Error).message}`);
     }
@@ -88,13 +92,18 @@ export class AuditVerifyJob implements OnModuleInit, OnApplicationShutdown {
 
   async status(jobId: string): Promise<VerifyJobStatus> {
     if (jobId.startsWith('inline:')) {
-      return { state: 'completed', progress: 100, result: JSON.parse(jobId.slice('inline:'.length)) };
+      return {
+        state: 'completed',
+        progress: 100,
+        result: JSON.parse(jobId.slice('inline:'.length)),
+      };
     }
     if (!this.queue) return { state: 'unknown', progress: 0 };
     const job = await this.queue.getJob(jobId);
     if (!job) return { state: 'unknown', progress: 0 };
     const state = (await job.getState()) as VerifyJobStatus['state'];
-    const progress = typeof job.progress === 'object' ? ((job.progress as { checked?: number }).checked ?? 0) : 0;
+    const progress =
+      typeof job.progress === 'object' ? ((job.progress as { checked?: number }).checked ?? 0) : 0;
     return { state, progress, result: job.returnvalue as VerifyJobStatus['result'] };
   }
 
@@ -103,16 +112,11 @@ export class AuditVerifyJob implements OnModuleInit, OnApplicationShutdown {
     const result = await this.audit.verifyIncremental();
     if (result.ok) return result;
     this.logger.error(`Audit verify: broken chain at id ${result.firstBrokenId}`);
-    const admins = await this.prisma.user.findMany({ where: { isActive: true, isSuperAdmin: true }, select: { id: true } });
-    if (admins.length)
-      await this.prisma.notification.createMany({
-        data: admins.map((u) => ({
-          userId: u.id,
-          type: 'audit.verify_failed',
-          channel: 'IN_APP' as const,
-          payload: { checked: result.checked, firstBrokenId: result.firstBrokenId } as unknown as Prisma.InputJsonValue,
-        })),
-      });
+    await this.notifications.createInApp(
+      await this.users.findActiveSuperAdminIds(),
+      'audit.verify_failed',
+      { checked: result.checked, firstBrokenId: result.firstBrokenId },
+    );
     return result;
   }
 }

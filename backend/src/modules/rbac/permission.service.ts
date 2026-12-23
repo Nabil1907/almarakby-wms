@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PERMISSION_KEYS } from '../../common/permissions';
-import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
 import {
   findGrant,
@@ -9,6 +8,9 @@ import {
   type ResolvedPermissions,
   type ScopeEntry,
 } from './resolver';
+import { PermissionRepository } from './permission.repository';
+import { OverrideRepository } from './override.repository';
+import { UserRoleRepository } from '../users/user-role.repository';
 
 const MAX_TTL_SECONDS = 600;
 
@@ -25,7 +27,9 @@ export class PermissionService {
   private readonly logger = new Logger(PermissionService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly permissions: PermissionRepository,
+    private readonly overrides: OverrideRepository,
+    private readonly userRoles: UserRoleRepository,
     private readonly redis: RedisService,
   ) {}
 
@@ -58,11 +62,7 @@ export class PermissionService {
   }
 
   async invalidateRole(roleId: string): Promise<void> {
-    const rows = await this.prisma.userRole.findMany({
-      where: { roleId },
-      select: { userId: true },
-    });
-    await this.invalidate(...new Set(rows.map((r) => r.userId)));
+    await this.invalidate(...(await this.userRoles.findUserIdsByRole(roleId)));
   }
 
   /** After a structure change (factories / warehouses): every cached resolution is stale. */
@@ -77,39 +77,10 @@ export class PermissionService {
 
   private async compute(userId: string): Promise<{ snapshot: PermissionSnapshot; ttl: number }> {
     const now = new Date();
-    const [user, factories, warehouses, overrides] = await Promise.all([
-      this.prisma.user.findUnique({
-        where: { id: userId },
-        select: {
-          isSuperAdmin: true,
-          userRoles: {
-            select: {
-              scopeType: true,
-              factoryId: true,
-              warehouseId: true,
-              role: {
-                select: {
-                  id: true,
-                  code: true,
-                  nameAr: true,
-                  nameEn: true,
-                  isActive: true,
-                  rolePermissions: { select: { permissionKey: true } },
-                },
-              },
-            },
-          },
-        },
-      }),
-      this.prisma.factory.findMany({ where: { isActive: true }, select: { id: true } }),
-      this.prisma.warehouse.findMany({
-        where: { isActive: true },
-        select: { id: true, factoryId: true },
-      }),
-      this.prisma.userPermissionOverride.findMany({
-        where: { userId, revokedAt: null, OR: [{ validTo: null }, { validTo: { gt: now } }] },
-        include: { delegation: { select: { fromUser: { select: { id: true, fullNameAr: true, fullNameEn: true } } } } },
-      }),
+    const [user, { factories, warehouses }, overrides] = await Promise.all([
+      this.permissions.findUserGrants(userId),
+      this.permissions.findActiveScopes(),
+      this.overrides.findOpenOfUser(userId, now),
     ]);
 
     const permissions = user

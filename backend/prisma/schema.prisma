@@ -195,7 +195,7 @@ model User {
   phone              String?
   passwordHash       String    @map("password_hash")
   isActive           Boolean   @default(true) @map("is_active")
-  /// The owner. Cannot lose permissions (enforced by the RBAC engine in Sprint 1).
+  /// A system admin: holds every permission and cannot lose any (enforced by the RBAC engine). Never the owner.
   isSuperAdmin       Boolean   @default(false) @map("is_super_admin")
   lastLoginAt        DateTime? @map("last_login_at") @db.Timestamptz(6)
   failedLoginCount   Int       @default(0) @map("failed_login_count")

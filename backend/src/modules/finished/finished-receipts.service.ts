@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
+import { cairoDate, cairoDateTime } from '../../common/cairo-time';
 import { badRequest, notFound } from '../../common/errors';
 import { formatSeriesNo } from '../../common/document-number';
 import { sizeGridFor } from '../../common/size-grid';
 import { RequestContext } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { DocumentPdfService } from '../documents/document-pdf.service';
 import { NumberingService } from '../documents/numbering/numbering.service';
@@ -14,21 +15,40 @@ import { SettingsService } from '../settings/settings.service';
 import { StockEngine } from '../stock/stock.engine';
 import { docNoOf } from '../stock/stock-view';
 import type { CreateFinishedReceiptDto, FinishedReceiptListQuery } from './finished-receipts.dto';
+import {
+  FinishedReceiptRepository,
+  type FinishedReceiptDetail,
+} from './finished-receipt.repository';
+import { DocumentRepository } from '../documents/document.repository';
+import { DocumentLineRepository } from '../documents/document-line.repository';
+import { ItemRepository } from '../catalog/item.repository';
+import { WarehouseRepository } from '../structure/warehouse.repository';
+import { UserRepository } from '../users/user.repository';
+import { SeriesRepository } from './series.repository';
 
-const INCLUDE = {
-  factory: true,
-  warehouse: true,
-  series: { include: { factory: true } },
-  createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  lines: { include: { item: { include: { base: { include: { category: true } }, parentItem: { include: { base: true } } } } } },
-} as const;
+/** Its own number, and the series' as it is written on the cards (`S1`). */
+const withNumbers = <D extends FinishedReceiptDetail>(d: D) => ({
+  ...d,
+  docNo: docNoOf(d),
+  series: d.series && {
+    ...d.series,
+    displayNo: formatSeriesNo(d.series.factory.seriesPrefix, d.series.no),
+  },
+});
 
 /** إذن استلام بضاعة: finished goods received from production, against a cutting series. No
  *  confirm step — the custodian signs alone on paper, so create() posts directly. */
 @Injectable()
 export class FinishedReceiptsService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
+    private readonly finishedReceipts: FinishedReceiptRepository,
+    private readonly seriesRows: SeriesRepository,
+    private readonly documents: DocumentRepository,
+    private readonly docLines: DocumentLineRepository,
+    private readonly items: ItemRepository,
+    private readonly warehouses: WarehouseRepository,
+    private readonly users: UserRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -39,74 +59,117 @@ export class FinishedReceiptsService {
   ) {}
 
   async list(q: FinishedReceiptListQuery) {
-    await this.access.require('finished.receive', q.factoryId ? { factoryId: q.factoryId } : undefined);
+    const seen = await this.access.visible(['finished.receive'], q.factoryId);
     const page = Number(q.page ?? 1);
-    const where = { type: 'FINISHED_RECEIPT' as const, ...(q.factoryId ? { factoryId: q.factoryId } : {}), ...(q.seriesId ? { seriesId: q.seriesId } : {}) };
-    const [items, total] = await Promise.all([
-      this.prisma.document.findMany({ where, include: INCLUDE, orderBy: { createdAt: 'desc' }, skip: (page - 1) * 50, take: 50 }),
-      this.prisma.document.count({ where }),
-    ]);
-    return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
+    const { items, total } = await this.finishedReceipts.findPage(q, seen, page);
+    return { items: items.map(withNumbers), total, page, pageSize: 50 };
   }
 
   async get(id: string) {
     const doc = await this.load(id);
-    await this.access.require('finished.receive', { factoryId: doc.factoryId, warehouseId: doc.warehouseId ?? undefined });
-    return { ...doc, docNo: docNoOf(doc) };
+    await this.access.require('finished.receive', {
+      factoryId: doc.factoryId,
+      warehouseId: doc.warehouseId ?? undefined,
+    });
+    return withNumbers(doc);
   }
 
   private async load(id: string) {
-    const doc = await this.prisma.document.findUnique({ where: { id }, include: INCLUDE });
-    if (!doc || doc.type !== 'FINISHED_RECEIPT') throw notFound('المستند غير موجود', 'Document not found');
+    const doc = await this.finishedReceipts.findDetail(id);
+    if (!doc) throw notFound('المستند غير موجود', 'Document not found');
     return doc;
   }
 
   async create(dto: CreateFinishedReceiptDto) {
     const userId = this.ctx.requireUserId();
-    await this.access.require('finished.receive', { factoryId: dto.factoryId, warehouseId: dto.warehouseId });
-    if (dto.lines.length === 0) throw badRequest('NO_LINES', 'لازم سطر واحد على الأقل', undefined, 'At least one line is required');
+    await this.access.require('finished.receive', {
+      factoryId: dto.factoryId,
+      warehouseId: dto.warehouseId,
+    });
+    if (dto.lines.length === 0)
+      throw badRequest(
+        'NO_LINES',
+        'لازم سطر واحد على الأقل',
+        undefined,
+        'At least one line is required',
+      );
 
-    const series = await this.prisma.series.findUnique({ where: { id: dto.seriesId } });
-    if (!series || series.factoryId !== dto.factoryId) throw badRequest('SERIES_NOT_FOUND', 'السري غير موجود في هذا المصنع', undefined, 'Series not found in this factory');
-    if (series.isClosed) throw badRequest('SERIES_CLOSED', 'السري مقفول', undefined, 'This series is closed');
+    const series = await this.seriesRows.findById(dto.seriesId);
+    if (!series || series.factoryId !== dto.factoryId)
+      throw badRequest(
+        'SERIES_NOT_FOUND',
+        'السري غير موجود في هذا المصنع',
+        undefined,
+        'Series not found in this factory',
+      );
+    if (series.isClosed)
+      throw badRequest('SERIES_CLOSED', 'السري مقفول', undefined, 'This series is closed');
 
-    const items = await this.prisma.item.findMany({ where: { id: { in: dto.lines.map((l) => l.itemId) } }, include: { base: { include: { category: true } } } });
+    const items = await this.items.findByIdsWithCategory(dto.lines.map((l) => l.itemId));
     const itemById = new Map(items.map((i) => [i.id, i]));
     for (const line of dto.lines) {
       const item = itemById.get(line.itemId);
       if (!item) throw badRequest('ITEM_NOT_FOUND', 'الصنف غير موجود', undefined, 'Item not found');
-      if (item.base.category.code !== 'FINISHED') throw badRequest('WRONG_CATEGORY', 'الصنف مش من البضاعة الجاهزة', undefined, 'Item is not a finished-goods item');
-      if (!item.parentItemId || !item.size) throw badRequest('NOT_A_SIZE_SKU', 'لازم تختار مقاس، مش الموديل نفسه', undefined, 'Pick a size SKU, not the style-color parent');
+      if (item.base.category.code !== 'FINISHED')
+        throw badRequest(
+          'WRONG_CATEGORY',
+          'الصنف مش من البضاعة الجاهزة',
+          undefined,
+          'Item is not a finished-goods item',
+        );
+      if (!item.parentItemId || !item.size)
+        throw badRequest(
+          'NOT_A_SIZE_SKU',
+          'لازم تختار مقاس، مش الموديل نفسه',
+          undefined,
+          'Pick a size SKU, not the style-color parent',
+        );
     }
     const sorted = [...dto.lines].sort((a, b) => a.itemId.localeCompare(b.itemId));
 
-    return this.prisma.$transaction(async (tx) => {
-      const { number, year } = await this.numbering.next(tx, dto.factoryId, 'FINISHED_RECEIPT');
-      const doc = await tx.document.create({
-        data: {
+    return this.tx.run(async () => {
+      const { number, year } = await this.numbering.next(dto.factoryId, 'FINISHED_RECEIPT');
+      const doc = await this.documents.createPosted(
+        {
           type: 'FINISHED_RECEIPT',
           factoryId: dto.factoryId,
           warehouseId: dto.warehouseId,
           seriesId: dto.seriesId,
           year,
           number,
-          status: 'POSTED',
           paperSerialNo: dto.paperSerialNo ?? null,
           notes: dto.notes ?? null,
-          createdById: userId,
-          postedAt: new Date(),
-          postedById: userId,
         },
-      });
+        userId,
+      );
       for (let i = 0; i < sorted.length; i++) {
         const row = sorted[i];
         const qty = new Decimal(row.qty);
-        const line = await tx.documentLine.create({ data: { documentId: doc.id, lineNo: i + 1, itemId: row.itemId, qtyActual: row.qty } });
-        await this.stock.receiveQty(tx, { documentId: doc.id, lineId: line.id, warehouseId: dto.warehouseId, itemId: row.itemId, qty, userId });
+        const line = await this.docLines.create({
+          documentId: doc.id,
+          lineNo: i + 1,
+          itemId: row.itemId,
+          qtyActual: row.qty,
+        });
+        await this.stock.receiveQty({
+          documentId: doc.id,
+          lineId: line.id,
+          warehouseId: dto.warehouseId,
+          itemId: row.itemId,
+          qty,
+          userId,
+        });
       }
-      await this.audit.record(tx, { action: 'finished.receive', entityType: 'Document', entityId: doc.id, factoryId: dto.factoryId, before: null, after: { docNo: `${year}/${number}`, seriesId: dto.seriesId, lines: sorted.length } });
-      const full = await tx.document.findUniqueOrThrow({ where: { id: doc.id }, include: INCLUDE });
-      return { ...full, docNo: docNoOf(full) };
+      await this.audit.record({
+        action: 'finished.receive',
+        entityType: 'Document',
+        entityId: doc.id,
+        factoryId: dto.factoryId,
+        before: null,
+        after: { docNo: `${year}/${number}`, seriesId: dto.seriesId, lines: sorted.length },
+      });
+      const full = await this.finishedReceipts.getDetail(doc.id);
+      return withNumbers(full);
     });
   }
 
@@ -114,38 +177,48 @@ export class FinishedReceiptsService {
   async reverse(id: string, reason: string) {
     const userId = this.ctx.requireUserId();
     const doc = await this.load(id);
-    await this.access.require('receipts.reverse', { factoryId: doc.factoryId, warehouseId: doc.warehouseId ?? undefined });
-    if (doc.status !== 'POSTED') throw badRequest('CANNOT_REVERSE', 'مينفعش تعكس المستند في حالته الحالية', undefined, 'Cannot reverse a document in its current state');
-    return this.prisma.$transaction(async (tx) => {
-      const { number, year } = await this.numbering.next(tx, doc.factoryId, 'REVERSAL');
-      const rev = await tx.document.create({
-        data: {
-          type: 'REVERSAL',
-          factoryId: doc.factoryId,
-          warehouseId: doc.warehouseId,
-          reversesDocumentId: doc.id,
-          reason,
-          status: 'POSTED',
-          year,
-          number,
-          createdById: userId,
-          postedAt: new Date(),
-          postedById: userId,
-        },
+    await this.access.require('receipts.reverse', {
+      factoryId: doc.factoryId,
+      warehouseId: doc.warehouseId ?? undefined,
+    });
+    if (doc.status !== 'POSTED')
+      throw badRequest(
+        'CANNOT_REVERSE',
+        'مينفعش تعكس المستند في حالته الحالية',
+        undefined,
+        'Cannot reverse a document in its current state',
+      );
+    return this.tx.run(async () => {
+      const { number, year } = await this.numbering.next(doc.factoryId, 'REVERSAL');
+      const rev = await this.documents.createReversal(doc, {
+        year,
+        number,
+        reason,
+        byUserId: userId,
       });
-      await this.stock.reverse(tx, { originalDocumentId: doc.id, reversalDocumentId: rev.id, userId });
-      const after = await tx.document.update({ where: { id }, data: { status: 'REVERSED' } });
-      await this.audit.record(tx, { action: 'receipts.reverse', entityType: 'Document', entityId: id, factoryId: doc.factoryId, before: { status: doc.status }, after: { status: after.status, reversalDocumentId: rev.id, reason } });
+      await this.stock.reverse({ originalDocumentId: doc.id, reversalDocumentId: rev.id, userId });
+      const after = await this.documents.setStatus(id, 'REVERSED');
+      await this.audit.record({
+        action: 'receipts.reverse',
+        entityType: 'Document',
+        entityId: id,
+        factoryId: doc.factoryId,
+        before: { status: doc.status },
+        after: { status: after.status, reversalDocumentId: rev.id, reason },
+      });
       return after;
     });
   }
 
   async pdf(id: string): Promise<Buffer> {
     const doc = await this.load(id);
-    await this.access.require('finished.receive', { factoryId: doc.factoryId, warehouseId: doc.warehouseId ?? undefined });
+    await this.access.require('finished.receive', {
+      factoryId: doc.factoryId,
+      warehouseId: doc.warehouseId ?? undefined,
+    });
     const settings = await this.settings.getAll();
-    const printer = await this.prisma.user.findUnique({ where: { id: this.ctx.requireUserId() }, select: { fullNameAr: true } });
-    const source = (await this.prisma.warehouse.findFirst({ where: { factoryId: doc.factoryId, kind: 'WIP' } }))?.nameAr ?? '';
+    const printedBy = await this.users.findArabicName(this.ctx.requireUserId());
+    const source = (await this.warehouses.findWipOfFactory(doc.factoryId))?.nameAr ?? '';
 
     const byParent = new Map<string, typeof doc.lines>();
     for (const l of doc.lines) {
@@ -157,21 +230,31 @@ export class FinishedReceiptsService {
     const lines = [...byParent.values()].map((ls) => {
       const parent = ls[0].item.parentItem ?? ls[0].item;
       const bySize: Record<string, number> = {};
-      for (const l of ls) if (l.item.size) bySize[l.item.size] = (bySize[l.item.size] ?? 0) + Number(l.qtyActual ?? 0);
-      return { itemName: parent.base.nameAr, colorName: ls[0].item.parentItem?.variantNameAr ?? ls[0].item.variantNameAr, code: parent.code, bySize };
+      for (const l of ls)
+        if (l.item.size)
+          bySize[l.item.size] = (bySize[l.item.size] ?? 0) + Number(l.qtyActual ?? 0);
+      return {
+        itemName: parent.base.nameAr,
+        colorName: ls[0].item.parentItem?.variantNameAr ?? ls[0].item.variantNameAr,
+        code: parent.code,
+        bySize,
+      };
     });
     const sizes = [...sizeGridFor(doc.lines[0]?.item.base.category.code ?? 'FINISHED')];
 
     return this.documentPdf.renderFinishedReceipt({
-      company: { legalNameAr: settings['company.legalNameAr'], addressAr: doc.factory.addressAr ?? doc.factory.nameAr },
-      printedBy: printer?.fullNameAr ?? '',
-      printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      company: {
+        legalNameAr: settings['company.legalNameAr'],
+        addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
+      },
+      printedBy: printedBy ?? '',
+      printedAt: cairoDateTime(new Date()),
       copies: parseCopies(settings['print.copies.FINISHED_RECEIPT']),
       sizes,
       doc: {
         number: docNoOf(doc) ?? '—',
         paperSerialNo: doc.paperSerialNo,
-        date: doc.createdAt.toISOString().slice(0, 10),
+        date: cairoDate(doc.createdAt),
         source,
         seriesNo: doc.series ? formatSeriesNo(doc.series.factory.seriesPrefix, doc.series.no) : '',
         warehouse: doc.warehouse!.nameAr,

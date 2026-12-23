@@ -1,15 +1,28 @@
 import { Transform } from 'class-transformer';
 import { NameAr, NameArOptional, NameEn, NameEnPatch } from '../../common/names';
-import { IsBoolean, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
-const upper = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value);
-const asString = ({ value }: { value: unknown }) => (typeof value === 'number' ? String(value) : value);
+const upper = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim().toUpperCase() : value;
+const asString = ({ value }: { value: unknown }) =>
+  typeof value === 'number' ? String(value) : value;
 const RATE = /^\d{1,8}(\.\d{1,6})?$/;
 const RATE_MSG = 'السعر يجب أن يكون رقمًا موجبًا بحد أقصى 6 أرقام بعد العلامة العشرية';
 
 export class CreateCurrencyDto {
-  @Transform(upper) @Matches(/^[A-Z]{3}$/, { message: 'كود العملة 3 حروف إنجليزية كبيرة' }) code!: string;
+  @Transform(upper)
+  @Matches(/^[A-Z]{3}$/, { message: 'كود العملة 3 حروف إنجليزية كبيرة' })
+  code!: string;
   @NameAr(2, 60) nameAr!: string;
   @NameEn(2, 60) nameEn!: string;
   @Transform(asString) @Matches(RATE, { message: RATE_MSG }) defaultRate!: string;
@@ -22,7 +35,8 @@ export class UpdateCurrencyDto {
 }
 
 export class UpdateSettingsDto {
-  @IsOptional() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'الوقت بصيغة HH:mm' })
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'الوقت بصيغة HH:mm' })
   'notifications.dailySummaryTime'?: string;
   @IsOptional() @IsInt() @Min(1) @Max(720) 'approvals.escalateAfterHours'?: number;
   @IsOptional() @Transform(trim) @IsString() @MaxLength(120) 'company.nameAr'?: string;
@@ -40,6 +54,7 @@ export class UpdateSettingsDto {
   /** JSON-encoded `{ labelAr, labelEn }[]`; validated structurally in `SettingsService`. */
   @IsOptional() @IsString() @MaxLength(2000) 'print.copies.RECEIPT'?: string;
   @IsOptional() @IsString() @MaxLength(2000) 'print.copies.ISSUE'?: string;
+  @IsOptional() @IsString() @MaxLength(2000) 'print.copies.FABRIC_ISSUE'?: string;
   @IsOptional() @IsString() @MaxLength(2000) 'print.copies.INVOICE'?: string;
   @IsOptional() @IsString() @MaxLength(2000) 'print.copies.DELIVERY_NOTE'?: string;
   @IsOptional() @IsString() @MaxLength(2000) 'print.copies.FINISHED_RECEIPT'?: string;

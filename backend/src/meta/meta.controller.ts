@@ -15,14 +15,14 @@ import {
   PERMISSION_MODULE_LABELS_EN,
 } from '../common/labels.en';
 import { PERMISSIONS, PERMISSION_MODULES } from '../common/permissions';
-import { PrismaService } from '../prisma/prisma.service';
+import { MetaService } from './meta.service';
 
 /** Any logged-in user: the frontend needs these to render labels and scope pickers. */
 @ApiTags('meta')
 @Authenticated()
 @Controller('meta')
 export class MetaController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly meta: MetaService) {}
 
   /** The catalog grouped by module, with Arabic names. */
   @Get('permissions')
@@ -46,30 +46,14 @@ export class MetaController {
 
   /** Factories and warehouses for the scope pickers. */
   @Get('scopes')
-  async scopes() {
-    const [factories, warehouses] = await Promise.all([
-      this.prisma.factory.findMany({
-        where: { isActive: true },
-        select: { id: true, code: true, nameAr: true, nameEn: true },
-        orderBy: { code: 'asc' },
-      }),
-      this.prisma.warehouse.findMany({
-        where: { isActive: true },
-        select: { id: true, code: true, nameAr: true, nameEn: true, factoryId: true },
-        orderBy: { code: 'asc' },
-      }),
-    ]);
-    return { factories, warehouses };
+  scopes() {
+    return this.meta.scopes();
   }
 
   /** Roles for pickers (id, code, name only). The full role admin API needs roles.manage. */
   @Get('roles')
   roles() {
-    return this.prisma.role.findMany({
-      where: { isActive: true },
-      select: { id: true, code: true, nameAr: true, nameEn: true },
-      orderBy: { code: 'asc' },
-    });
+    return this.meta.activeRoles();
   }
 
   @Get('enums')
@@ -90,7 +74,9 @@ export class MetaController {
         statuses.map((value) => ({
           value,
           labelAr: (DOCUMENT_STATUS_LABELS as Record<string, Record<string, string>>)[type][value],
-          labelEn: (DOCUMENT_STATUS_LABELS_EN as Record<string, Record<string, string>>)[type][value],
+          labelEn: (DOCUMENT_STATUS_LABELS_EN as Record<string, Record<string, string>>)[type][
+            value
+          ],
         })),
       ]),
     );

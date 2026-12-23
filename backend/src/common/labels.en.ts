@@ -33,7 +33,12 @@ export const ENUM_LABELS_EN: { [E in EnumName]: Record<string, string> } = {
     CUSTOMER_MATERIAL: 'Customer materials store',
   },
   TrackingMode: { ROLL: 'By roll', QUANTITY: 'By quantity' },
-  CustomerType: { WHOLESALE: 'Wholesale', RETAIL: 'Retail', CORPORATE: 'Corporate', BRANCH: 'Branch' },
+  CustomerType: {
+    WHOLESALE: 'Wholesale',
+    RETAIL: 'Retail',
+    CORPORATE: 'Corporate',
+    BRANCH: 'Branch',
+  },
   RollStatus: {
     AVAILABLE: 'Available',
     IN_TRANSIT: 'In transit',
@@ -85,7 +90,9 @@ export const ENUM_LABELS_EN: { [E in EnumName]: Record<string, string> } = {
 };
 
 /** Nested by document type; see the comment on DOCUMENT_STATUS_LABELS in labels.ar.ts for why. */
-export const DOCUMENT_STATUS_LABELS_EN: { [T in keyof typeof DOCUMENT_STATUSES]: Record<(typeof DOCUMENT_STATUSES)[T][number], string> } = {
+export const DOCUMENT_STATUS_LABELS_EN: {
+  [T in keyof typeof DOCUMENT_STATUSES]: Record<(typeof DOCUMENT_STATUSES)[T][number], string>;
+} = {
   RECEIPT: {
     DRAFT: 'Draft',
     PENDING_CONFIRM: 'Awaiting confirmation',
@@ -121,7 +128,12 @@ export const DOCUMENT_STATUS_LABELS_EN: { [T in keyof typeof DOCUMENT_STATUSES]:
     CANCELLED: 'Cancelled',
   },
   CUSTOMER_RETURN: { DRAFT: 'Draft', POSTED: 'Posted', CANCELLED: 'Cancelled' },
-  SUPPLIER_RETURN: { DRAFT: 'Draft', PENDING_APPROVAL: 'Awaiting approval', POSTED: 'Posted', CANCELLED: 'Cancelled' },
+  SUPPLIER_RETURN: {
+    DRAFT: 'Draft',
+    PENDING_APPROVAL: 'Awaiting approval',
+    POSTED: 'Posted',
+    CANCELLED: 'Cancelled',
+  },
   SCRAP: {
     DRAFT: 'Draft',
     PENDING_APPROVAL: 'Awaiting approval',
@@ -185,12 +197,21 @@ export const AUDIT_EVENT_LABELS_EN: Record<string, string> = {
   'permissions.delegate': 'Permissions delegated',
   'permissions.delegation_revoke': 'Delegation revoked',
   'audit.export': 'Audit log exported',
+  'finished.issue.reverse': 'Finished goods issue reversed',
+  'delivery_note.sign': 'Delivery note signed',
+  'delivery_note.photo': 'Delivery note photo uploaded',
+  'stock.write_off_transit': 'Transfer difference written off',
+  'auth.refresh_grace': 'Late session refresh',
   'receipts.create': 'Receipt created',
+  'receipts.print': 'Receipt printed',
+  'fabric.issue.print': 'Fabric issue printed',
+  'supplier_returns.print': 'Supplier return printed',
   'receipts.submit': 'Receipt submitted',
   'receipts.confirm': 'Receipt confirmed',
   'receipts.return': 'Receipt returned for review',
   'receipts.decide_shortage': 'Receipt shortage decided',
   'receipts.reverse': 'Receipt reversed',
+  'receipts.price': 'Receipt priced',
   'notifications.read': 'Notification read',
   super_admin_only: 'Owner-only operation',
   'http.error': 'Failed request',

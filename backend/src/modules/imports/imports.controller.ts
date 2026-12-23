@@ -18,7 +18,7 @@ import { ImportsService } from './imports.service';
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /**
- * Items need `items.manage`, parties need `parties.manage`: the type is in the URL (or in the job),
+ * Every import needs `imports.run`, plus `items.manage` for items or `parties.manage` for parties: the type is in the URL (or in the job),
  * so the service does the check. The routes carry @Authenticated for the boot check.
  */
 @ApiTags('import')
@@ -37,7 +37,10 @@ export class ImportsController {
   async template(@Param('type') type: string) {
     const t = this.imports.parseType(type);
     const buf = await this.imports.template(t);
-    return new StreamableFile(buf, { type: XLSX, disposition: `attachment; filename="template-${type}.xlsx"` });
+    return new StreamableFile(buf, {
+      type: XLSX,
+      disposition: `attachment; filename="template-${type}.xlsx"`,
+    });
   }
 
   @Post(':type/validate')

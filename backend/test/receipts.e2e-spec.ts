@@ -23,8 +23,16 @@ describe('receipts (e2e)', () => {
     gamal = await login(app, 'gamal');
     keeper = await login(app, 'keeper1');
     w = await stockWorld(raw);
-    supplier = await raw.supplier.create({ data: { nameAr: `مورد اختبار ${randomUUID().slice(0, 6)}`, searchText: 'test' } });
-    customer = await raw.customer.create({ data: { nameAr: `عميل اختبار ${randomUUID().slice(0, 6)}`, type: 'WHOLESALE', searchText: 'test' } });
+    supplier = await raw.supplier.create({
+      data: { nameAr: `مورد اختبار ${randomUUID().slice(0, 6)}`, searchText: 'test' },
+    });
+    customer = await raw.customer.create({
+      data: {
+        nameAr: `عميل اختبار ${randomUUID().slice(0, 6)}`,
+        type: 'WHOLESALE',
+        searchText: 'test',
+      },
+    });
   });
   afterAll(async () => {
     await app.close();
@@ -43,14 +51,35 @@ describe('receipts (e2e)', () => {
 
   async function accessoryFixture(purchaseFactor = '144') {
     const tag = `${++seq}`;
-    const gross = await raw.unit.upsert({ where: { code: 'GROSS' }, update: {}, create: { code: 'GROSS', nameAr: 'جروس', nameEn: 'Gross' } });
+    const gross = await raw.unit.upsert({
+      where: { code: 'GROSS' },
+      update: {},
+      create: { code: 'GROSS', nameAr: 'جروس', nameEn: 'Gross' },
+    });
     const pc = await raw.unit.findUniqueOrThrow({ where: { code: 'PC' } });
     const cat = await raw.category.findUniqueOrThrow({ where: { code: 'BUTTON' } });
     const wh = await w.warehouse('ACCESSORY', new Date('2020-01-01'), tag);
     const base = await raw.itemBase.create({
-      data: { code: `TB${tag}`, nameAr: `زرار اختبار ${tag}`, nameEn: `Test button ${tag}`, categoryId: cat.id, stockUnitId: pc.id, purchaseUnitId: gross.id, purchaseFactor, searchText: `tb${tag}` },
+      data: {
+        code: `TB${tag}`,
+        nameAr: `زرار اختبار ${tag}`,
+        nameEn: `Test button ${tag}`,
+        categoryId: cat.id,
+        stockUnitId: pc.id,
+        purchaseUnitId: gross.id,
+        purchaseFactor,
+        searchText: `tb${tag}`,
+      },
     });
-    const item = await raw.item.create({ data: { code: `${base.code}-01`, baseId: base.id, variantNameAr: 'أبيض', variantNameEn: 'White', searchText: `tb${tag} white` } });
+    const item = await raw.item.create({
+      data: {
+        code: `${base.code}-01`,
+        baseId: base.id,
+        variantNameAr: 'أبيض',
+        variantNameEn: 'White',
+        searchText: `tb${tag} white`,
+      },
+    });
     await app.get(PermissionService).invalidateAll();
     return { wh, item };
   }
@@ -66,7 +95,11 @@ describe('receipts (e2e)', () => {
   // pilot.requirePaperSerial defaults to true, so every draft needs one to submit; tests that
   // specifically exercise its absence/validation pass their own paperSerialNo (or override to null).
   const createDraft = (auth: { Authorization: string }, body: object) =>
-    http(app).post('/receipts').set(auth).send({ paperSerialNo: `PS-${randomUUID().slice(0, 8)}`, ...body }).expect(201);
+    http(app)
+      .post('/receipts')
+      .set(auth)
+      .send({ paperSerialNo: `PS-${randomUUID().slice(0, 8)}`, ...body })
+      .expect(201);
 
   it('full flow: storekeeper drafts and submits, manager returns, storekeeper edits and resubmits (same number), manager confirms -> stock, rolls and ledger are right, integrity clean', async () => {
     const f = await fabricFixture();
@@ -76,17 +109,27 @@ describe('receipts (e2e)', () => {
         warehouseId: f.wh.id,
         supplierId: supplier.id,
         supplierInvoiceNo: `INV-${randomUUID().slice(0, 8)}`,
-        lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '50', actualLength: '49' }] }],
+        lines: [
+          { itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '50', actualLength: '49' }] },
+        ],
       })
     ).body;
     expect(draft.status).toBe('DRAFT');
 
-    const submitted = (await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(200)).body;
+    const submitted = (
+      await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(200)
+    ).body;
     expect(submitted.status).toBe('PENDING_CONFIRM');
     const firstNumber = submitted.number;
     expect(firstNumber).toBeGreaterThan(0);
 
-    const returned = (await http(app).post(`/receipts/${draft.id}/return`).set(gamal.auth).send({ reason: 'الطول غلط' }).expect(200)).body;
+    const returned = (
+      await http(app)
+        .post(`/receipts/${draft.id}/return`)
+        .set(gamal.auth)
+        .send({ reason: 'الطول غلط' })
+        .expect(200)
+    ).body;
     expect(returned.status).toBe('RETURNED');
     expect(returned.returnedReason).toBe('الطول غلط');
 
@@ -99,17 +142,25 @@ describe('receipts (e2e)', () => {
         supplierId: supplier.id,
         supplierInvoiceNo: draft.supplierInvoiceNo,
         paperSerialNo: draft.paperSerialNo,
-        lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '50', actualLength: '50' }] }],
+        lines: [
+          { itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '50', actualLength: '50' }] },
+        ],
       })
       .expect(200);
-    const resubmitted = (await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(200)).body;
+    const resubmitted = (
+      await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(200)
+    ).body;
     expect(resubmitted.status).toBe('PENDING_CONFIRM');
     expect(resubmitted.number).toBe(firstNumber);
 
-    const confirmed = (await http(app).post(`/receipts/${draft.id}/confirm`).set(gamal.auth).send().expect(200)).body;
+    const confirmed = (
+      await http(app).post(`/receipts/${draft.id}/confirm`).set(gamal.auth).send().expect(200)
+    ).body;
     expect(confirmed.status).toBe('POSTED');
 
-    const balance = await raw.stockBalance.findFirst({ where: { itemId: f.item.id, warehouseId: f.wh.id } });
+    const balance = await raw.stockBalance.findFirst({
+      where: { itemId: f.item.id, warehouseId: f.wh.id },
+    });
     expect(Number(balance?.qty)).toBe(50);
     const rolls = await raw.roll.findMany({ where: { warehouseId: f.wh.id, itemId: f.item.id } });
     expect(rolls).toHaveLength(1);
@@ -129,12 +180,32 @@ describe('receipts (e2e)', () => {
       raw.user.findUniqueOrThrow({ where: { username: 'owner' } }),
     ]);
     await raw.userPermissionOverride.create({
-      data: { userId: keeperUser.id, permissionKey: 'receipts.confirm', effect: 'ALLOW', scopeType: 'FACTORY', factoryId: w.f1.id, reason: 'test override', createdById: ownerUser.id },
+      data: {
+        userId: keeperUser.id,
+        permissionKey: 'receipts.confirm',
+        effect: 'ALLOW',
+        scopeType: 'FACTORY',
+        factoryId: w.f1.id,
+        reason: 'test override',
+        createdById: ownerUser.id,
+      },
     });
     await app.get(PermissionService).invalidateAll();
 
-    const draft = (await createDraft(keeper.auth, { factoryId: w.f1.id, warehouseId: f.wh.id, supplierId: supplier.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] }] })).body;
-    const submitted = (await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(200)).body;
+    const draft = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f.wh.id,
+        supplierId: supplier.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [
+          { itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+        ],
+      })
+    ).body;
+    const submitted = (
+      await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(200)
+    ).body;
     expect(submitted.status).toBe('PENDING_CONFIRM'); // did NOT auto-post despite holding receipts.confirm via override
 
     await http(app).post(`/receipts/${draft.id}/confirm`).set(keeper.auth).send().expect(409); // creator === confirmer, refused
@@ -144,9 +215,21 @@ describe('receipts (e2e)', () => {
     const mgr2 = await makeUser(raw, { role: 'warehouse_manager', factoryCode: 'F1' });
     const mgr2Login = await login(app, mgr2.username);
     const f2 = await fabricFixture();
-    const d2 = (await createDraft(gamal.auth, { factoryId: w.f1.id, warehouseId: f2.wh.id, supplierId: supplier.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f2.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] }] })).body;
+    const d2 = (
+      await createDraft(gamal.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f2.wh.id,
+        supplierId: supplier.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [
+          { itemId: f2.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+        ],
+      })
+    ).body;
     // gamal holds receipts.confirm by role, so submit auto-posts; this proves the OTHER manager can still confirm someone else's, and gamal cannot confirm their own.
-    const submittedByGamal = (await http(app).post(`/receipts/${d2.id}/submit`).set(gamal.auth).send({}).expect(200)).body;
+    const submittedByGamal = (
+      await http(app).post(`/receipts/${d2.id}/submit`).set(gamal.auth).send({}).expect(200)
+    ).body;
     expect(submittedByGamal.status).toBe('POSTED');
     void mgr2Login;
   });
@@ -155,7 +238,17 @@ describe('receipts (e2e)', () => {
     const f = await fabricFixture();
     const mgr2 = await makeUser(raw, { role: 'warehouse_manager', factoryCode: 'F1' });
     const mgr2Login = await login(app, mgr2.username);
-    const draft = (await createDraft(keeper.auth, { factoryId: w.f1.id, warehouseId: f.wh.id, supplierId: supplier.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] }] })).body;
+    const draft = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f.wh.id,
+        supplierId: supplier.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [
+          { itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+        ],
+      })
+    ).body;
     await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(200);
 
     const results = await Promise.allSettled([
@@ -170,20 +263,52 @@ describe('receipts (e2e)', () => {
 
   it('shortage: a roll measured short and an accessory counted short -> SHORTAGE_PENDING, one approval, owner notified; the decision closes it without changing stock; gamal cannot decide it', async () => {
     const f = await fabricFixture();
-    const draft = (await createDraft(keeper.auth, { factoryId: w.f1.id, warehouseId: f.wh.id, supplierId: supplier.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '50', actualLength: '45' }] }] })).body;
-    await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({ lengthWarningAcknowledged: true }).expect(200);
-    const confirmed = (await http(app).post(`/receipts/${draft.id}/confirm`).set(gamal.auth).send().expect(200)).body;
+    const draft = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f.wh.id,
+        supplierId: supplier.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [
+          { itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '50', actualLength: '45' }] },
+        ],
+      })
+    ).body;
+    await http(app)
+      .post(`/receipts/${draft.id}/submit`)
+      .set(keeper.auth)
+      .send({ lengthWarningAcknowledged: true })
+      .expect(200);
+    const confirmed = (
+      await http(app).post(`/receipts/${draft.id}/confirm`).set(gamal.auth).send().expect(200)
+    ).body;
     expect(confirmed.status).toBe('SHORTAGE_PENDING');
 
-    const approvalsCount = await raw.approval.count({ where: { documentId: draft.id, decision: 'PENDING' } });
+    const approvalsCount = await raw.approval.count({
+      where: { documentId: draft.id, decision: 'PENDING' },
+    });
     expect(approvalsCount).toBe(1);
 
-    await http(app).post(`/receipts/${draft.id}/shortage-decision`).set(gamal.auth).send({ decision: 'ACCEPT' }).expect(403);
+    await http(app)
+      .post(`/receipts/${draft.id}/shortage-decision`)
+      .set(gamal.auth)
+      .send({ decision: 'ACCEPT' })
+      .expect(403);
 
-    const before = await raw.stockBalance.findFirst({ where: { itemId: f.item.id, warehouseId: f.wh.id } });
-    const closed = (await http(app).post(`/receipts/${draft.id}/shortage-decision`).set(owner.auth).send({ decision: 'ACCEPT' }).expect(200)).body;
+    const before = await raw.stockBalance.findFirst({
+      where: { itemId: f.item.id, warehouseId: f.wh.id },
+    });
+    const closed = (
+      await http(app)
+        .post(`/receipts/${draft.id}/shortage-decision`)
+        .set(owner.auth)
+        .send({ decision: 'ACCEPT' })
+        .expect(200)
+    ).body;
     expect(closed.status).toBe('CLOSED');
-    const after = await raw.stockBalance.findFirst({ where: { itemId: f.item.id, warehouseId: f.wh.id } });
+    const after = await raw.stockBalance.findFirst({
+      where: { itemId: f.item.id, warehouseId: f.wh.id },
+    });
     expect(after?.qty.toString()).toBe(before?.qty.toString());
 
     const decision = await raw.shortageDecision.findUnique({ where: { documentId: draft.id } });
@@ -195,26 +320,73 @@ describe('receipts (e2e)', () => {
     const f1 = await fabricFixture();
     const f2 = await fabricFixture();
     const invoiceNo = randomUUID();
-    const first = (await createDraft(keeper.auth, { factoryId: w.f1.id, warehouseId: f1.wh.id, supplierId: supplier.id, supplierInvoiceNo: invoiceNo, lines: [{ itemId: f1.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] }] })).body;
+    const first = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f1.wh.id,
+        supplierId: supplier.id,
+        supplierInvoiceNo: invoiceNo,
+        lines: [
+          { itemId: f1.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+        ],
+      })
+    ).body;
     await http(app).post(`/receipts/${first.id}/submit`).set(keeper.auth).send({}).expect(200);
 
-    const second = (await createDraft(keeper.auth, { factoryId: w.f1.id, warehouseId: f2.wh.id, supplierId: supplier.id, supplierInvoiceNo: invoiceNo, lines: [{ itemId: f2.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] }] })).body;
+    const second = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f2.wh.id,
+        supplierId: supplier.id,
+        supplierInvoiceNo: invoiceNo,
+        lines: [
+          { itemId: f2.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+        ],
+      })
+    ).body;
     await http(app).post(`/receipts/${second.id}/submit`).set(keeper.auth).send({}).expect(409);
-    await http(app).post(`/receipts/${second.id}/submit`).set(keeper.auth).send({ duplicateInvoiceOverride: true, duplicateInvoiceReason: 'شحنة تانية على نفس الفاتورة' }).expect(200);
+    await http(app)
+      .post(`/receipts/${second.id}/submit`)
+      .set(keeper.auth)
+      .send({
+        duplicateInvoiceOverride: true,
+        duplicateInvoiceReason: 'شحنة تانية على نفس الفاتورة',
+      })
+      .expect(200);
   });
 
   it('purchase units: 20 gross enters as 2,880 pieces', async () => {
     const f = await accessoryFixture('144');
-    const draft = (await createDraft(keeper.auth, { factoryId: w.f1.id, warehouseId: f.wh.id, supplierId: supplier.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f.item.id, qtyInvoicedPurchaseUnit: '20', qtyActualPurchaseUnit: '20' }] })).body;
+    const draft = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f.wh.id,
+        supplierId: supplier.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [{ itemId: f.item.id, qtyInvoicedPurchaseUnit: '20', qtyActualPurchaseUnit: '20' }],
+      })
+    ).body;
     await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(200);
     await http(app).post(`/receipts/${draft.id}/confirm`).set(gamal.auth).send().expect(200);
-    const balance = await raw.stockBalance.findFirst({ where: { itemId: f.item.id, warehouseId: f.wh.id } });
+    const balance = await raw.stockBalance.findFirst({
+      where: { itemId: f.item.id, warehouseId: f.wh.id },
+    });
     expect(Number(balance?.qty)).toBe(2880);
   });
 
   it('customer material: needs a customer, the rolls carry the owner, stock value excludes it', async () => {
     const f = await customerMaterialFixture();
-    const draft = (await createDraft(keeper.auth, { factoryId: w.f1.id, warehouseId: f.wh.id, customerId: customer.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] }] })).body;
+    const draft = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f.wh.id,
+        customerId: customer.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [
+          { itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+        ],
+      })
+    ).body;
     expect(draft.customerId).toBe(customer.id);
     await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(200);
     await http(app).post(`/receipts/${draft.id}/confirm`).set(gamal.auth).send().expect(200);
@@ -224,7 +396,13 @@ describe('receipts (e2e)', () => {
 
   it('customer material: an item tied to another customer is refused, naming the item', async () => {
     const f = await customerMaterialFixture();
-    const otherCustomer = await raw.customer.create({ data: { nameAr: `عميل آخر ${randomUUID().slice(0, 6)}`, type: 'WHOLESALE', searchText: 'test' } });
+    const otherCustomer = await raw.customer.create({
+      data: {
+        nameAr: `عميل آخر ${randomUUID().slice(0, 6)}`,
+        type: 'WHOLESALE',
+        searchText: 'test',
+      },
+    });
     await raw.item.update({ where: { id: f.item.id }, data: { customerId: otherCustomer.id } });
     const draft = (
       await createDraft(keeper.auth, {
@@ -232,42 +410,107 @@ describe('receipts (e2e)', () => {
         warehouseId: f.wh.id,
         customerId: customer.id,
         supplierInvoiceNo: randomUUID(),
-        lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] }],
+        lines: [
+          { itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+        ],
       })
     ).body;
-    const res = await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(409);
+    const res = await http(app)
+      .post(`/receipts/${draft.id}/submit`)
+      .set(keeper.auth)
+      .send({})
+      .expect(409);
     expect(res.body.code).toBe('ITEM_WRONG_CUSTOMER');
     expect(res.body.message).toContain(f.item.code);
   });
 
   it('reversal: works on a fresh receipt; fails, naming the roll, once a roll is consumed', async () => {
     const f = await fabricFixture();
-    const draft = (await createDraft(keeper.auth, { factoryId: w.f1.id, warehouseId: f.wh.id, supplierId: supplier.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] }] })).body;
+    const draft = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f.wh.id,
+        supplierId: supplier.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [
+          { itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+        ],
+      })
+    ).body;
     await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(200);
     await http(app).post(`/receipts/${draft.id}/confirm`).set(gamal.auth).send().expect(200);
-    const reversed = (await http(app).post(`/receipts/${draft.id}/reverse`).set(owner.auth).send({ reason: 'غلط' }).expect(200)).body;
+    const reversed = (
+      await http(app)
+        .post(`/receipts/${draft.id}/reverse`)
+        .set(owner.auth)
+        .send({ reason: 'غلط' })
+        .expect(200)
+    ).body;
     expect(reversed.status).toBe('REVERSED');
-    const after = await raw.stockBalance.findFirst({ where: { itemId: f.item.id, warehouseId: f.wh.id } });
+    const after = await raw.stockBalance.findFirst({
+      where: { itemId: f.item.id, warehouseId: f.wh.id },
+    });
     expect(Number(after?.qty ?? 0)).toBe(0);
 
     const f2 = await fabricFixture();
-    const d2 = (await createDraft(keeper.auth, { factoryId: w.f1.id, warehouseId: f2.wh.id, supplierId: supplier.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f2.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] }] })).body;
+    const d2 = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f2.wh.id,
+        supplierId: supplier.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [
+          { itemId: f2.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+        ],
+      })
+    ).body;
     await http(app).post(`/receipts/${d2.id}/submit`).set(keeper.auth).send({}).expect(200);
     await http(app).post(`/receipts/${d2.id}/confirm`).set(gamal.auth).send().expect(200);
-    const roll = await raw.roll.findFirstOrThrow({ where: { warehouseId: f2.wh.id, itemId: f2.item.id } });
+    const roll = await raw.roll.findFirstOrThrow({
+      where: { warehouseId: f2.wh.id, itemId: f2.item.id },
+    });
     const saleDoc = await w.doc('TRANSFER');
-    await h.tx((tx) => h.engine.consumeRoll(tx, { documentId: saleDoc.id, rollId: roll.id, type: 'SALE', userId: w.userId }));
-    const res = await http(app).post(`/receipts/${d2.id}/reverse`).set(owner.auth).send({ reason: 'غلط' }).expect(409);
+    await h.tx(() =>
+      h.engine.consumeRoll({
+        documentId: saleDoc.id,
+        rollId: roll.id,
+        type: 'SALE',
+        userId: w.userId,
+      }),
+    );
+    const res = await http(app)
+      .post(`/receipts/${d2.id}/reverse`)
+      .set(owner.auth)
+      .send({ reason: 'غلط' })
+      .expect(409);
     expect(JSON.stringify(res.body)).toContain(roll.code);
   });
 
   it('tasks: each user sees exactly their waiting items', async () => {
     const f = await fabricFixture();
-    const draft = (await createDraft(keeper.auth, { factoryId: w.f1.id, warehouseId: f.wh.id, supplierId: supplier.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] }] })).body;
+    const draft = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f.wh.id,
+        supplierId: supplier.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [
+          { itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+        ],
+      })
+    ).body;
     await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(200);
-    const gamalTasks = (await http(app).get('/me/tasks').set(gamal.auth).expect(200)).body as { type: string; documentId: string }[];
-    expect(gamalTasks.some((t) => t.type === 'receipt.confirm' && t.documentId === draft.id)).toBe(true);
-    const keeperTasks = (await http(app).get('/me/tasks').set(keeper.auth).expect(200)).body as { type: string; documentId: string }[];
+    const gamalTasks = (await http(app).get('/me/tasks').set(gamal.auth).expect(200)).body as {
+      type: string;
+      documentId: string;
+    }[];
+    expect(gamalTasks.some((t) => t.type === 'receipt.confirm' && t.documentId === draft.id)).toBe(
+      true,
+    );
+    const keeperTasks = (await http(app).get('/me/tasks').set(keeper.auth).expect(200)).body as {
+      type: string;
+      documentId: string;
+    }[];
     expect(keeperTasks.some((t) => t.documentId === draft.id)).toBe(false);
   });
 
@@ -275,7 +518,17 @@ describe('receipts (e2e)', () => {
     // A higher timeout than the default 5s: each copy now embeds the logo PNG (pdfkit decodes it
     // synchronously), and this receipt prints 2 copies.
     const f = await fabricFixture();
-    const draft = (await createDraft(keeper.auth, { factoryId: w.f1.id, warehouseId: f.wh.id, supplierId: supplier.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] }] })).body;
+    const draft = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f.wh.id,
+        supplierId: supplier.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [
+          { itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+        ],
+      })
+    ).body;
     await http(app).post(`/receipts/${draft.id}/submit`).set(keeper.auth).send({}).expect(200);
     const res = await http(app)
       .get(`/receipts/${draft.id}/pdf`)
@@ -295,20 +548,42 @@ describe('receipts (e2e)', () => {
   describe('receiving by weight (Sprint 5, 0b.6)', () => {
     it('computes the length from weightKg * design.metersPerKg, and keeps the weight on the roll', async () => {
       const f = await fabricFixture();
-      const design = await raw.design.create({ data: { serialNo: Math.floor(Math.random() * 1_000_000) + 500_000, supplierDesignNo: `WEIGHTTEST-${randomUUID().slice(0, 8)}`, metersPerKg: '2.5' } });
+      const design = await raw.design.create({
+        data: {
+          serialNo: Math.floor(Math.random() * 1_000_000) + 500_000,
+          supplierDesignNo: `WEIGHTTEST-${randomUUID().slice(0, 8)}`,
+          metersPerKg: '2.5',
+        },
+      });
       await raw.item.update({ where: { id: f.item.id }, data: { designId: design.id } });
-      const draft = (await createDraft(keeper.auth, { factoryId: w.f1.id, warehouseId: f.wh.id, supplierId: supplier.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', weightKg: '10' }] }] })).body;
-      const fetched = (await http(app).get(`/receipts/${draft.id}`).set(keeper.auth).expect(200)).body;
+      const draft = (
+        await createDraft(keeper.auth, {
+          factoryId: w.f1.id,
+          warehouseId: f.wh.id,
+          supplierId: supplier.id,
+          supplierInvoiceNo: randomUUID(),
+          lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', weightKg: '10' }] }],
+        })
+      ).body;
+      const fetched = (await http(app).get(`/receipts/${draft.id}`).set(keeper.auth).expect(200))
+        .body;
       const line = fetched.lines[0].rolls[0];
       expect(line.actualLength).toBe('25');
     });
 
-    it('refuses a weighed roll when the item\'s design has no metersPerKg', async () => {
+    it("refuses a weighed roll when the item's design has no metersPerKg", async () => {
       const f = await fabricFixture();
       await http(app)
         .post('/receipts')
         .set(keeper.auth)
-        .send({ paperSerialNo: `PS-${randomUUID().slice(0, 8)}`, factoryId: w.f1.id, warehouseId: f.wh.id, supplierId: supplier.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', weightKg: '10' }] }] })
+        .send({
+          paperSerialNo: `PS-${randomUUID().slice(0, 8)}`,
+          factoryId: w.f1.id,
+          warehouseId: f.wh.id,
+          supplierId: supplier.id,
+          supplierInvoiceNo: randomUUID(),
+          lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', weightKg: '10' }] }],
+        })
         .expect(400)
         .then((r) => expect(r.body.code).toBe('NO_METERS_PER_KG'));
     });
@@ -318,7 +593,14 @@ describe('receipts (e2e)', () => {
       await http(app)
         .post('/receipts')
         .set(keeper.auth)
-        .send({ paperSerialNo: `PS-${randomUUID().slice(0, 8)}`, factoryId: w.f1.id, warehouseId: f.wh.id, supplierId: supplier.id, supplierInvoiceNo: randomUUID(), lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1' }] }] })
+        .send({
+          paperSerialNo: `PS-${randomUUID().slice(0, 8)}`,
+          factoryId: w.f1.id,
+          warehouseId: f.wh.id,
+          supplierId: supplier.id,
+          supplierInvoiceNo: randomUUID(),
+          lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1' }] }],
+        })
         .expect(400)
         .then((r) => expect(r.body.code).toBe('MISSING_LENGTH_OR_WEIGHT'));
     });

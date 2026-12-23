@@ -5,22 +5,16 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { isPermissionKey } from '../../common/permissions';
 import { RequestContext } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
 import type { CloneRoleDto, CreateRoleDto, UpdateRoleDto } from './rbac.dto';
+import { isUniqueViolation } from '../../prisma/errors';
+import { RoleRepository, type RoleWithPermissions } from './role.repository';
 
-const roleInclude = {
-  rolePermissions: { select: { permissionKey: true } },
-  _count: { select: { userRoles: true } },
-} satisfies Prisma.RoleInclude;
-
-type RoleRow = Prisma.RoleGetPayload<{ include: typeof roleInclude }>;
-
-const present = (r: RoleRow) => ({
+const present = (r: RoleWithPermissions) => ({
   id: r.id,
   code: r.code,
   nameAr: r.nameAr,
@@ -32,7 +26,7 @@ const present = (r: RoleRow) => ({
   permissionKeys: r.rolePermissions.map((p) => p.permissionKey).sort(),
 });
 
-const snapshot = (r: RoleRow) => ({
+const snapshot = (r: RoleWithPermissions) => ({
   code: r.code,
   nameAr: r.nameAr,
   nameEn: r.nameEn,
@@ -40,31 +34,32 @@ const snapshot = (r: RoleRow) => ({
   isActive: r.isActive,
 });
 
+/** Always holds every key, so nobody can lock the administrators out. */
+const LOCKED_ROLE = 'super_admin';
+
 @Injectable()
 export class RolesService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
+    private readonly roles: RoleRepository,
     private readonly audit: AuditService,
     private readonly perms: PermissionService,
     private readonly ctx: RequestContext,
   ) {}
 
   async list() {
-    const rows = await this.prisma.role.findMany({
-      include: roleInclude,
-      orderBy: { code: 'asc' },
-    });
+    const rows = await this.roles.findAllWithPermissions();
     return rows.map(present);
   }
 
   async create(dto: CreateRoleDto) {
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const row = await tx.role.create({
-          data: { ...dto, createdById: this.ctx.userId ?? null },
-          include: roleInclude,
-        });
-        await this.audit.record(tx, {
+      return await this.tx.run(async () => {
+        const row = await this.roles.createWithPermissions(
+          { ...dto, createdById: this.ctx.userId ?? null },
+          [],
+        );
+        await this.audit.record({
           action: 'roles.create',
           entityType: 'Role',
           entityId: row.id,
@@ -78,16 +73,16 @@ export class RolesService {
   }
 
   async update(id: string, dto: UpdateRoleDto) {
-    const result = await this.prisma.$transaction(async (tx) => {
-      const before = await this.find(tx, id);
-      if (before.code === 'owner' && dto.isActive === false) {
+    const result = await this.tx.run(async () => {
+      const before = await this.find(id);
+      if (before.code === LOCKED_ROLE && dto.isActive === false) {
         throw new ForbiddenException({
-          code: 'OWNER_ROLE_LOCKED',
-          message: 'دور المالك مينفعش يتوقف',
+          code: 'ADMIN_ROLE_LOCKED',
+          message: 'دور مدير النظام مينفعش يتوقف',
         });
       }
-      const row = await tx.role.update({ where: { id }, data: dto, include: roleInclude });
-      await this.audit.record(tx, {
+      const row = await this.roles.update(id, dto);
+      await this.audit.record({
         action: 'roles.update',
         entityType: 'Role',
         entityId: id,
@@ -102,22 +97,21 @@ export class RolesService {
 
   async clone(id: string, dto: CloneRoleDto) {
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const source = await this.find(tx, id);
+      return await this.tx.run(async () => {
+        const source = await this.find(id);
         const keys = source.rolePermissions.map((p) => p.permissionKey);
         await this.assertActorHolds(keys);
-        const row = await tx.role.create({
-          data: {
+        const row = await this.roles.createWithPermissions(
+          {
             code: dto.code,
             nameAr: dto.nameAr,
             nameEn: dto.nameEn,
             description: source.description,
             createdById: this.ctx.userId ?? null,
-            rolePermissions: { create: keys.map((permissionKey) => ({ permissionKey })) },
           },
-          include: roleInclude,
-        });
-        await this.audit.record(tx, {
+          keys,
+        );
+        await this.audit.record({
           action: 'roles.clone',
           entityType: 'Role',
           entityId: row.id,
@@ -140,12 +134,12 @@ export class RolesService {
         details: bad,
       });
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const role = await this.find(tx, id);
-      if (role.code === 'owner') {
+    const result = await this.tx.run(async () => {
+      const role = await this.find(id);
+      if (role.code === LOCKED_ROLE) {
         throw new ForbiddenException({
-          code: 'OWNER_ROLE_LOCKED',
-          message: 'صلاحيات دور المالك مينفعش تتعدل',
+          code: 'ADMIN_ROLE_LOCKED',
+          message: 'صلاحيات دور مدير النظام مينفعش تتعدل',
         });
       }
       const current = new Set(role.rolePermissions.map((p) => p.permissionKey));
@@ -153,15 +147,9 @@ export class RolesService {
       const added = [...next].filter((k) => !current.has(k)).sort();
       const removed = [...current].filter((k) => !next.has(k)).sort();
       await this.assertActorHolds(added);
-      if (removed.length)
-        await tx.rolePermission.deleteMany({
-          where: { roleId: id, permissionKey: { in: removed } },
-        });
-      if (added.length)
-        await tx.rolePermission.createMany({
-          data: added.map((permissionKey) => ({ roleId: id, permissionKey })),
-        });
-      await this.audit.record(tx, {
+      await this.roles.removePermissions(id, removed);
+      await this.roles.addPermissions(id, added);
+      await this.audit.record({
         action: 'roles.permissions_update',
         entityType: 'Role',
         entityId: id,
@@ -172,15 +160,15 @@ export class RolesService {
           permissionsRemoved: removed,
         },
       });
-      return present(await this.find(tx, id));
+      return present(await this.find(id));
     });
     await this.perms.invalidateRole(id);
     return result;
   }
 
   async remove(id: string) {
-    await this.prisma.$transaction(async (tx) => {
-      const role = await this.find(tx, id);
+    await this.tx.run(async () => {
+      const role = await this.find(id);
       if (role.isSystem) {
         throw new ForbiddenException({ code: 'SYSTEM_ROLE', message: 'أدوار النظام مينفعش تتمسح' });
       }
@@ -190,9 +178,8 @@ export class RolesService {
           message: 'الدور مسند لمستخدمين، وقّفه بدل ما تمسحه',
         });
       }
-      await tx.rolePermission.deleteMany({ where: { roleId: id } });
-      await tx.role.delete({ where: { id } });
-      await this.audit.record(tx, {
+      await this.roles.deleteWithPermissions(id);
+      await this.audit.record({
         action: 'roles.delete',
         entityType: 'Role',
         entityId: id,
@@ -220,14 +207,14 @@ export class RolesService {
     }
   }
 
-  private async find(tx: Prisma.TransactionClient, id: string) {
-    const row = await tx.role.findUnique({ where: { id }, include: roleInclude });
+  private async find(id: string) {
+    const row = await this.roles.findWithPermissions(id);
     if (!row) throw new NotFoundException();
     return row;
   }
 
   private rethrowDuplicate(e: unknown): never {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+    if (isUniqueViolation(e)) {
       throw new ConflictException({ code: 'ROLE_CODE_TAKEN', message: 'كود الدور مستخدم قبل كده' });
     }
     throw e;

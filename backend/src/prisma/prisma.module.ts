@@ -1,6 +1,12 @@
 import { Global, Module } from '@nestjs/common';
 import { PrismaService } from './prisma.service';
+import { REPOSITORIES } from './repositories';
+import { TransactionManager } from './transaction-manager';
 
+/** The database: the client, the transaction helper and every repository. */
 @Global()
-@Module({ providers: [PrismaService], exports: [PrismaService] })
+@Module({
+  providers: [PrismaService, TransactionManager, ...REPOSITORIES],
+  exports: [TransactionManager, ...REPOSITORIES],
+})
 export class PrismaModule {}

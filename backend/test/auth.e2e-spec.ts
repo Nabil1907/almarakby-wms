@@ -5,11 +5,11 @@ import { createApp, http, login, makeUser, PASSWORD, sleep } from './helpers';
 describe('auth (e2e)', () => {
   let app: INestApplication;
   const prisma = new PrismaClient();
-  let owner: Awaited<ReturnType<typeof login>>;
+  let admin: Awaited<ReturnType<typeof login>>;
 
   beforeAll(async () => {
     app = await createApp();
-    owner = await login(app, 'owner');
+    admin = await login(app, 'admin');
   });
   afterAll(async () => {
     await app.close();
@@ -84,7 +84,11 @@ describe('auth (e2e)', () => {
   it('rotates the refresh token; reusing a rotated one outside the grace window revokes every session', async () => {
     const u = await makeUser(prisma);
     // No grace: any reuse of a rotated token here is theft, deterministically.
-    await http(app).put('/settings').set(owner.auth).send({ 'auth.refreshGraceSeconds': 0 }).expect(200);
+    await http(app)
+      .put('/settings')
+      .set(admin.auth)
+      .send({ 'auth.refreshGraceSeconds': 0 })
+      .expect(200);
     const first = await login(app, u.username);
     const second = await login(app, u.username); // another device
 
@@ -106,7 +110,11 @@ describe('auth (e2e)', () => {
     await http(app).post('/auth/refresh').set('Cookie', newCookie).expect(401);
     expect(await prisma.session.count({ where: { userId: u.id, revokedAt: null } })).toBe(0);
     expect(await audited('auth.token_reuse', old.id)).toBe(1);
-    await http(app).put('/settings').set(owner.auth).send({ 'auth.refreshGraceSeconds': 30 }).expect(200);
+    await http(app)
+      .put('/settings')
+      .set(admin.auth)
+      .send({ 'auth.refreshGraceSeconds': 30 })
+      .expect(200);
   });
 
   describe('0.1 refresh grace window (two tabs racing is not theft)', () => {
@@ -138,7 +146,11 @@ describe('auth (e2e)', () => {
 
     it('reuse after the grace window has passed is still theft', async () => {
       const u = await makeUser(prisma);
-      await http(app).put('/settings').set(owner.auth).send({ 'auth.refreshGraceSeconds': 1 }).expect(200);
+      await http(app)
+        .put('/settings')
+        .set(admin.auth)
+        .send({ 'auth.refreshGraceSeconds': 1 })
+        .expect(200);
       const s = await login(app, u.username);
       const sessionId = s.cookie.split('=')[1].split('.')[0];
       await http(app).post('/auth/refresh').set('Cookie', s.cookie).expect(200);
@@ -146,7 +158,11 @@ describe('auth (e2e)', () => {
       await http(app).post('/auth/refresh').set('Cookie', s.cookie).expect(401);
       expect(await prisma.session.count({ where: { userId: u.id, revokedAt: null } })).toBe(0);
       expect(await audited('auth.token_reuse', sessionId)).toBe(1);
-      await http(app).put('/settings').set(owner.auth).send({ 'auth.refreshGraceSeconds': 30 }).expect(200);
+      await http(app)
+        .put('/settings')
+        .set(admin.auth)
+        .send({ 'auth.refreshGraceSeconds': 30 })
+        .expect(200);
     });
   });
 
@@ -164,7 +180,7 @@ describe('auth (e2e)', () => {
     const s = await login(app, u.username);
     await http(app).get('/me').set(s.auth).expect(200);
 
-    await http(app).post(`/users/${u.id}/deactivate`).set(owner.auth).expect(200);
+    await http(app).post(`/users/${u.id}/deactivate`).set(admin.auth).expect(200);
     await http(app).get('/me').set(s.auth).expect(401);
     await http(app).post('/auth/refresh').set('Cookie', s.cookie).expect(401);
     const res = await http(app)

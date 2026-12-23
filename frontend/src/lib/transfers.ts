@@ -10,7 +10,15 @@ export interface TransferItemRow extends ItemRow {
   size?: string | null;
 }
 
-export type TransferStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'SENT' | 'RECEIVED' | 'RECEIVED_WITH_DIFF' | 'REJECTED' | 'CANCELLED';
+export type TransferStatus =
+  | 'DRAFT'
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'SENT'
+  | 'RECEIVED'
+  | 'RECEIVED_WITH_DIFF'
+  | 'REJECTED'
+  | 'CANCELLED';
 
 export interface TransferLineRoll {
   id: string;
@@ -45,9 +53,9 @@ export interface TransferRow {
   warehouseId: string;
   warehouse: RefName;
   toWarehouseId: string;
-  toWarehouse: RefName & { factoryId: string };
+  toWarehouse: RefName & { factoryId: string; factory: RefName };
   seriesId: string | null;
-  series: { id: string; no: number; factory: RefName } | null;
+  series: { id: string; no: number; factory: RefName & { seriesPrefix?: string } } | null;
   reason: string | null;
   notes: string | null;
   paperSerialNo: string | null;
@@ -58,6 +66,20 @@ export interface TransferRow {
 }
 export interface TransferDetail extends TransferRow {
   lines: TransferLine[];
+}
+
+/** What was sent on a roll: recorded at sending; a roll sent before that was recorded still has its full length. */
+export const rollSent = (r: TransferLineRoll) =>
+  Number(r.sentLength ?? r.roll?.remainingLength ?? 0);
+
+/** What has not arrived yet on a line and was not settled: 0 once it all arrived, was lost or went back. */
+export function lineOutstanding(l: TransferLine): number {
+  if (l.diffDecision === 'LOST' || l.diffDecision === 'SENT_BACK') return 0;
+  const left =
+    l.rolls.length > 0
+      ? l.rolls.reduce((s, r) => s + rollSent(r) - Number(r.receivedLength ?? 0), 0)
+      : Number(l.qtySent ?? 0) - Number(l.qtyReceived ?? 0);
+  return Math.max(0, Math.round(left * 1000) / 1000);
 }
 
 export interface CreateTransferLineInput {
@@ -78,22 +100,41 @@ export interface CreateTransferInput {
 }
 
 export function useTransfers(params: Params) {
-  return useQuery({ queryKey: ['transfers', 'list', params], queryFn: () => api<TransferRow[]>(`/transfers${qs(params)}`) });
+  return useQuery({
+    queryKey: ['transfers', 'list', params],
+    queryFn: () => api<TransferRow[]>(`/transfers${qs(params)}`),
+  });
 }
 export function useTransfer(id: string | undefined) {
-  return useQuery({ queryKey: ['transfers', 'detail', id], queryFn: () => api<TransferDetail>(`/transfers/${id}`), enabled: !!id });
+  return useQuery({
+    queryKey: ['transfers', 'detail', id],
+    queryFn: () => api<TransferDetail>(`/transfers/${id}`),
+    enabled: !!id,
+  });
 }
-export const createTransfer = (dto: CreateTransferInput) => api<TransferDetail>('/transfers', { method: 'POST', json: dto });
-export const decideTransfer = (id: string, dto: { decision: 'APPROVED' | 'REJECTED'; reason?: string }) =>
-  api<TransferDetail>(`/transfers/${id}/decide`, { method: 'POST', json: dto });
-export const sendTransfer = (id: string) => api<TransferDetail>(`/transfers/${id}/send`, { method: 'POST' });
+export const createTransfer = (dto: CreateTransferInput) =>
+  api<TransferDetail>('/transfers', { method: 'POST', json: dto });
+export const decideTransfer = (
+  id: string,
+  dto: { decision: 'APPROVED' | 'REJECTED'; reason?: string },
+) => api<TransferDetail>(`/transfers/${id}/decide`, { method: 'POST', json: dto });
+export const sendTransfer = (id: string) =>
+  api<TransferDetail>(`/transfers/${id}/send`, { method: 'POST' });
 export interface ReceiveTransferInput {
   rolls?: { rollId: string; receivedLength?: string; locationId?: string | null }[];
   items?: { itemId: string; qty: string }[];
 }
-export const receiveTransfer = (id: string, dto: ReceiveTransferInput) => api<TransferDetail>(`/transfers/${id}/receive`, { method: 'POST', json: dto });
-export const resolveTransferDiff = (id: string, dto: { lineId?: string; rollRowId?: string; decision: 'FOUND_LATER' | 'LOST' | 'SENT_BACK'; reason?: string }) =>
-  api<TransferDetail>(`/transfers/${id}/resolve`, { method: 'POST', json: dto });
+export const receiveTransfer = (id: string, dto: ReceiveTransferInput) =>
+  api<TransferDetail>(`/transfers/${id}/receive`, { method: 'POST', json: dto });
+export const resolveTransferDiff = (
+  id: string,
+  dto: {
+    lineId?: string;
+    rollRowId?: string;
+    decision: 'FOUND_LATER' | 'LOST' | 'SENT_BACK';
+    reason?: string;
+  },
+) => api<TransferDetail>(`/transfers/${id}/resolve`, { method: 'POST', json: dto });
 
 export function useCreateTransfer() {
   return useMutation({ mutationFn: createTransfer });

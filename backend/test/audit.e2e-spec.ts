@@ -8,15 +8,15 @@ const TEMP = 'Temp#Secret99';
 describe('audit (e2e)', () => {
   let app: INestApplication;
   const prisma = new PrismaClient();
-  let owner: Awaited<ReturnType<typeof login>>;
-  let ownerId: string;
+  let sysadmin: Awaited<ReturnType<typeof login>>;
+  let adminId: string;
   let F: Awaited<ReturnType<typeof factoryIds>>;
   let tamperedId: bigint;
 
   beforeAll(async () => {
     app = await createApp();
-    owner = await login(app, 'owner');
-    ownerId = (await prisma.user.findUniqueOrThrow({ where: { username: 'owner' } })).id;
+    sysadmin = await login(app, 'admin');
+    adminId = (await prisma.user.findUniqueOrThrow({ where: { username: 'admin' } })).id;
     F = await factoryIds(prisma);
   });
   afterAll(async () => {
@@ -32,7 +32,7 @@ describe('audit (e2e)', () => {
     expect(await prisma.auditLog.count()).toBe(before + 1);
     const row = await prisma.auditLog.findFirstOrThrow({ orderBy: { id: 'desc' } });
     expect(row.action).toBe(action);
-    expect(row.userId).toBe(ownerId);
+    expect(row.userId).toBe(adminId);
     expect(row.result).toBe('SUCCESS');
     expect(row.requestId).toBe(res.headers['x-request-id']);
     return {
@@ -44,7 +44,7 @@ describe('audit (e2e)', () => {
   }
 
   it('every admin endpoint writes exactly one audit row with the right before and after', async () => {
-    const o = () => owner.auth;
+    const o = () => sysadmin.auth;
     const targetPlain = await makeUser(prisma);
     await login(app, targetPlain.username); // one live session to revoke
 
@@ -64,7 +64,11 @@ describe('audit (e2e)', () => {
       201,
     );
     expect(created.before).toBeNull();
-    expect(created.after).toMatchObject({ fullNameAr: 'مستخدم تدقيق', fullNameEn: 'Audit User', mustChangePassword: true });
+    expect(created.after).toMatchObject({
+      fullNameAr: 'مستخدم تدقيق',
+      fullNameEn: 'Audit User',
+      mustChangePassword: true,
+    });
     const userId = created.res.body.id as string;
 
     const upd = await step('users.update', () =>
@@ -127,7 +131,8 @@ describe('audit (e2e)', () => {
     const code = `aud_${Date.now()}`;
     const role = await step(
       'roles.create',
-      () => http(app).post('/roles').set(o()).send({ code, nameAr: 'دور تدقيق', nameEn: 'Audit role' }),
+      () =>
+        http(app).post('/roles').set(o()).send({ code, nameAr: 'دور تدقيق', nameEn: 'Audit role' }),
       201,
     );
     expect(role.after).toMatchObject({ code, nameAr: 'دور تدقيق' });
@@ -219,7 +224,7 @@ describe('audit (e2e)', () => {
       201,
     );
     expect(d.after).toMatchObject({
-      fromUserId: ownerId,
+      fromUserId: adminId,
       toUserId: userId,
       permissionKeys: ['orders.close', 'transfers.approve'],
     });
@@ -246,10 +251,10 @@ describe('audit (e2e)', () => {
   });
 
   it('refuses unsafe user operations', async () => {
-    const ownerRow = await prisma.user.findUniqueOrThrow({ where: { username: 'owner' } });
-    const admin = await makeUser(prisma, { role: 'owner' });
+    const adminRow = await prisma.user.findUniqueOrThrow({ where: { username: 'admin' } });
+    const admin = await makeUser(prisma, { role: 'super_admin' });
     const { auth } = await login(app, admin.username);
-    expect((await http(app).post(`/users/${ownerRow.id}/deactivate`).set(auth)).body.code).toBe(
+    expect((await http(app).post(`/users/${adminRow.id}/deactivate`).set(auth)).body.code).toBe(
       'SUPER_ADMIN_PROTECTED',
     );
     expect(
@@ -261,12 +266,12 @@ describe('audit (e2e)', () => {
       ).body.code,
     ).toBe('CANNOT_EDIT_SELF');
 
-    const ownerRole = await prisma.role.findUniqueOrThrow({ where: { code: 'owner' } });
+    const adminRole = await prisma.role.findUniqueOrThrow({ where: { code: 'super_admin' } });
     expect(
-      (await http(app).put(`/roles/${ownerRole.id}/permissions`).set(auth).send({ keys: [] })).body
+      (await http(app).put(`/roles/${adminRole.id}/permissions`).set(auth).send({ keys: [] })).body
         .code,
-    ).toBe('OWNER_ROLE_LOCKED');
-    expect((await http(app).delete(`/roles/${ownerRole.id}`).set(auth)).body.code).toBe(
+    ).toBe('ADMIN_ROLE_LOCKED');
+    expect((await http(app).delete(`/roles/${adminRole.id}`).set(auth)).body.code).toBe(
       'SYSTEM_ROLE',
     );
     const storekeeper = await prisma.role.findUniqueOrThrow({ where: { code: 'storekeeper' } });
@@ -297,11 +302,11 @@ describe('audit (e2e)', () => {
     const before = await prisma.auditLog.count({ where });
     await http(app)
       .post('/users/00000000-0000-4000-8000-000000000000/deactivate')
-      .set(owner.auth)
+      .set(sysadmin.auth)
       .expect(404);
     expect(await prisma.auditLog.count({ where })).toBe(before + 1);
     const row = await prisma.auditLog.findFirstOrThrow({ where, orderBy: { id: 'desc' } });
-    expect(row).toMatchObject({ action: 'users.manage', userId: ownerId, entityType: 'endpoint' });
+    expect(row).toMatchObject({ action: 'users.manage', userId: adminId, entityType: 'endpoint' });
     expect(row.reason).toContain('404');
   });
 
@@ -314,13 +319,13 @@ describe('audit (e2e)', () => {
   });
 
   it('lists with filters and cursor pagination, newest first; reads one row with before/after', async () => {
-    const page1 = await http(app).get('/audit?limit=5').set(owner.auth).expect(200);
+    const page1 = await http(app).get('/audit?limit=5').set(sysadmin.auth).expect(200);
     expect(page1.body.items).toHaveLength(5);
     expect(page1.body.nextCursor).toBeTruthy();
     expect(page1.body.items[0].before).toBeUndefined(); // list rows are light
     const page2 = await http(app)
       .get(`/audit?limit=5&cursor=${page1.body.nextCursor}`)
-      .set(owner.auth)
+      .set(sysadmin.auth)
       .expect(200);
     const ids = [...page1.body.items, ...page2.body.items].map((r: { id: string }) => BigInt(r.id));
     expect(ids).toEqual([...ids].sort((a, b) => (a < b ? 1 : -1)));
@@ -328,17 +333,20 @@ describe('audit (e2e)', () => {
 
     const only = await http(app)
       .get('/audit?action=users.update&result=SUCCESS')
-      .set(owner.auth)
+      .set(sysadmin.auth)
       .expect(200);
     expect(only.body.items.length).toBeGreaterThan(0);
     expect(only.body.items.every((r: { action: string }) => r.action === 'users.update')).toBe(
       true,
     );
 
-    const one = await http(app).get(`/audit/${only.body.items[0].id}`).set(owner.auth).expect(200);
+    const one = await http(app)
+      .get(`/audit/${only.body.items[0].id}`)
+      .set(sysadmin.auth)
+      .expect(200);
     expect(one.body.before).toBeDefined();
     expect(one.body.hash).toMatch(/^[0-9a-f]{64}$/);
-    await http(app).get('/audit?from=not-a-date').set(owner.auth).expect(400);
+    await http(app).get('/audit?from=not-a-date').set(sysadmin.auth).expect(400);
   });
 
   it('export needs export.excel on top of audit.view', async () => {
@@ -373,7 +381,7 @@ describe('audit (e2e)', () => {
           .send({ username: `ghost_${i}`, password: 'x-x-x-x-x' }),
       ),
     );
-    const ok = await http(app).post('/audit/verify').set(owner.auth).expect(200);
+    const ok = await http(app).post('/audit/verify').set(sysadmin.auth).expect(200);
     expect(ok.body).toMatchObject({ ok: true });
     expect(ok.body.checked).toBeGreaterThan(40);
     expect(ok.body.firstBrokenId).toBeUndefined();
@@ -383,7 +391,7 @@ describe('audit (e2e)', () => {
       INSERT INTO audit_log (occurred_at, action, entity_type, result, via_delegation, prev_hash, hash)
       VALUES (now(), 'tampered', 'x', 'SUCCESS', false, (SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1), 'bad')
       RETURNING id`;
-    const broken = await http(app).post('/audit/verify').set(owner.auth).expect(200);
+    const broken = await http(app).post('/audit/verify').set(sysadmin.auth).expect(200);
     expect(broken.body).toMatchObject({ ok: false, firstBrokenId: id.toString() });
     tamperedId = id;
 
@@ -399,14 +407,16 @@ describe('audit (e2e)', () => {
     // break, so each anchors its own fresh checkpoint at the table's current (good) tail first.
     const checkpointAtTail = async () => {
       const tail = await prisma.auditLog.findFirst({ orderBy: { id: 'desc' } });
-      await prisma.auditCheckpoint.create({ data: { lastId: tail!.id, lastHash: tail!.hash, rowsChecked: 0 } });
+      await prisma.auditCheckpoint.create({
+        data: { lastId: tail!.id, lastHash: tail!.hash, rowsChecked: 0 },
+      });
     };
 
     it('a second call only checks the rows written since the last checkpoint', async () => {
       await checkpointAtTail();
       const before = await prisma.auditCheckpoint.count();
       await http(app).post('/auth/login').send({ username: 'nope_nope', password: 'x' }); // one more row
-      const res = await http(app).post('/audit/verify').set(owner.auth).expect(200);
+      const res = await http(app).post('/audit/verify').set(sysadmin.auth).expect(200);
       expect(res.body).toMatchObject({ ok: true });
       expect(res.body.checked).toBeLessThan(5); // not the whole table again
       expect(await prisma.auditCheckpoint.count()).toBe(before + 1);
@@ -418,20 +428,28 @@ describe('audit (e2e)', () => {
       const res = await http(app)
         .post('/audit/verify')
         .query({ from: rows[0].id.toString(), to: rows[rows.length - 1].id.toString() })
-        .set(owner.auth)
+        .set(sysadmin.auth)
         .expect(200);
       expect(res.body).toMatchObject({ ok: true });
       expect(await prisma.auditCheckpoint.count()).toBe(before); // unchanged
     });
 
     it('?full=true runs as a background job: it returns a job id, which later reports the result', async () => {
-      const res = await http(app).post('/audit/verify').query({ full: 'true' }).set(owner.auth).expect(200);
+      const res = await http(app)
+        .post('/audit/verify')
+        .query({ full: 'true' })
+        .set(sysadmin.auth)
+        .expect(200);
       expect(res.body.queued).toBe(true);
       expect(res.body.jobId).toBeTruthy();
-      let status: { state: string; result?: { ok: boolean; firstBrokenId?: string } } = { state: 'unknown' };
+      let status: { state: string; result?: { ok: boolean; firstBrokenId?: string } } = {
+        state: 'unknown',
+      };
       for (let i = 0; i < 50 && status.state !== 'completed'; i++) {
         await new Promise((r) => setTimeout(r, 100));
-        status = (await http(app).get(`/audit/verify/jobs/${res.body.jobId}`).set(owner.auth).expect(200)).body;
+        status = (
+          await http(app).get(`/audit/verify/jobs/${res.body.jobId}`).set(sysadmin.auth).expect(200)
+        ).body;
       }
       expect(status.state).toBe('completed');
       // A full check walks from the very start, so it finds the permanently tampered row from
@@ -455,12 +473,14 @@ describe('audit (e2e)', () => {
         fakeHash,
       );
       const lastId = (await prisma.auditLog.findFirst({ orderBy: { id: 'desc' } }))!.id;
-      await prisma.auditCheckpoint.create({ data: { lastId, lastHash: fakeHash, rowsChecked: 1_000_000 } });
+      await prisma.auditCheckpoint.create({
+        data: { lastId, lastHash: fakeHash, rowsChecked: 1_000_000 },
+      });
 
       await http(app).post('/auth/login').send({ username: 'ghost_perf', password: 'x' }); // one real row after the bulk
 
       const start = Date.now();
-      const res = await http(app).post('/audit/verify').set(owner.auth).expect(200);
+      const res = await http(app).post('/audit/verify').set(sysadmin.auth).expect(200);
       expect(Date.now() - start).toBeLessThan(1000);
       expect(res.body).toMatchObject({ ok: true });
       expect(res.body.checked).toBeLessThan(5);

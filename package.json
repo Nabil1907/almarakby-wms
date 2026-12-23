@@ -15,14 +15,18 @@
     "db:migrate": "pnpm --filter backend db:migrate",
     "db:migrate:dev": "pnpm --filter backend db:migrate:dev",
     "db:seed": "pnpm --filter backend db:seed",
+    "db:grants": "pnpm --filter backend db:grants",
+    "db:seed:demo": "pnpm --filter backend db:seed:demo",
     "db:reset": "pnpm --filter backend db:reset",
+    "db:reset:clean": "pnpm --filter backend db:reset:clean",
     "dev": "pnpm --parallel --filter backend --filter frontend dev",
     "dev:backend": "pnpm --filter backend dev",
     "dev:frontend": "pnpm --filter frontend dev",
-    "lint": "eslint . --ext .ts,.tsx,.cjs,.js --max-warnings 0 && pnpm --filter backend check:migrations",
+    "lint": "eslint . --ext .ts,.tsx,.cjs,.js --max-warnings 0 && pnpm --filter backend check:migrations && pnpm --filter backend check:layers",
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter backend test:e2e"
   },
   "lint-staged": {
     "{.eslintrc.cjs,{backend,frontend}/**/*.{ts,tsx,cjs,js}}": [

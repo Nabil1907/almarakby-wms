@@ -6,8 +6,13 @@ import argon2 from 'argon2';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { assertTestDatabase } from './env';
+import { PASSWORD } from './fixtures/users';
 
-export const PASSWORD = 'Demo@1234';
+// Also guards a spec started with an ad-hoc jest config, which skips the project's setup files.
+assertTestDatabase();
+
+export { PASSWORD };
 
 export async function createApp(): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -88,10 +93,17 @@ export async function factoryIds(prisma: PrismaClient) {
   return Object.fromEntries(rows.map((f) => [f.code, f.id])) as Record<'F1' | 'F2', string>;
 }
 
-/** A random 3-letter item base code (tests share one database, so they never reuse a code). */
+const usedBaseCodes = new Set<string>();
+
+/** A random 3-letter item base code, never the same twice in one test file (each file starts from a clean database). */
 export function rndBaseCode(): string {
   const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  return Array.from({ length: 3 }, () => a[Math.floor(Math.random() * a.length)]).join('');
+  const pick = (from: string) => from[Math.floor(Math.random() * from.length)];
+  let code: string;
+  do code = pick('XYZ') + pick(a) + pick(a);
+  while (usedBaseCodes.has(code)); // no seeded base starts with X, Y or Z
+  usedBaseCodes.add(code);
+  return code;
 }
 
 export const rndName = (prefix = 'اختبار') => `${prefix} ${randomUUID().slice(0, 6)}`;

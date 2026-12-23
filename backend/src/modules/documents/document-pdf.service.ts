@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { HtmlPdfRenderer, type PrintCopy } from './html-pdf-renderer';
+import { withUnits, type PrintUnit } from './print-units';
 
 export interface PrintCompany {
   legalNameAr: string;
@@ -15,7 +16,9 @@ export interface FabricPrintLine {
   color?: string | null;
   code: string;
   rolls: number[];
+  /** In `unit` (metres when there is none). */
   totalMeters: number;
+  unit?: PrintUnit;
   notes?: string;
 }
 
@@ -54,7 +57,15 @@ export interface InvoicePrintData {
   printedBy: string;
   printedAt: string;
   copies: PrintCopy[];
-  doc: { number: string; date: string; customer: string; issueNo?: string | null; orderNo?: string | null; sets?: string | null; discount?: number | null };
+  doc: {
+    number: string;
+    date: string;
+    customer: string;
+    issueNo?: string | null;
+    orderNo?: string | null;
+    sets?: string | null;
+    discount?: number | null;
+  };
   lines: PricedPrintLine[];
 }
 
@@ -63,7 +74,13 @@ export interface DeliveryNotePrintData {
   printedBy: string;
   printedAt: string;
   copies: PrintCopy[];
-  doc: { number: string; date: string; customer: string; invoiceNo: string; issueNo?: string | null };
+  doc: {
+    number: string;
+    date: string;
+    customer: string;
+    invoiceNo: string;
+    issueNo?: string | null;
+  };
   lines: PricedPrintLine[];
 }
 
@@ -78,7 +95,16 @@ export interface SupplierReturnPrintData {
   printedBy: string;
   printedAt: string;
   copies: PrintCopy[];
-  doc: { number: string; date: string; partyName: string; relatedDocNo?: string | null; warehouse: string; issuedBy?: string | null; approvedBy?: string | null; notes?: string | null };
+  doc: {
+    number: string;
+    date: string;
+    partyName: string;
+    relatedDocNo?: string | null;
+    warehouse: string;
+    issuedBy?: string | null;
+    approvedBy?: string | null;
+    notes?: string | null;
+  };
   lines: ReasonedFabricLine[];
 }
 
@@ -98,8 +124,26 @@ export interface SeriesCardPrintData {
   printedBy: string;
   printedAt: string;
   sizes: string[];
-  doc: { number: string; seriesNo: string; factory: string; date: string; model: string; customer?: string | null; cuttingBy?: string | null; storeBy?: string | null; approvedBy?: string | null };
-  lines: { code: string; design?: string | null; color?: string | null; hex?: string | null; meters: number; bySize: Record<string, number> }[];
+  doc: {
+    number: string;
+    seriesNo: string;
+    factory: string;
+    date: string;
+    model: string;
+    customer?: string | null;
+    cuttingBy?: string | null;
+    storeBy?: string | null;
+    approvedBy?: string | null;
+  };
+  lines: {
+    code: string;
+    design?: string | null;
+    color?: string | null;
+    hex?: string | null;
+    meters: number;
+    unit?: PrintUnit;
+    bySize: Record<string, number>;
+  }[];
 }
 
 export interface FinishedReceiptPrintData {
@@ -108,7 +152,18 @@ export interface FinishedReceiptPrintData {
   printedAt: string;
   copies: PrintCopy[];
   sizes: string[];
-  doc: { number: string; paperSerialNo?: string | null; date: string; source: string; seriesNo: string; warehouse: string; deliveredBy?: string | null; receivedBy?: string | null; approvedBy?: string | null; notes?: string | null };
+  doc: {
+    number: string;
+    paperSerialNo?: string | null;
+    date: string;
+    source: string;
+    seriesNo: string;
+    warehouse: string;
+    deliveredBy?: string | null;
+    receivedBy?: string | null;
+    approvedBy?: string | null;
+    notes?: string | null;
+  };
   lines: SizedPrintLine[];
 }
 
@@ -170,11 +225,26 @@ export class DocumentPdfService {
   constructor(private readonly renderer: HtmlPdfRenderer) {}
 
   renderFabricReceipt(data: FabricReceiptPrintData): Promise<Buffer> {
-    return this.renderer.renderPdf('fabric-receipt', data as unknown as Record<string, unknown>);
+    return this.renderer.renderPdf('fabric-receipt', {
+      ...data,
+      ...withUnits(data.lines, (l) => l.totalMeters),
+    });
   }
 
-  renderFabricIssue(data: FabricReceiptPrintData & { doc: { destination?: string; workOrderNo?: string | null; recipientDocNo?: string | null; issuedBy?: string | null } }): Promise<Buffer> {
-    return this.renderer.renderPdf('fabric-issue', data as unknown as Record<string, unknown>);
+  renderFabricIssue(
+    data: FabricReceiptPrintData & {
+      doc: {
+        destination?: string;
+        workOrderNo?: string | null;
+        recipientDocNo?: string | null;
+        issuedBy?: string | null;
+      };
+    },
+  ): Promise<Buffer> {
+    return this.renderer.renderPdf('fabric-issue', {
+      ...data,
+      ...withUnits(data.lines, (l) => l.totalMeters),
+    });
   }
 
   renderInvoice(data: InvoicePrintData): Promise<Buffer> {
@@ -186,11 +256,17 @@ export class DocumentPdfService {
   }
 
   renderSupplierReturn(data: SupplierReturnPrintData): Promise<Buffer> {
-    return this.renderer.renderPdf('supplier-return', data as unknown as Record<string, unknown>);
+    return this.renderer.renderPdf('supplier-return', {
+      ...data,
+      ...withUnits(data.lines, (l) => l.totalMeters),
+    });
   }
 
   renderSeriesCard(data: SeriesCardPrintData): Promise<Buffer> {
-    return this.renderer.renderPdf('series-card', data as unknown as Record<string, unknown>);
+    return this.renderer.renderPdf('series-card', {
+      ...data,
+      ...withUnits(data.lines, (l) => l.meters),
+    });
   }
 
   renderFinishedReceipt(data: FinishedReceiptPrintData): Promise<Buffer> {
@@ -202,6 +278,11 @@ export class DocumentPdfService {
   }
 
   renderTransfer(data: TransferPrintData): Promise<Buffer> {
-    return this.renderer.renderPdf('transfer', data as unknown as Record<string, unknown>);
+    const fabric = withUnits(data.fabricLines, (l) => l.totalMeters);
+    return this.renderer.renderPdf('transfer', {
+      ...data,
+      fabricLines: fabric.lines,
+      fabricUnits: fabric.units,
+    });
   }
 }

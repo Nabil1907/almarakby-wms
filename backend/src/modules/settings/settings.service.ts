@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { RequestContext } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import type { UpdateSettingsDto } from './settings.dto';
+import { SettingRepository } from './setting.repository';
 
 /** The typed settings. Anything not listed here is not editable from the UI. */
 export const SETTING_DEFAULTS = {
@@ -33,10 +34,17 @@ export const SETTING_DEFAULTS = {
   /** JSON-encoded `{ labelAr, labelEn }[]`: one printed page per copy, per document type. */
   // The second copy of RECEIPT/ISSUE goes to Mr. Mohamed Gamal but carries NO label — never
   // "صورة - أ. محمد جمال" (print-templates/MUST-MATCH-PROMPT.md reminder #10).
-  'print.copies.RECEIPT': '[{"labelAr":"الأصل - المخزن","labelEn":"Original - Warehouse"},{"labelAr":"","labelEn":""}]',
-  'print.copies.ISSUE': '[{"labelAr":"الأصل - المخزن النهائي","labelEn":"Original - Finished Goods Store"},{"labelAr":"","labelEn":""}]',
-  'print.copies.INVOICE': '[{"labelAr":"الأصل - العميل","labelEn":"Original - Customer"},{"labelAr":"صورة - الحسابات","labelEn":"Copy - Accounts"}]',
-  'print.copies.DELIVERY_NOTE': '[{"labelAr":"الأصل - الحسابات","labelEn":"Original - Accounts"},{"labelAr":"صورة - العميل","labelEn":"Copy - Customer"}]',
+  'print.copies.RECEIPT':
+    '[{"labelAr":"الأصل - المخزن","labelEn":"Original - Warehouse"},{"labelAr":"","labelEn":""}]',
+  'print.copies.ISSUE':
+    '[{"labelAr":"الأصل - المخزن النهائي","labelEn":"Original - Finished Goods Store"},{"labelAr":"","labelEn":""}]',
+  /** Fabric issues and supplier returns: the fabric store keeps the original, not the finished store. */
+  'print.copies.FABRIC_ISSUE':
+    '[{"labelAr":"الأصل - المخزن","labelEn":"Original - Warehouse"},{"labelAr":"","labelEn":""}]',
+  'print.copies.INVOICE':
+    '[{"labelAr":"الأصل - العميل","labelEn":"Original - Customer"},{"labelAr":"صورة - الحسابات","labelEn":"Copy - Accounts"}]',
+  'print.copies.DELIVERY_NOTE':
+    '[{"labelAr":"الأصل - الحسابات","labelEn":"Original - Accounts"},{"labelAr":"صورة - العميل","labelEn":"Copy - Customer"}]',
   // finished-receipt and transfer both go between two stores that each keep their own copy — neither
   // one is Mr. Mohamed Gamal's stub, so unlike RECEIPT/ISSUE/FINISHED_ISSUE no copy here is blank.
   'print.copies.FINISHED_RECEIPT':
@@ -48,11 +56,20 @@ export const SETTING_DEFAULTS = {
 } as const;
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;
-export type SettingsMap = { -readonly [K in SettingKey]: (typeof SETTING_DEFAULTS)[K] extends boolean ? boolean : (typeof SETTING_DEFAULTS)[K] extends number ? number : string };
+export type SettingsMap = {
+  -readonly [K in SettingKey]: (typeof SETTING_DEFAULTS)[K] extends boolean
+    ? boolean
+    : (typeof SETTING_DEFAULTS)[K] extends number
+      ? number
+      : string;
+};
 
 /** Keys the UI may write directly (`numbering.resetYearly` is read-only for now; the two logo keys
  *  are written only by `BrandService.setLogo`, which stores an attachment id, not free text). */
-const WRITABLE: Exclude<SettingKey, 'numbering.resetYearly' | 'company.logoDark' | 'company.logoLight'>[] = [
+const WRITABLE: Exclude<
+  SettingKey,
+  'numbering.resetYearly' | 'company.logoDark' | 'company.logoLight'
+>[] = [
   'notifications.dailySummaryTime',
   'approvals.escalateAfterHours',
   'company.nameAr',
@@ -67,6 +84,7 @@ const WRITABLE: Exclude<SettingKey, 'numbering.resetYearly' | 'company.logoDark'
   'company.brandLine',
   'print.copies.RECEIPT',
   'print.copies.ISSUE',
+  'print.copies.FABRIC_ISSUE',
   'print.copies.INVOICE',
   'print.copies.DELIVERY_NOTE',
   'print.copies.FINISHED_RECEIPT',
@@ -77,21 +95,22 @@ const WRITABLE: Exclude<SettingKey, 'numbering.resetYearly' | 'company.logoDark'
 @Injectable()
 export class SettingsService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
+    private readonly settings: SettingRepository,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
   ) {}
 
   async getAll(): Promise<SettingsMap> {
-    const rows = await this.prisma.setting.findMany({ where: { key: { in: Object.keys(SETTING_DEFAULTS) } } });
+    const rows = await this.settings.findByKeys(Object.keys(SETTING_DEFAULTS));
     const out: Record<string, unknown> = { ...SETTING_DEFAULTS };
     for (const r of rows) out[r.key] = r.value;
     return out as SettingsMap;
   }
 
   update(dto: UpdateSettingsDto) {
-    return this.prisma.$transaction(async (tx) => {
-      const rows = await tx.setting.findMany({ where: { key: { in: WRITABLE } } });
+    return this.tx.run(async () => {
+      const rows = await this.settings.findByKeys(WRITABLE);
       const current: Record<string, unknown> = { ...SETTING_DEFAULTS };
       for (const r of rows) current[r.key] = r.value;
       const before: Record<string, unknown> = {};
@@ -101,13 +120,15 @@ export class SettingsService {
         if (v === undefined || v === current[key]) continue;
         before[key] = current[key];
         after[key] = v;
-        await tx.setting.upsert({
-          where: { key },
-          update: { value: v, updatedById: this.ctx.userId },
-          create: { key, value: v, updatedById: this.ctx.userId },
-        });
+        await this.settings.save(key, v, this.ctx.userId);
       }
-      await this.audit.record(tx, { action: 'settings.manage', entityType: 'Setting', entityId: 'settings', before, after });
+      await this.audit.record({
+        action: 'settings.manage',
+        entityType: 'Setting',
+        entityId: 'settings',
+        before,
+        after,
+      });
       return { ...current, ...after } as SettingsMap;
     });
   }

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { DocumentType, Prisma } from '@prisma/client';
+import type { DocumentType } from '@prisma/client';
+import { DocSequenceRepository } from './doc-sequence.repository';
 
 const CAIRO = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric' });
 
@@ -15,26 +16,16 @@ export function cairoYear(date: Date): number {
  */
 @Injectable()
 export class NumberingService {
+  constructor(private readonly sequences: DocSequenceRepository) {}
+
   async next(
-    tx: Prisma.TransactionClient,
     factoryId: string,
     docType: DocumentType,
     date: Date = new Date(),
   ): Promise<{ number: number; year: number }> {
     const year = cairoYear(date);
-    // Create the row on first use (two creators racing is fine: one insert wins, both then lock).
-    await tx.$executeRaw`
-      INSERT INTO doc_sequences (factory_id, doc_type, year, last_number)
-      VALUES (${factoryId}::uuid, ${docType}::document_type, ${year}, 0)
-      ON CONFLICT (factory_id, doc_type, year) DO NOTHING`;
-    const rows = await tx.$queryRaw<{ last_number: number }[]>`
-      SELECT last_number FROM doc_sequences
-      WHERE factory_id = ${factoryId}::uuid AND doc_type = ${docType}::document_type AND year = ${year}
-      FOR UPDATE`;
-    const number = rows[0].last_number + 1;
-    await tx.$executeRaw`
-      UPDATE doc_sequences SET last_number = ${number}
-      WHERE factory_id = ${factoryId}::uuid AND doc_type = ${docType}::document_type AND year = ${year}`;
+    const number = (await this.sequences.lockSequence(factoryId, docType, year)) + 1;
+    await this.sequences.saveLastNumber(factoryId, docType, year, number);
     return { number, year };
   }
 }

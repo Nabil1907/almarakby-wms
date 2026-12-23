@@ -3,12 +3,11 @@ import { ApiTags } from '@nestjs/swagger';
 import type { CookieOptions, Response } from 'express';
 import { AllowWhenPasswordChangeRequired, Authenticated, Public } from '../../common/decorators';
 import type { AppRequest } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
 import { PermissionService } from '../rbac/permission.service';
-import { AuditService } from '../audit/audit.service';
 import { ChangePasswordDto, LoginDto, UpdateMeDto } from './auth.dto';
 import { AuthService, type AuthResult } from './auth.service';
 import { REFRESH_COOKIE, REFRESH_TTL_MS } from './tokens';
+import { MeService } from './me.service';
 
 const cookieOptions: CookieOptions = {
   httpOnly: true,
@@ -60,32 +59,20 @@ export class AuthController {
   }
 }
 
-const ME_VIEW = {
-  id: true,
-  username: true,
-  fullNameAr: true,
-  fullNameEn: true,
-  preferredLanguage: true,
-  phone: true,
-  isSuperAdmin: true,
-  mustChangePassword: true,
-} as const;
-
 @ApiTags('me')
 @Controller('me')
 export class MeController {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly self: MeService,
     private readonly auth: AuthService,
     private readonly perms: PermissionService,
-    private readonly audit: AuditService,
   ) {}
 
   @Get()
   @Authenticated()
   @AllowWhenPasswordChangeRequired()
   async me(@Req() req: AppRequest) {
-    return this.prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: ME_VIEW });
+    return this.self.profile(req.user!.id);
   }
 
   /** A user changes their own interface language. */
@@ -93,24 +80,7 @@ export class MeController {
   @Authenticated()
   @AllowWhenPasswordChangeRequired()
   async update(@Req() req: AppRequest, @Body() dto: UpdateMeDto) {
-    return this.prisma.$transaction(async (tx) => {
-      const before = await tx.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: ME_VIEW });
-      const after = await tx.user.update({
-        where: { id: req.user!.id },
-        data: { preferredLanguage: dto.preferredLanguage },
-        select: ME_VIEW,
-      });
-      if (before.preferredLanguage !== after.preferredLanguage) {
-        await this.audit.record(tx, {
-          action: 'users.update',
-          entityType: 'User',
-          entityId: after.id,
-          before,
-          after,
-        });
-      }
-      return after;
-    });
+    return this.self.update(req.user!.id, dto);
   }
 
   @Post('password')

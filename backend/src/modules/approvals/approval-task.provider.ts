@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../prisma/prisma.service';
 import type { PermissionKey } from '../../common/permissions';
 import { PermissionService } from '../rbac/permission.service';
 import { docNoOf } from '../stock/stock-view';
 import type { TaskItem, TaskProvider } from '../tasks/task.types';
+import { ApprovalRepository } from './approval.repository';
 
 const DOC_TYPE_LABELS: Record<string, { ar: string; en: string }> = {
   TRANSFER: { ar: 'تحويل', en: 'Transfer' },
@@ -29,28 +29,31 @@ const DOC_TYPE_LABELS: Record<string, { ar: string; en: string }> = {
 @Injectable()
 export class ApprovalTaskProvider implements TaskProvider {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly approvals: ApprovalRepository,
     private readonly perms: PermissionService,
   ) {}
 
   async tasksFor(userId: string): Promise<TaskItem[]> {
-    const pending = await this.prisma.approval.findMany({
-      where: { decision: 'PENDING', document: { createdById: { not: userId } } },
-      include: { document: { include: { factory: true } }, rule: true },
-      orderBy: { createdAt: 'asc' },
-    });
+    const pending = await this.approvals.findPendingNotCreatedBy(userId);
     if (pending.length === 0) return [];
 
     const snap = await this.perms.snapshot(userId);
     const canActOn = (key: string, factoryId: string): boolean => {
       const scopes = snap.permissions[key as PermissionKey]?.scopes ?? [];
-      return scopes.some((s) => s.type === 'ALL' || (s.type === 'FACTORY' && s.factoryId === factoryId));
+      return scopes.some(
+        (s) => s.type === 'ALL' || (s.type === 'FACTORY' && s.factoryId === factoryId),
+      );
     };
 
     const items: TaskItem[] = [];
     for (const a of pending) {
+      // A receipt's approval is its shortage, which ReceiptsTaskProvider already lists.
+      if (a.document.type === 'RECEIPT') continue;
       if (!canActOn(a.rule.requiredPermission, a.document.factoryId)) continue;
-      const label = DOC_TYPE_LABELS[a.document.type] ?? { ar: a.document.type, en: a.document.type };
+      const label = DOC_TYPE_LABELS[a.document.type] ?? {
+        ar: a.document.type,
+        en: a.document.type,
+      };
       items.push({
         type: `approval.${a.document.type.toLowerCase()}`,
         documentId: a.documentId,

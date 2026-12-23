@@ -1,17 +1,33 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, StreamableFile } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Authenticated, RequirePermission } from '../../common/decorators';
-import { CreateTransferDto, DecideTransferDto, ReceiveTransferDto, ResolveTransferDiffDto } from './transfers.dto';
+import { Authenticated, MaskRawPrices, RequirePermission } from '../../common/decorators';
+import {
+  CreateTransferDto,
+  DecideTransferDto,
+  ReceiveTransferDto,
+  ResolveTransferDiffDto,
+} from './transfers.dto';
 import { TransfersService } from './transfers.service';
 
 @ApiTags('transfers')
+@MaskRawPrices()
 @Controller('transfers')
 export class TransfersController {
   constructor(private readonly transfers: TransfersService) {}
 
   @Get()
   @Authenticated()
-  list(@Query() q: { factoryId?: string; status?: string }) {
+  list(@Query() q: { factoryId?: string; warehouseId?: string; status?: string }) {
     return this.transfers.list(q);
   }
 
@@ -22,7 +38,12 @@ export class TransfersController {
   }
 
   @Post()
-  @RequirePermission('transfers.create', { scope: (req) => ({ factoryId: req.body.factoryId as string, warehouseId: req.body.warehouseId as string }) })
+  @RequirePermission('transfers.create', {
+    scope: (req) => ({
+      factoryId: req.body.factoryId as string,
+      warehouseId: req.body.warehouseId as string,
+    }),
+  })
   create(@Body() dto: CreateTransferDto) {
     return this.transfers.create(dto);
   }
@@ -59,6 +80,9 @@ export class TransfersController {
   @Authenticated()
   async pdf(@Param('id', ParseUUIDPipe) id: string) {
     const buf = await this.transfers.pdf(id);
-    return new StreamableFile(buf, { type: 'application/pdf', disposition: 'inline; filename="transfer.pdf"' });
+    return new StreamableFile(buf, {
+      type: 'application/pdf',
+      disposition: 'inline; filename="transfer.pdf"',
+    });
   }
 }

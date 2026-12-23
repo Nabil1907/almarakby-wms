@@ -1,13 +1,15 @@
 import { S } from '../i18n';
 import { ADMIN_NAV, ADMIN_ENTRY_PERMS, OPS_NAV } from '../lib/nav';
-import { mockBadges } from '../mock/data';
+import { useMyTasks } from '../lib/receipts';
+import { taskBadges } from '../lib/tasks';
 import { Shell } from './shell';
 
 export function OperationsLayout() {
+  const { data: tasks } = useMyTasks();
   return (
     <Shell
       nav={OPS_NAV}
-      badges={mockBadges}
+      badges={taskBadges(tasks)}
       switchTo={{ label: S.nav.admin, to: '/admin', perms: ADMIN_ENTRY_PERMS }}
     />
   );

@@ -1,13 +1,24 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Authenticated, RequirePermission } from '../../../common/decorators';
-import { CreateReclassificationDto, DecideReclassificationDto } from './reclassification.dto';
+import { Authenticated, RequirePermission, MaskRawPrices } from '../../../common/decorators';
+import {
+  CreateReclassificationDto,
+  DecideReclassificationDto,
+  ReclassificationListQuery,
+} from './reclassification.dto';
 import { ReclassificationService } from './reclassification.service';
 
 @ApiTags('reclassification')
+@MaskRawPrices()
 @Controller('reclassifications')
 export class ReclassificationController {
   constructor(private readonly reclass: ReclassificationService) {}
+
+  @Get()
+  @Authenticated()
+  list(@Query() q: ReclassificationListQuery) {
+    return this.reclass.list(q);
+  }
 
   @Get(':id')
   @Authenticated()
@@ -16,7 +27,12 @@ export class ReclassificationController {
   }
 
   @Post()
-  @RequirePermission('stock.reclassify', { scope: (req) => ({ factoryId: req.body.factoryId as string, warehouseId: req.body.warehouseId as string }) })
+  @RequirePermission('stock.reclassify', {
+    scope: (req) => ({
+      factoryId: req.body.factoryId as string,
+      warehouseId: req.body.warehouseId as string,
+    }),
+  })
   create(@Body() dto: CreateReclassificationDto) {
     return this.reclass.create(dto);
   }

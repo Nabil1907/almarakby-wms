@@ -19,3 +19,6 @@ backend/uploads
 
 # Leftover print render files
 /backend/assets/print/.tmp-*
+
+# Local database dumps
+/backups/

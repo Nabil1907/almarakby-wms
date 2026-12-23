@@ -10,8 +10,8 @@ const ORDER: [string, string][] = [
   ['audit.view', '/admin/audit'],
   ['warehouses.manage', '/admin/structure'],
   ['items.manage', '/admin/items'],
-  ['parties.manage', '/admin/parties'],
   ['settings.manage', '/admin/settings'],
+  ['imports.run', '/admin/import'],
 ];
 
 /** /admin lands on the first screen the user may open, or on the 403 page. */

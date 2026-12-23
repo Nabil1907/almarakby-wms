@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, vi } from 'vitest';
 import { setAccessToken } from '../../lib/api';
 import { LoginRoute } from '../login';
-import { DiffView } from './audit';
+import { AuditRoute, DiffView } from './audit';
 import { RolesRoute } from './roles';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -53,9 +53,9 @@ describe('LoginRoute', () => {
 describe('RolesRoute (matrix)', () => {
   const roles = [
     {
-      id: 'r-owner',
-      code: 'owner',
-      nameAr: 'المالك',
+      id: 'r-admin',
+      code: 'super_admin',
+      nameAr: 'مدير النظام',
       description: null,
       isSystem: true,
       isActive: true,
@@ -88,11 +88,13 @@ describe('RolesRoute (matrix)', () => {
     ],
   };
 
-  it('owner column is read-only; changes are kept locally and summarised before saving', async () => {
+  it('the System Admin column is read-only; changes are kept locally and summarised before saving', async () => {
     stubApi({ '/roles': () => json(200, roles), '/meta/permissions': () => json(200, catalog) });
     render(wrap(<RolesRoute />));
-    const ownerBox = await screen.findByRole('checkbox', { name: 'المالك - إنشاء إذن استلام' });
-    expect(ownerBox).toBeDisabled();
+    const adminBox = await screen.findByRole('checkbox', {
+      name: 'مدير النظام - إنشاء إذن استلام',
+    });
+    expect(adminBox).toBeDisabled();
 
     const box = screen.getByRole('checkbox', { name: 'أمين المخزن - إنشاء إذن استلام' });
     expect(box).toBeChecked();
@@ -112,6 +114,51 @@ describe('RolesRoute (matrix)', () => {
     await waitFor(() =>
       expect(within(dialog).getByRole('button', { name: 'تأكيد' })).toBeEnabled(),
     );
+  });
+});
+
+describe('AuditRoute', () => {
+  it('opens when an action is both an audit event and a permission', async () => {
+    const action = { nameAr: 'إنشاء إذن استلام', nameEn: 'Create receipt' };
+    stubApi({
+      '/meta/enums': () =>
+        json(200, { auditEvents: [{ value: 'receipts.create', labelAr: 'x', ...action }] }),
+      '/meta/permissions': () =>
+        json(200, {
+          modules: [
+            {
+              module: 'receipts',
+              nameAr: 'الاستلامات',
+              nameEn: 'Receipts',
+              permissions: [{ key: 'receipts.create', ...action }],
+            },
+          ],
+        }),
+      '/audit/actors': () => json(200, []),
+      '/audit?': () =>
+        json(200, {
+          items: [
+            {
+              id: 'a1',
+              occurredAt: '2026-12-23T13:00:00Z',
+              viaDelegation: false,
+              action: 'receipts.create',
+              entityType: 'Document',
+              entityId: 'd1',
+              result: 'SUCCESS',
+              user: null,
+            },
+          ],
+          nextCursor: null,
+        }),
+      '/': () => json(200, { factories: [] }),
+    });
+    render(wrap(<AuditRoute />));
+    const row = (await screen.findByText('d1')).closest('tr')!;
+    expect(await within(row).findByText(/إنشاء إذن استلام/)).toBeInTheDocument();
+    expect(
+      await screen.findAllByRole('option', { name: 'إنشاء إذن استلام', hidden: true }),
+    ).toHaveLength(1);
   });
 });
 

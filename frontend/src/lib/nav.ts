@@ -1,9 +1,15 @@
 import {
+  IconArrowBackUp,
   IconArrowsExchange,
+  IconClipboardList,
+  IconHelpCircle,
+  IconNeedleThread,
+  IconPalette,
+  IconScissors,
+  IconTruckReturn,
   IconBuildingFactory2,
   IconChecks,
   IconClipboardCheck,
-  IconClipboardList,
   IconCoin,
   IconCurrencyDollar,
   IconFileImport,
@@ -12,7 +18,6 @@ import {
   IconHistory,
   IconHome,
   IconLock,
-  IconNeedleThread,
   IconPackage,
   IconPackageImport,
   IconReceipt,
@@ -68,7 +73,6 @@ export const OPS_NAV: NavEntry[] = [
     },
     to: '/approvals',
     icon: IconChecks,
-    perms: ['series.reconcile', 'transfers.approve', 'counts.approve', 'receipts.decide_shortage'],
   },
   'sep',
   {
@@ -98,14 +102,60 @@ export const OPS_NAV: NavEntry[] = [
     icon: IconArrowsExchange,
     perms: TRANSFER,
   },
+  'sep',
   {
-    key: 'counts',
+    key: 'fabricOrders',
     get label() {
-      return S.nav.counts;
+      return S.fab.nav.orders;
     },
-    to: '/counts',
+    to: '/fabric/orders',
     icon: IconClipboardList,
-    perms: ['counts.create', 'counts.approve'],
+    perms: ['fabric_orders.manage'],
+  },
+  {
+    key: 'fabricIssues',
+    get label() {
+      return S.fab.nav.issues;
+    },
+    to: '/fabric/issues',
+    icon: IconScissors,
+    perms: ['fabric.issue', 'fabric_sales.view'],
+  },
+  {
+    key: 'cuttingReturns',
+    get label() {
+      return S.fab.nav.cuttingReturns;
+    },
+    to: '/fabric/cutting-returns',
+    icon: IconArrowBackUp,
+    perms: ['fabric.return_from_cutting'],
+  },
+  {
+    key: 'supplierReturns',
+    get label() {
+      return S.fab.nav.supplierReturns;
+    },
+    to: '/fabric/supplier-returns',
+    icon: IconTruckReturn,
+    perms: ['supplier_returns.create'],
+  },
+  {
+    key: 'makers',
+    get label() {
+      return S.fab.nav.makers;
+    },
+    to: '/fabric/makers',
+    icon: IconNeedleThread,
+    perms: ['fabric.issue'],
+  },
+  {
+    key: 'unclassified',
+    get label() {
+      return S.fab.nav.unclassified;
+    },
+    to: '/fabric/unclassified',
+    icon: IconHelpCircle,
+    perms: ['stock.reclassify', 'stock.opening_balance.post'],
   },
   'sep',
   {
@@ -124,7 +174,7 @@ export const OPS_NAV: NavEntry[] = [
     },
     to: '/series',
     icon: IconStack2,
-    perms: ['series.reconcile', 'series.manage'],
+    perms: ['series.view', 'series.reconcile', 'series.manage'],
   },
   {
     key: 'orders',
@@ -133,7 +183,7 @@ export const OPS_NAV: NavEntry[] = [
     },
     to: '/orders',
     icon: IconShirt,
-    perms: ['orders.create'],
+    perms: ['orders.create', 'finished.issue'],
   },
   {
     key: 'invoices',
@@ -142,16 +192,16 @@ export const OPS_NAV: NavEntry[] = [
     },
     to: '/invoices',
     icon: IconReceipt,
-    perms: ['sales.invoice'],
+    perms: ['sales.invoice', 'invoices.view'],
   },
   {
-    key: 'outwork',
+    key: 'prices',
     get label() {
-      return S.nav.outwork;
+      return S.fin.nav.prices;
     },
-    to: '/outwork',
-    icon: IconNeedleThread,
-    perms: ['outwork.dispatch', 'reports.view'],
+    to: '/prices',
+    icon: IconFileInvoice,
+    perms: ['prices.set', 'price_list.view'],
   },
   'sep',
   {
@@ -180,6 +230,15 @@ export const OPS_NAV: NavEntry[] = [
     to: '/moves',
     icon: IconHistory,
     perms: ['reports.view', 'stock.view'],
+  },
+  {
+    key: 'opening',
+    get label() {
+      return S.nav.openingBalance;
+    },
+    to: '/opening-balance',
+    icon: IconClipboardCheck,
+    perms: ['stock.opening_balance', 'stock.opening_balance.post'],
   },
   'sep',
   {
@@ -260,6 +319,15 @@ export const ADMIN_NAV: NavEntry[] = [
     perms: ['items.manage'],
   },
   {
+    key: 'designs',
+    get label() {
+      return S.fab.nav.designs;
+    },
+    to: '/admin/designs',
+    icon: IconPalette,
+    perms: ['items.manage'],
+  },
+  {
     key: 'units',
     get label() {
       return S.nav.units;
@@ -267,15 +335,6 @@ export const ADMIN_NAV: NavEntry[] = [
     to: '/admin/units',
     icon: IconRuler,
     perms: ['items.manage'],
-  },
-  {
-    key: 'a-parties',
-    get label() {
-      return S.nav.parties;
-    },
-    to: '/admin/parties',
-    icon: IconUsers,
-    perms: ['parties.manage'],
   },
   {
     key: 'currencies',
@@ -302,28 +361,11 @@ export const ADMIN_NAV: NavEntry[] = [
     },
     to: '/admin/import',
     icon: IconFileImport,
-    perms: ['items.manage', 'parties.manage'],
-  },
-  {
-    key: 'opening',
-    get label() {
-      return S.nav.openingBalance;
-    },
-    to: '/admin/opening-balance',
-    icon: IconClipboardCheck,
-    perms: ['stock.opening_balance', 'stock.opening_balance.post'],
-  },
-  {
-    key: 'prices',
-    get label() {
-      return S.fin.nav.prices;
-    },
-    to: '/admin/prices',
-    icon: IconFileInvoice,
-    perms: ['prices.set'],
+    perms: ['imports.run'],
   },
 ];
 
+/** Holding any of these shows the administration section. Business keys never belong here. */
 export const ADMIN_ENTRY_PERMS = [
   'users.manage',
   'roles.manage',
@@ -331,11 +373,8 @@ export const ADMIN_ENTRY_PERMS = [
   'audit.view',
   'warehouses.manage',
   'items.manage',
-  'parties.manage',
   'settings.manage',
-  'stock.opening_balance',
-  'stock.opening_balance.post',
-  'prices.set',
+  'imports.run',
 ] as const;
 
 /** Keeps the items the user may see; separators are collapsed so none leads, trails or doubles. */

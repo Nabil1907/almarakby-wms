@@ -10,7 +10,7 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { AuditResult } from '@prisma/client';
+import type { AuditResult } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   IsDateString,
@@ -26,10 +26,11 @@ import {
 } from 'class-validator';
 import ExcelJS from 'exceljs';
 import { RequirePermission, SuperAdminOnly } from '../../common/decorators';
+import { PRISMA_ENUMS } from '../../common/enums';
 import { ENUM_LABELS } from '../../common/labels.ar';
-import { PrismaService } from '../../prisma/prisma.service';
 import { AuditVerifyJob } from './audit-verify.job';
-import { AuditService, type AuditFilter } from './audit.service';
+import type { AuditFilter } from './audit.repository';
+import { AuditService } from './audit.service';
 
 class AuditFilterDto {
   @IsOptional() @IsUUID() userId?: string;
@@ -37,7 +38,7 @@ class AuditFilterDto {
   @IsOptional() @IsString() entityType?: string;
   @IsOptional() @IsString() entityId?: string;
   @IsOptional() @IsUUID() factoryId?: string;
-  @IsOptional() @IsEnum(AuditResult) result?: AuditResult;
+  @IsOptional() @IsEnum(PRISMA_ENUMS.AuditResult) result?: AuditResult;
   @IsOptional() @IsDateString() from?: string;
   @IsOptional() @IsDateString() to?: string;
 }
@@ -69,7 +70,6 @@ const toFilter = (q: AuditFilterDto): AuditFilter => ({
 export class AuditController {
   constructor(
     private readonly audit: AuditService,
-    private readonly prisma: PrismaService,
     private readonly verifyJob: AuditVerifyJob,
   ) {}
 
@@ -83,10 +83,7 @@ export class AuditController {
   @Get('actors')
   @RequirePermission('audit.view')
   actors() {
-    return this.prisma.user.findMany({
-      select: { id: true, fullNameAr: true, fullNameEn: true, username: true },
-      orderBy: { fullNameAr: 'asc' },
-    });
+    return this.audit.actors();
   }
 
   // Declared before ':id' so "export" is not read as an id.
@@ -149,7 +146,8 @@ export class AuditController {
       return { queued: true, jobId };
     }
     if (q.from || q.to) {
-      if (!q.from || !q.to) throw new BadRequestException({ code: 'RANGE_REQUIRED', message: 'لازم from و to معًا' });
+      if (!q.from || !q.to)
+        throw new BadRequestException({ code: 'RANGE_REQUIRED', message: 'لازم from و to معًا' });
       return this.audit.verifyRange(BigInt(q.from), BigInt(q.to));
     }
     return this.audit.verifyIncremental();

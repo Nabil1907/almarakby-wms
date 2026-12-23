@@ -1,6 +1,9 @@
 import { PriceField } from '../../common/decorators';
 
-export const make = <T extends object>(Cls: new () => T, data: Partial<T> & Record<string, unknown>): T => Object.assign(new Cls(), data);
+export const make = <T extends object>(
+  Cls: new () => T,
+  data: Partial<T> & Record<string, unknown>,
+): T => Object.assign(new Cls(), data);
 
 // @response-dto
 export class InvoiceLineResponseDto {
@@ -22,6 +25,9 @@ export class InvoiceResponseDto {
   status?: string;
   date?: Date;
   customerId?: string;
+  customer?: { nameAr: string; nameEn: string | null };
+  issueDocNo?: string | null;
+  orderDocNo?: string;
   salesOrderId?: string;
   issueDocumentId?: string;
   cancelReason?: string | null;
