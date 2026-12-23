@@ -3,7 +3,7 @@ import { S } from '../i18n';
 import { ApiError } from './api';
 import { getLang } from './lang';
 
-/** Toast: bottom centre, --navy (or --warn for errors), 3 seconds. */
+/** Toast: the top corner away from the side menu (app/providers.tsx), --navy (or --warn for errors), 3 seconds. */
 const base = {
   autoClose: 3000,
   withCloseButton: false,
@@ -17,7 +17,11 @@ export const notifyOk = (message: string) =>
   notifications.show({
     ...base,
     message,
-    styles: { ...base.styles, root: { ...base.styles.root, background: 'var(--navy)' }, description: { color: 'var(--on-navy)', fontWeight: 500 } },
+    styles: {
+      ...base.styles,
+      root: { ...base.styles.root, background: 'var(--navy)' },
+      description: { color: 'var(--on-navy)', fontWeight: 500 },
+    },
   });
 
 export function notifyError(error: unknown) {
@@ -25,6 +29,10 @@ export function notifyError(error: unknown) {
   notifications.show({
     ...base,
     message,
-    styles: { ...base.styles, root: { ...base.styles.root, background: 'var(--warn)' }, description: { color: 'var(--on-solid)', fontWeight: 500 } },
+    styles: {
+      ...base.styles,
+      root: { ...base.styles.root, background: 'var(--warn)' },
+      description: { color: 'var(--on-solid)', fontWeight: 500 },
+    },
   });
 }

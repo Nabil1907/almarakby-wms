@@ -10,7 +10,7 @@ import { ApiError, setAccessToken } from './api';
 import { authStore } from './auth-store';
 import { applyLang, getLang } from './lang';
 import { pickName, useName } from './name';
-import { notifyError } from './notify';
+import { notifyError, notifyOk } from './notify';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
@@ -44,7 +44,11 @@ describe('pickName', () => {
   it('useName follows the language switch', () => {
     function Probe() {
       const name = useName();
-      return <span data-testid="n">{name(customer)}|{name(warehouse)}</span>;
+      return (
+        <span data-testid="n">
+          {name(customer)}|{name(warehouse)}
+        </span>
+      );
     }
     render(<Probe />);
     expect(screen.getByTestId('n').textContent).toBe('أ. كريم يوسف|مخزن الأقمشة');
@@ -58,7 +62,11 @@ describe('direction and language', () => {
     function Dir() {
       return <span data-testid="d">{useDirection().dir}</span>;
     }
-    render(<Providers><Dir /></Providers>);
+    render(
+      <Providers>
+        <Dir />
+      </Providers>,
+    );
     expect(document.documentElement.getAttribute('dir')).toBe('rtl');
     expect(document.documentElement.getAttribute('lang')).toBe('ar');
     expect(screen.getByTestId('d').textContent).toBe('rtl');
@@ -69,24 +77,72 @@ describe('direction and language', () => {
     expect(S.nav.home).toBe('Home');
   });
 
+  it('messages show in the top corner away from the side menu, in both languages', async () => {
+    render(
+      <Providers>
+        <span />
+      </Providers>,
+    );
+    const shownAt = async (text: string) => {
+      act(() => notifyOk(text));
+      return (await screen.findByText(text))
+        .closest('[data-position]')
+        ?.getAttribute('data-position');
+    };
+    expect(await shownAt('اتحفظ')).toBe('top-left');
+    act(() => applyLang('en'));
+    expect(await shownAt('Saved')).toBe('top-right');
+  });
+
   it('the switch applies at once and saves the choice with PATCH /me when signed in', async () => {
     const calls: { url: string; method?: string; body?: string }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      calls.push({ url, method: init?.method, body: init?.body as string | undefined });
-      if (url.endsWith('/me') && !init?.method) return json(200, { id: 'u1', username: 'gamal', fullNameAr: 'جمال', fullNameEn: 'Gamal', mustChangePassword: false, preferredLanguage: 'ar' });
-      return json(200, {});
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method, body: init?.body as string | undefined });
+        if (url.endsWith('/me') && !init?.method)
+          return json(200, {
+            id: 'u1',
+            username: 'gamal',
+            fullNameAr: 'جمال',
+            fullNameEn: 'Gamal',
+            mustChangePassword: false,
+            preferredLanguage: 'ar',
+          });
+        return json(200, {});
+      }),
+    );
     setAccessToken('t');
     await authStore.loadUser();
-    render(<MantineProvider><LangSwitch /></MantineProvider>);
+    render(
+      <MantineProvider>
+        <LangSwitch />
+      </MantineProvider>,
+    );
     fireEvent.click(screen.getByText('English'));
     expect(getLang()).toBe('en');
-    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/me'))).toBe(true));
-    expect(JSON.parse(calls.find((c) => c.method === 'PATCH')!.body!)).toEqual({ preferredLanguage: 'en' });
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/me'))).toBe(true),
+    );
+    expect(JSON.parse(calls.find((c) => c.method === 'PATCH')!.body!)).toEqual({
+      preferredLanguage: 'en',
+    });
   });
 
   it('the user’s saved language wins when the profile loads', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json(200, { id: 'u1', username: 'x', fullNameAr: 'س', fullNameEn: 'X', mustChangePassword: false, preferredLanguage: 'en' })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json(200, {
+          id: 'u1',
+          username: 'x',
+          fullNameAr: 'س',
+          fullNameEn: 'X',
+          mustChangePassword: false,
+          preferredLanguage: 'en',
+        }),
+      ),
+    );
     setAccessToken('t');
     await authStore.loadUser();
     expect(getLang()).toBe('en');
@@ -125,7 +181,13 @@ describe('dictionaries', () => {
       else a.forEach((x, i) => walk(x, b[i], `${path}[${i}]`, out));
       return;
     }
-    for (const k of Object.keys(a as object)) walk((a as Record<string, unknown>)[k], (b as Record<string, unknown> | undefined)?.[k], `${path}.${k}`, out);
+    for (const k of Object.keys(a as object))
+      walk(
+        (a as Record<string, unknown>)[k],
+        (b as Record<string, unknown> | undefined)?.[k],
+        `${path}.${k}`,
+        out,
+      );
   };
 
   it('English has every key of Arabic', () => {
@@ -141,7 +203,8 @@ describe('dictionaries', () => {
       else if (typeof v === 'function') {
         const out = (v as (...a: string[]) => string)('x', 'y');
         if (typeof out === 'string' && /[؀-ۿ]/.test(out)) found.push(path);
-      } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) scan(x, path ? `${path}.${k}` : k);
+      } else if (v && typeof v === 'object')
+        for (const [k, x] of Object.entries(v)) scan(x, path ? `${path}.${k}` : k);
     };
     scan(en, '');
     expect(found).toEqual([]);

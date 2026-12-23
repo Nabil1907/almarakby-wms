@@ -11,7 +11,9 @@ export const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: false } },
   // Every failed action shows the server's Arabic message.
   // A mutation that handles its own error (e.g. the duplicate question) sets meta.silent.
-  mutationCache: new MutationCache({ onError: (e, _v, _c, m) => !m.meta?.silent && notifyError(e) }),
+  mutationCache: new MutationCache({
+    onError: (e, _v, _c, m) => !m.meta?.silent && notifyError(e),
+  }),
 });
 
 /** Keeps Mantine's direction in step with the UI language (`<html dir>` is set by lib/lang.ts). */
@@ -31,12 +33,29 @@ function LangBoundary({ children }: { children: ReactNode }) {
   return <Fragment key={lang}>{children}</Fragment>;
 }
 
+/** Messages show in the top corner away from the side menu, and swap sides with the language. */
+function Toasts() {
+  return (
+    <Notifications
+      className="ds-toasts"
+      position={dirOf(useLang()) === 'rtl' ? 'top-left' : 'top-right'}
+      containerWidth={380}
+      limit={3}
+      autoClose={3000}
+    />
+  );
+}
+
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <DirectionProvider initialDirection={dirOf(useLang())} detectDirection={false}>
       <DirectionSync />
-      <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="auto">
-        <Notifications position="bottom-center" limit={3} autoClose={3000} />
+      <MantineProvider
+        theme={theme}
+        cssVariablesResolver={cssVariablesResolver}
+        defaultColorScheme="auto"
+      >
+        <Toasts />
         <QueryClientProvider client={queryClient}>
           <LangBoundary>{children}</LangBoundary>
         </QueryClientProvider>
