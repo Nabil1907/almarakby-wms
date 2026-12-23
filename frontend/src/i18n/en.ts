@@ -1236,6 +1236,20 @@ export const en: Dict = {
       searchDesign: "Our number or the supplier's",
     },
   },
+  rep: {
+    title: 'Reports',
+    print: 'Print',
+    printedAt: 'Printed on',
+    total: 'Total',
+    search: 'Search by item, code or customer',
+    from: 'From',
+    to: 'To',
+    idle: 'Idle for',
+    days: (n: string) => `${n} days`,
+    idleFor: (n: string) => `idle for ${n} days or more`,
+    truncated: (n: string) =>
+      `Only the first ${n} rows are shown. Narrow the filters to see the rest.`,
+  },
   cyc: {
     nav: {
       counts: 'Stock counts',

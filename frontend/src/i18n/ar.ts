@@ -1184,6 +1184,19 @@ export const ar = {
       searchDesign: 'رقمنا أو رقم المورد',
     },
   },
+  rep: {
+    title: 'التقارير',
+    print: 'اطبع',
+    printedAt: 'اتطبع يوم',
+    total: 'الإجمالي',
+    search: 'دوّر بالصنف أو الكود أو العميل',
+    from: 'من يوم',
+    to: 'لحد يوم',
+    idle: 'راكد من',
+    days: (n: string) => `${n} يوم`,
+    idleFor: (n: string) => `راكد من ${n} يوم أو أكتر`,
+    truncated: (n: string) => `ظاهر أول ${n} سطر بس. ضيّق الفلاتر عشان تشوف الباقي.`,
+  },
   cyc: {
     nav: { counts: 'الجرد', returns: 'مرتجعات العملاء', scrap: 'الهالك', integrity: 'فحص المخزون' },
     pages: {

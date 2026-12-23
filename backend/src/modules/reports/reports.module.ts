@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ReportsController } from './reports.controller';
+import { ReportsService } from './reports.service';
 
-/** Empty shell — logic arrives in a later sprint. */
-@Module({})
+@Module({ controllers: [ReportsController], providers: [ReportsService] })
 export class ReportsModule {}

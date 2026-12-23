@@ -21,6 +21,7 @@ import {
   IconPackage,
   IconPackageImport,
   IconReceipt,
+  IconReportAnalytics,
   IconRuler,
   IconSettings,
   IconShirt,
@@ -243,6 +244,15 @@ export const OPS_NAV: NavEntry[] = [
     to: '/moves',
     icon: IconHistory,
     perms: ['reports.view', 'stock.view'],
+  },
+  {
+    key: 'reports',
+    get label() {
+      return S.rep.title;
+    },
+    to: '/reports',
+    icon: IconReportAnalytics,
+    perms: ['reports.view'],
   },
   {
     key: 'counts',

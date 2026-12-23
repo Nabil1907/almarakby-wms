@@ -32,7 +32,9 @@ function lazy(path: string[]): unknown {
       has: (_t, key) => typeof key === 'string' && key in (resolve(path) as object),
       ownKeys: () => Reflect.ownKeys(resolve(path) as object),
       getOwnPropertyDescriptor: (_t, key) =>
-        typeof key === 'string' ? { enumerable: true, configurable: true, value: (lazy([...path, key]) as never) } : undefined,
+        typeof key === 'string'
+          ? { enumerable: true, configurable: true, value: lazy([...path, key]) as never }
+          : undefined,
     },
   );
 }

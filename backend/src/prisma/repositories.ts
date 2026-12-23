@@ -35,6 +35,7 @@ import { PriceListRepository } from '../modules/sales/price-list.repository';
 import { ReceiptPriceRepository } from '../modules/costing/receipt-price.repository';
 import { ReceiptRepository } from '../modules/receipts/receipt.repository';
 import { ReclassificationRepository } from '../modules/stock/reclassification/reclassification.repository';
+import { ReportRepository } from '../modules/reports/report.repository';
 import { RoleRepository } from '../modules/rbac/role.repository';
 import { RollRepository } from '../modules/stock/roll.repository';
 import { SalesOrderRepository } from '../modules/sales/sales-order.repository';
@@ -90,6 +91,7 @@ export const REPOSITORIES = [
   ReceiptPriceRepository,
   ReceiptRepository,
   ReclassificationRepository,
+  ReportRepository,
   RoleRepository,
   RollRepository,
   SalesOrderRepository,
