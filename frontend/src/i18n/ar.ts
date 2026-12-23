@@ -452,6 +452,7 @@ export const ar = {
       savePricing: 'احفظ التسعير',
       priced: 'اتسعّر',
       unitCost: 'تكلفة الوحدة',
+      purchasePrice: 'سعر الشراء',
       receiptTotal: 'إجمالي الاستلام',
       pricingInEgp: 'السعر بالجنيه لوحدة الشراء',
       confirmPricing: (doc: string, total: string) =>

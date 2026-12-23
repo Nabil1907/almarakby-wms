@@ -161,7 +161,7 @@ function PricingDrawer({ receipt, onClose }: { receipt: PricingReceipt; onClose:
               <tr>
                 <th>{m().item}</th>
                 <th className="num">{S.ds.cols.qty}</th>
-                <th>{m().pricePerUnit}</th>
+                <th>{m().purchasePrice}</th>
                 <th className="num">{m().unitCost}</th>
               </tr>
             </thead>
@@ -185,7 +185,7 @@ function PricingDrawer({ receipt, onClose }: { receipt: PricingReceipt; onClose:
                       inputMode="decimal"
                       dir="ltr"
                       style={{ width: 110 }}
-                      aria-label={`${m().pricePerUnit} ${name(l.purchaseUnit)}: ${refName(l.item)}`}
+                      aria-label={`${m().purchasePrice}: ${refName(l.item)}`}
                       value={prices[l.item.id]}
                       onChange={(e) =>
                         setPrices((p) => ({ ...p, [l.item.id]: e.target.value.trim() }))

@@ -62,7 +62,7 @@ it('every line needs a price; the unit cost is worked out, then confirmed and se
     </QueryClientProvider>,
   );
   fireEvent.click(await screen.findByText('F1-R-26/7'));
-  const [gross, single] = await screen.findAllByRole('textbox', { name: /السعر لكل/ });
+  const [gross, single] = await screen.findAllByRole('textbox', { name: /سعر الشراء/ });
   const save = screen.getByRole('button', { name: 'احفظ التسعير' });
   fireEvent.change(gross, { target: { value: '288' } });
   expect(screen.getByText('2.00')).toBeInTheDocument();

@@ -471,6 +471,7 @@ export const en: Dict = {
       savePricing: 'Save the pricing',
       priced: 'Priced',
       unitCost: 'Cost per unit',
+      purchasePrice: 'Purchase price',
       receiptTotal: 'Receipt total',
       pricingInEgp: 'Price in EGP per purchase unit',
       confirmPricing: (doc: string, total: string) =>

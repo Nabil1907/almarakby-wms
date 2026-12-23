@@ -24,6 +24,7 @@ const priceable: Prisma.DocumentWhereInput = {
   type: 'RECEIPT',
   status: { in: ['POSTED', 'SHORTAGE_PENDING', 'CLOSED'] },
   customerId: null,
+  supplierId: { not: null },
 };
 
 export type PriceableReceipt = Prisma.DocumentGetPayload<{ include: typeof include }>;
