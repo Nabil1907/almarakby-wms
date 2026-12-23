@@ -182,6 +182,91 @@ describe('receipt pricing (e2e)', () => {
     expect(await value(next.id)).toMatchObject({ value: '60.00' });
   });
 
+  describe('a foreign invoice, shipping and customs', () => {
+    const usd = (r: Received, extra: object = {}) => ({
+      currencyCode: 'USD',
+      exchangeRate: '50',
+      lines: [
+        { itemId: r.buttons.id, unitPricePurchaseUnit: '14.40' },
+        { itemId: r.fabric.id, unitPricePurchaseUnit: '4.00' },
+      ],
+      ...extra,
+    });
+    const costs = (res: { body: { lines: { unitCostEgp: string }[] } }) =>
+      res.body.lines.map((l) => l.unitCostEgp);
+
+    it('is costed at the rate of the day, and shipping is added to the goods', async () => {
+      const r = await received();
+      // 14.40 USD a gross is 0.1 USD, 5 EGP a button; 4 USD a metre is 200 EGP.
+      expect(costs(await post('mohamed', `/pricing/receipts/${r.id}`, usd(r)).expect(200))).toEqual(
+        ['5.00', '200.00'],
+      );
+      // The goods are worth 720 + 10,000; 1,072 is a tenth of that.
+      const landed = { shippingEgp: '1000', customsEgp: '72', method: 'BY_VALUE' };
+      const done = await post('owner', `/pricing/receipts/${r.id}`, usd(r, { landed })).expect(200);
+      expect(costs(done)).toEqual(['5.50', '220.00']);
+      expect(done.body.landed).toEqual({
+        shippingEgp: '1000.00',
+        customsEgp: '72.00',
+        method: 'BY_VALUE',
+      });
+      expect(await balance(r, r.wh.id)).toMatchObject({ value: '792.00', valueComplete: true });
+      expect((await get('owner', `/rolls/${r.roll.id}`)).body.unitCostEgp).toBe('220.00');
+
+      // Whoever corrects the rate later does not lose the shipping.
+      const again = await post('mohamed', `/pricing/receipts/${r.id}`, {
+        ...usd(r),
+        exchangeRate: '100',
+      }).expect(200);
+      expect(costs(again)).toEqual(['10.50', '420.00']);
+      const audit = await h.prisma.auditLog.findFirstOrThrow({
+        where: { action: 'receipts.price', entityId: r.id, result: 'SUCCESS' },
+        orderBy: { id: 'desc' },
+      });
+      // The audit keeps what changed: the rate and the costs, not the currency or the shipping.
+      expect(audit.before).toMatchObject({ exchangeRate: '50' });
+      expect(audit.after).toMatchObject({ exchangeRate: '100' });
+      expect(again.body.landed.customsEgp).toBe('72.00');
+      for (const item of [r.buttons, r.fabric])
+        expect((await h.integrity.check(item.id)).differences).toEqual([]);
+    });
+
+    it('refuses a missing rate, an unknown currency, mixed units by quantity, and who may not', async () => {
+      const r = await received();
+      const landed = { shippingEgp: '100', customsEgp: '0', method: 'BY_VALUE' };
+      const refused = async (who: 'owner' | 'mohamed', body: object, status = 400) =>
+        (await post(who, `/pricing/receipts/${r.id}`, body).expect(status)).body.code;
+      expect(await refused('owner', { ...usd(r), exchangeRate: undefined })).toBe('RATE_REQUIRED');
+      expect(await refused('owner', { ...usd(r), currencyCode: 'XXX' })).toBe('UNKNOWN_CURRENCY');
+      expect(await refused('owner', usd(r, { landed: { ...landed, method: 'BY_QTY' } }))).toBe(
+        'MIXED_UNITS',
+      );
+      await refused('owner', usd(r, { landed: { ...landed, shippingEgp: '-5' } }));
+      await refused('mohamed', usd(r, { landed }), 403);
+      expect(await balance(r, r.wh.id)).toMatchObject({ valueComplete: false });
+    });
+
+    it('offers the rate that held on the day the goods came', async () => {
+      const r = await received();
+      const row = { currencyCode: 'USD', createdById: world.userId };
+      const day = (n: number) => new Date(Date.now() - n * 86_400_000);
+      await h.prisma.currencyRateHistory.createMany({
+        data: [
+          { ...row, rate: '47.1', effectiveFrom: day(9) },
+          { ...row, rate: '48.2', effectiveFrom: day(5) },
+          { ...row, rate: '49.3', effectiveFrom: day(1) },
+        ],
+      });
+      await h.prisma.document.update({ where: { id: r.id }, data: { createdAt: day(3) } });
+      const rates = await get('owner', `/pricing/receipts/${r.id}/rates`).expect(200);
+      const rate = (code: string) =>
+        rates.body.find((c: { code: string }) => c.code === code).exchangeRate;
+      expect(rate('USD')).toBe('48.2');
+      expect(rate('EGP')).toBe('1');
+      await get('keeper1', `/pricing/receipts/${r.id}/rates`).expect(403);
+    });
+  });
+
   it('refuses half a pricing, a zero, and a customer’s own material', async () => {
     const r = await received();
     const path = `/pricing/receipts/${r.id}`;

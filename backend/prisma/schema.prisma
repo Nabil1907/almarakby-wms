@@ -1334,6 +1334,8 @@ model ReceiptPrice {
   /// A RECEIPT document.
   documentId   String   @unique @map("document_id") @db.Uuid
   currencyCode String   @map("currency_code")
+  /// EGP for one unit of the currency, on the day the goods came.
+  exchangeRate Decimal  @default(1) @map("exchange_rate") @db.Decimal(14, 6)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   createdById  String?  @map("created_by_id") @db.Uuid
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1388,7 +1390,10 @@ model LandedCost {
   id               String           @id @default(uuid()) @db.Uuid
   /// A RECEIPT document.
   documentId       String           @unique @map("document_id") @db.Uuid
+  /// shipping + customs: what is spread over the goods.
   totalEgp         Decimal          @map("total_egp") @db.Decimal(14, 2)
+  shippingEgp      Decimal          @default(0) @map("shipping_egp") @db.Decimal(14, 2)
+  customsEgp       Decimal          @default(0) @map("customs_egp") @db.Decimal(14, 2)
   method           LandedCostMethod
   /// item id → EGP amount.
   manualAllocation Json?            @map("manual_allocation")

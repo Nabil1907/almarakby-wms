@@ -1,15 +1,18 @@
 import { Injectable } from '@nestjs/common';
-import Decimal from 'decimal.js';
 import { badRequest, notFound } from '../../common/errors';
 import { RequestContext } from '../../common/request-context';
 import { toPurchaseUnits } from '../../common/units';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { AccessService } from '../rbac/access.service';
+import { CurrencyRepository } from '../settings/currency.repository';
 import { D, docNoOf, itemRef, money, qty3, sum } from '../stock/stock-view';
 import { StockEngine } from '../stock/stock.engine';
-import type { PriceReceiptDto, PricingListQuery } from './pricing.dto';
+import type { LandedCostDto, PriceReceiptDto, PricingListQuery } from './pricing.dto';
+import { receiptCosts, type SpreadMethod } from './receipt-cost';
 import { ReceiptPriceRepository, type PriceableReceipt } from './receipt-price.repository';
+
+const BASE_CURRENCY = 'EGP';
 
 /** تسعير الاستلامات: gives the goods of a receipt their cost, which is what the stock value is made of. */
 @Injectable()
@@ -21,6 +24,7 @@ export class PricingService {
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
     private readonly stock: StockEngine,
+    private readonly currencies: CurrencyRepository,
   ) {}
 
   async list(q: PricingListQuery) {
@@ -44,20 +48,51 @@ export class PricingService {
     return doc;
   }
 
+  async rates(id: string) {
+    const doc = await this.load(id);
+    return this.currencies.findRatesAt(doc.confirmedAt ?? doc.postedAt ?? doc.createdAt);
+  }
+
   /** One row per item: a receipt may list the same item on several lines, but it has one price. */
-  private view(doc: PriceableReceipt) {
+  private quantities(doc: PriceableReceipt) {
     const byItem = new Map<string, PriceableReceipt['lines']>();
     for (const l of doc.lines) byItem.set(l.itemId, [...(byItem.get(l.itemId) ?? []), l]);
-    const lines = [...byItem.values()].map((same) => {
-      const { item } = same[0];
-      const qty = sum(
+    return [...byItem.values()].map((same) => ({
+      item: same[0].item,
+      qty: sum(
         same.map((l) =>
           l.rolls.length > 0
             ? sum(l.rolls.map((r) => D(r.roll?.originalLength ?? r.actualLength)))
             : D(l.qtyActual),
         ),
-      );
+      ),
+    }));
+  }
+
+  /** The cost of each item from what is saved on the receipt; empty while a price is missing. */
+  private costsOf(doc: PriceableReceipt) {
+    const price = doc.receiptPrice;
+    const lines = this.quantities(doc).flatMap(({ item, qty }) => {
+      const p = price?.lines.find((l) => l.itemId === item.id);
+      const factor = D(item.base.purchaseFactor);
+      return p ? [{ itemId: item.id, price: D(p.unitPricePurchaseUnit), factor, qty }] : [];
+    });
+    const { landedCost } = doc;
+    return receiptCosts(
+      lines,
+      D(price?.exchangeRate),
+      landedCost && {
+        total: D(landedCost.totalEgp),
+        method: landedCost.method === 'BY_QTY' ? 'BY_QTY' : 'BY_VALUE',
+      },
+    );
+  }
+
+  private view(doc: PriceableReceipt) {
+    const costs = this.costsOf(doc);
+    const lines = this.quantities(doc).map(({ item, qty }) => {
       const price = doc.receiptPrice?.lines.find((p) => p.itemId === item.id);
+      const cost = costs.find((c) => c.itemId === item.id);
       const { purchaseUnit: pu, stockUnit: su } = item.base;
       return {
         item: itemRef(item),
@@ -67,13 +102,15 @@ export class PricingService {
         purchaseUnit: { nameAr: pu.nameAr, nameEn: pu.nameEn },
         purchaseFactor: item.base.purchaseFactor.toString(),
         unitPricePurchaseUnit: price ? money(D(price.unitPricePurchaseUnit)) : null,
-        unitCostEgp: price ? money(this.costOf(item.base, D(price.unitPricePurchaseUnit))) : null,
+        landedPerUnitEgp: cost ? money(cost.landedPerUnit) : null,
+        unitCostEgp: cost ? money(cost.unitCost) : null,
       };
     });
     const names = (o: { nameAr: string; nameEn: string | null }) => ({
       nameAr: o.nameAr,
       nameEn: o.nameEn,
     });
+    const { landedCost, receiptPrice } = doc;
     return {
       id: doc.id,
       docNo: docNoOf(doc),
@@ -84,24 +121,76 @@ export class PricingService {
       supplier: doc.supplier && names(doc.supplier),
       supplierInvoiceNo: doc.supplierInvoiceNo,
       createdAt: doc.createdAt,
-      pricedAt: doc.receiptPrice?.updatedAt ?? null,
+      pricedAt: receiptPrice?.updatedAt ?? null,
+      // What the supplier is usually paid in, until the receipt has a price of its own.
+      currencyCode: receiptPrice?.currencyCode ?? doc.supplier?.currencyCode ?? BASE_CURRENCY,
+      exchangeRate: receiptPrice ? D(receiptPrice.exchangeRate).toString() : null,
+      landed: landedCost && {
+        shippingEgp: money(D(landedCost.shippingEgp)),
+        customsEgp: money(D(landedCost.customsEgp)),
+        method: landedCost.method,
+      },
       lines,
     };
   }
 
-  private costOf(base: { purchaseFactor: { toString(): string } }, price: Decimal): Decimal {
-    return price.div(base.purchaseFactor.toString()).toDecimalPlaces(2);
+  /** The currency and its rate, checked: EGP is always 1. */
+  private async currencyOf(dto: PriceReceiptDto) {
+    const code = dto.currencyCode ?? BASE_CURRENCY;
+    if (code === BASE_CURRENCY) return { currencyCode: code, exchangeRate: '1' };
+    if (!(await this.currencies.findByCode(code))?.isActive)
+      throw badRequest(
+        'UNKNOWN_CURRENCY',
+        'العملة دي مش موجودة أو موقوفة',
+        { code },
+        'No such active currency',
+      );
+    if (!dto.exchangeRate || D(dto.exchangeRate).lte(0))
+      throw badRequest(
+        'RATE_REQUIRED',
+        'اكتب سعر الصرف يوم الاستلام',
+        undefined,
+        'Enter the exchange rate of the day of the receipt',
+      );
+    return { currencyCode: code, exchangeRate: dto.exchangeRate };
+  }
+
+  /** Quantities add up only in one unit: metres and buttons cannot share a cost by quantity. */
+  private checkMethod(doc: PriceableReceipt, method: SpreadMethod) {
+    if (method === 'BY_QTY' && new Set(doc.lines.map((l) => l.item.base.stockUnitId)).size > 1)
+      throw badRequest(
+        'MIXED_UNITS',
+        'الأصناف بوحدات مختلفة، فالتوزيع لازم يكون بالقيمة',
+        undefined,
+        'The items have different units, so the cost can only be spread by value',
+      );
+  }
+
+  private landedRow(l: LandedCostDto) {
+    return {
+      shippingEgp: l.shippingEgp,
+      customsEgp: l.customsEgp,
+      totalEgp: money(D(l.shippingEgp).plus(l.customsEgp)),
+      method: l.method,
+    };
   }
 
   async price(id: string, dto: PriceReceiptDto) {
     const userId = this.ctx.requireUserId();
     const doc = await this.load(id);
-    const bases = new Map(doc.lines.map((l) => [l.itemId, l.item.base]));
+    if (dto.landed) {
+      await this.access.require('receipts.landed_cost', {
+        factoryId: doc.factoryId,
+        warehouseId: doc.warehouseId ?? undefined,
+      });
+      this.checkMethod(doc, dto.landed.method);
+    }
+    const items = new Set(doc.lines.map((l) => l.itemId));
     const given = new Set(dto.lines.map((l) => l.itemId));
     if (
       given.size !== dto.lines.length ||
-      given.size !== bases.size ||
-      [...given].some((itemId) => !bases.has(itemId))
+      given.size !== items.size ||
+      [...given].some((itemId) => !items.has(itemId))
     )
       throw badRequest(
         'PRICE_EVERY_ITEM',
@@ -109,33 +198,47 @@ export class PricingService {
         undefined,
         'Every item of the receipt needs exactly one price',
       );
-    const costs = dto.lines.map((l) => ({
-      itemId: l.itemId,
-      unitCostEgp: this.costOf(bases.get(l.itemId)!, D(l.unitPricePurchaseUnit)),
-    }));
-    if (costs.some((c) => c.unitCostEgp.lte(0)))
-      throw badRequest(
-        'PRICE_TOO_SMALL',
-        'السعر لازم يطلّع تكلفة قرش على الأقل للوحدة',
-        undefined,
-        'The price must come to at least 0.01 EGP per unit',
-      );
-    const pricesOf = (d: PriceableReceipt) =>
-      d.receiptPrice?.lines.map((l) => ({
-        itemId: l.itemId,
-        unitPricePurchaseUnit: money(D(l.unitPricePurchaseUnit)),
-      })) ?? null;
+    const currency = await this.currencyOf(dto);
+    const recorded = (d: PriceableReceipt) => {
+      const { lines, currencyCode, exchangeRate, landed } = this.view(d);
+      return {
+        currencyCode,
+        exchangeRate,
+        landed,
+        prices: d.receiptPrice
+          ? lines.map((l) => ({
+              itemId: l.item.id,
+              unitPricePurchaseUnit: l.unitPricePurchaseUnit,
+              unitCostEgp: l.unitCostEgp,
+            }))
+          : null,
+      };
+    };
     return this.tx.run(async () => {
-      await this.prices.save(id, dto.lines, userId);
-      await this.stock.setCost({ receiptDocumentId: id, userId, costs });
+      await this.prices.save(id, { ...currency, lines: dto.lines }, userId);
+      if (dto.landed) await this.prices.saveLanded(id, this.landedRow(dto.landed), userId);
       const after = await this.load(id);
+      // On what is saved, so shipping entered earlier stays inside the cost when only a price is corrected.
+      const costs = this.costsOf(after);
+      if (costs.some((c) => c.unitCost.minus(c.landedPerUnit).lte(0)))
+        throw badRequest(
+          'PRICE_TOO_SMALL',
+          'السعر لازم يطلّع تكلفة قرش على الأقل للوحدة',
+          undefined,
+          'The price must come to at least 0.01 EGP per unit',
+        );
+      await this.stock.setCost({
+        receiptDocumentId: id,
+        userId,
+        costs: costs.map(({ itemId, unitCost }) => ({ itemId, unitCostEgp: unitCost })),
+      });
       await this.audit.record({
         action: 'receipts.price',
         entityType: 'Document',
         entityId: id,
         factoryId: doc.factoryId,
-        before: { prices: pricesOf(doc) },
-        after: { prices: pricesOf(after) },
+        before: recorded(doc),
+        after: recorded(after),
       });
       return this.view(after);
     });

@@ -14,19 +14,23 @@ import { formatDateTime, formatNumber, formatQty } from '../lib/format';
 import { useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
 import {
+  previewCosts,
   priceReceipt,
+  useDayRates,
   usePricingReceipts,
   type PricingLine,
   type PricingReceipt,
+  type SpreadMethod,
 } from '../lib/pricing';
+import { usePermission } from '../lib/permissions';
 import { itemKind, useRefName } from '../lib/stock';
 
 const m = () => S.ds.m;
 const PRICE = /^\d{1,11}(\.\d{1,2})?$/;
 const money = (n: number) =>
   formatNumber(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const costOf = (l: PricingLine, price: string) =>
-  Math.round((Number(price) / Number(l.purchaseFactor)) * 100) / 100;
+const RATE = /^\d{1,8}(\.\d{1,6})?$/;
+const BASE = 'EGP';
 
 /** تسعير الاستلامات: receipts whose goods have no cost yet, and the ones already priced. */
 export function PricingRoute() {
@@ -94,24 +98,62 @@ function PricingDrawer({ receipt, onClose }: { receipt: PricingReceipt; onClose:
   );
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
-  const valid = (l: PricingLine) =>
-    PRICE.test(prices[l.item.id]) && costOf(l, prices[l.item.id]) > 0;
-  const ready = receipt.lines.length > 0 && receipt.lines.every(valid);
-  const total = receipt.lines.reduce(
-    (a, l) => a + (valid(l) ? Number(prices[l.item.id]) * Number(l.qtyPurchaseUnit) : 0),
+  const canLand = usePermission('receipts.landed_cost', { factoryId: receipt.factoryId });
+  const { data: rates } = useDayRates(receipt.id);
+  const [currency, setCurrency] = useState(receipt.currencyCode);
+  /** null until typed: then the saved rate, or the one of the day the goods came. */
+  const [typedRate, setTypedRate] = useState<string | null>(null);
+  const [shipping, setShipping] = useState(receipt.landed?.shippingEgp ?? '');
+  const [customs, setCustoms] = useState(receipt.landed?.customsEgp ?? '');
+  const [method, setMethod] = useState<SpreadMethod>(receipt.landed?.method ?? 'BY_VALUE');
+  const foreign = currency !== BASE;
+  const savedRate = currency === receipt.currencyCode ? receipt.exchangeRate : null;
+  const rate = !foreign
+    ? '1'
+    : (typedRate ?? savedRate ?? rates?.find((r) => r.code === currency)?.exchangeRate ?? '');
+  const rateOk = RATE.test(rate) && Number(rate) > 0;
+  // Metres and buttons cannot share a cost by quantity.
+  const oneUnit = new Set(receipt.lines.map((l) => name(l.stockUnit))).size === 1;
+  const landedTotal = Number(shipping || 0) + Number(customs || 0);
+  const landedOk = [shipping, customs].every((x) => x === '' || PRICE.test(x));
+  const priced = (l: PricingLine) =>
+    PRICE.test(prices[l.item.id]) &&
+    rateOk &&
+    Math.round(((Number(prices[l.item.id]) * Number(rate)) / Number(l.purchaseFactor)) * 100) > 0;
+  const allPriced = receipt.lines.length > 0 && receipt.lines.every(priced);
+  const ready = allPriced && landedOk;
+  const costs = previewCosts(
+    receipt.lines.map((l) => ({
+      price: priced(l) ? Number(prices[l.item.id]) : 0,
+      factor: Number(l.purchaseFactor),
+      qty: Number(l.qty),
+    })),
+    rateOk ? Number(rate) : 0,
+    // Until every item has a price, nobody can say what its share is.
+    { total: allPriced && landedOk ? landedTotal : 0, method },
+  );
+  const goods = receipt.lines.reduce(
+    (a, l) => a + (priced(l) ? Number(prices[l.item.id]) * Number(l.qtyPurchaseUnit) : 0),
     0,
   );
+  const goodsEgp = goods * (rateOk ? Number(rate) : 0);
+  const total = goodsEgp + landedTotal;
 
   const save = async () => {
     setSaving(true);
     try {
-      await priceReceipt(
-        receipt.id,
-        receipt.lines.map((l) => ({
+      await priceReceipt(receipt.id, {
+        currencyCode: currency,
+        ...(foreign ? { exchangeRate: rate } : {}),
+        // Nothing entered and nothing saved before: there is no shipping to record.
+        ...(canLand && (receipt.landed || landedTotal > 0)
+          ? { landed: { shippingEgp: shipping || '0', customsEgp: customs || '0', method } }
+          : {}),
+        lines: receipt.lines.map((l) => ({
           itemId: l.item.id,
           unitPricePurchaseUnit: prices[l.item.id],
         })),
-      );
+      });
       notifyOk(m().savePricing);
       await Promise.all(['pricing', 'stk'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       onClose();
@@ -155,19 +197,58 @@ function PricingDrawer({ receipt, onClose }: { receipt: PricingReceipt; onClose:
             { label: m().warehouse, value: name(receipt.warehouse) },
           ]}
         />
-        <p className="ds-muted ds-small">{m().pricingInEgp}</p>
+        <div className="ds-row wrap" style={{ marginTop: 12 }}>
+          <label className="ds-fsel">
+            <span>{m().invoiceCurrency}</span>
+            <select
+              className="ds-input"
+              value={currency}
+              onChange={(e) => {
+                setCurrency(e.target.value);
+                setTypedRate(null);
+              }}
+            >
+              {(rates ?? []).map((r) => (
+                <option key={r.code} value={r.code}>
+                  {name(r)}
+                </option>
+              ))}
+              {!rates?.some((r) => r.code === currency) && (
+                <option value={currency}>{currency}</option>
+              )}
+            </select>
+          </label>
+          {foreign && (
+            <label className="ds-fsel">
+              <span>{m().dayRate}</span>
+              <input
+                className="ds-input"
+                inputMode="decimal"
+                dir="ltr"
+                style={{ width: 110 }}
+                value={rate}
+                onChange={(e) => setTypedRate(e.target.value.trim())}
+              />
+            </label>
+          )}
+        </div>
+        {foreign && <p className="ds-muted ds-small">{m().dayRateHint}</p>}
         <div className="ds-tbl short" style={{ marginTop: 10 }}>
           <table>
             <thead>
               <tr>
                 <th>{m().item}</th>
                 <th className="num">{S.ds.cols.qty}</th>
-                <th>{m().purchasePrice}</th>
-                <th className="num">{m().unitCost}</th>
+                <th>
+                  {m().purchasePrice} <small>({currency})</small>
+                </th>
+                <th className="num">
+                  {m().unitCost} <small>({BASE})</small>
+                </th>
               </tr>
             </thead>
             <tbody>
-              {receipt.lines.map((l) => (
+              {receipt.lines.map((l, i) => (
                 <tr key={l.item.id}>
                   <td>
                     <ItemCell
@@ -195,10 +276,9 @@ function PricingDrawer({ receipt, onClose }: { receipt: PricingReceipt; onClose:
                     />
                   </td>
                   <td className="num">
-                    {valid(l) ? (
+                    {priced(l) ? (
                       <>
-                        <Ltr>{money(costOf(l, prices[l.item.id]))}</Ltr>{' '}
-                        <small>/ {name(l.stockUnit)}</small>
+                        <Ltr>{money(costs[i])}</Ltr> <small>/ {name(l.stockUnit)}</small>
                       </>
                     ) : (
                       '—'
@@ -209,8 +289,59 @@ function PricingDrawer({ receipt, onClose }: { receipt: PricingReceipt; onClose:
             </tbody>
           </table>
         </div>
+        {(canLand || receipt.landed) && (
+          <>
+            <h3>{m().landedTitle}</h3>
+            <div className="ds-row wrap">
+              {(
+                [
+                  [m().shippingEgp, shipping, setShipping],
+                  [m().customsEgp, customs, setCustoms],
+                ] as const
+              ).map(([label, value, set]) => (
+                <label key={label} className="ds-fsel">
+                  <span>{label}</span>
+                  <input
+                    className="ds-input"
+                    inputMode="decimal"
+                    dir="ltr"
+                    style={{ width: 130 }}
+                    disabled={!canLand}
+                    value={value}
+                    onChange={(e) => set(e.target.value.trim())}
+                  />
+                </label>
+              ))}
+              <label className="ds-fsel">
+                <span>{m().spreadBy}</span>
+                <select
+                  className="ds-input"
+                  disabled={!canLand || !oneUnit}
+                  value={method}
+                  onChange={(e) => setMethod(e.target.value as SpreadMethod)}
+                >
+                  <option value="BY_VALUE">{m().byValue}</option>
+                  <option value="BY_QTY">{m().byQty}</option>
+                </select>
+              </label>
+            </div>
+            <p className="ds-muted ds-small">{m().landedHint}</p>
+          </>
+        )}
         {ready && (
           <p>
+            {foreign && (
+              <>
+                {m().goodsTotal}:{' '}
+                <b>
+                  <Ltr>
+                    {money(goods)} {currency}
+                  </Ltr>
+                </b>{' '}
+                = {S.stk.egp(money(goodsEgp))}
+                <br />
+              </>
+            )}
             {m().receiptTotal}: <b>{S.stk.egp(money(total))}</b>
           </p>
         )}

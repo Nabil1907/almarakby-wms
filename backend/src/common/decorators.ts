@@ -60,6 +60,10 @@ export const RAW_PRICE_COLUMNS = [
   'unitPricePurchaseUnit',
   'lineTotal',
   'totalEgp',
+  'exchangeRate',
+  'shippingEgp',
+  'customsEgp',
+  'landedPerUnitEgp',
 ] as const;
 export const MASK_RAW_PRICES = Symbol('wms:mask-raw-prices');
 
