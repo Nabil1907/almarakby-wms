@@ -114,6 +114,30 @@ describe('reclassification (e2e)', () => {
     expect(integrity.ok).toBe(true);
   });
 
+  it('the code may stay the same when only the owner was unknown', async () => {
+    const item = await world.item('fabric');
+    const wh = await fabricWarehouse('K9');
+    const roll = await receiveUnknownRoll(item.id, wh.id, '30');
+    const classify = (rollId: string) =>
+      http(app)
+        .post('/reclassifications')
+        .set(owner.auth)
+        .send({
+          factoryId: world.f1.id,
+          warehouseId: wh.id,
+          lines: [{ fromItemId: item.id, toItemId: item.id, rollId }],
+        });
+    const doc = await classify(roll.id).expect(201);
+    expect((await decide(doc.body.id)).body.status).toBe('POSTED');
+    const [known] = await h.prisma.roll.findMany({
+      where: { itemId: item.id, status: 'AVAILABLE' },
+    });
+    expect(known).toMatchObject({ ownerUnknown: false });
+    expect(Number(known.remainingLength)).toBe(30);
+    // Its owner is known now, so there is nothing left to correct.
+    expect((await classify(known.id).expect(400)).body.code).toBe('SAME_ITEM');
+  });
+
   it('reclassifying a quantity line moves the quantity between items', async () => {
     const fromItem = await world.item('accessory');
     const toItem = await world.item('accessory');

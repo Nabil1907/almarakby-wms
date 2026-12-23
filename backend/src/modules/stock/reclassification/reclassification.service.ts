@@ -93,7 +93,8 @@ export class ReclassificationService {
           undefined,
           'Pick a roll or give a quantity',
         );
-      if (l.fromItemId === l.toItemId)
+      // The code of a roll may be right and only its owner unknown: the same item then says it is ours.
+      if (l.fromItemId === l.toItemId && !(await this.isOwnerUnknown(l.rollId)))
         throw badRequest(
           'SAME_ITEM',
           'لا يمكن إعادة التصنيف لنفس الصنف',
@@ -157,6 +158,11 @@ export class ReclassificationService {
       });
       return this.full(doc.id);
     });
+  }
+
+  private async isOwnerUnknown(rollId?: string) {
+    const [roll] = await this.rolls.findByIds(rollId ? [rollId] : []);
+    return !!roll?.ownerUnknown;
   }
 
   async decide(id: string, dto: DecideReclassificationDto) {

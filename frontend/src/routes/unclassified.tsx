@@ -188,7 +188,6 @@ function Classify({
   const refresh = useFabricRefresh();
   const [to, setTo] = useState<ItemRow | null>(null);
   const [reason, setReason] = useState('');
-  const same = rolls.some((r) => r.itemId === to?.id);
   const save = useMutation({
     mutationFn: () =>
       createPaper<Paper>('reclassifications', {
@@ -211,7 +210,7 @@ function Classify({
         <button
           type="button"
           className="ds-btn primary"
-          disabled={save.isPending || !to || same}
+          disabled={save.isPending || !to}
           onClick={() => save.mutate()}
         >
           {m.save}
