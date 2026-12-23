@@ -185,7 +185,7 @@ export class StructureService {
         const kindChanged = dto.kind !== undefined && dto.kind !== before.kind;
         const factoryChanged = dto.factoryId !== undefined && dto.factoryId !== before.factoryId;
         if (kindChanged || factoryChanged) {
-          if (await this.usage.isUsed('warehouse', id, this.tx.client))
+          if (await this.usage.isUsed('warehouse', id))
             throw fieldLocked(
               [kindChanged && 'kind', factoryChanged && 'factoryId'].filter(Boolean) as string[],
               'نوع المخزن أو المصنع التابع له',

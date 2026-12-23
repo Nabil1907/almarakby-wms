@@ -115,7 +115,7 @@ export class ItemBasesService {
       )
         .filter(([, changed]) => changed)
         .map(([f]) => f);
-      if (locked.length && (await this.usage.isUsed('itemBase', id, this.tx.client)))
+      if (locked.length && (await this.usage.isUsed('itemBase', id)))
         throw fieldLocked(
           [...locked],
           'النوع أو الوحدات أو معامل الشراء',

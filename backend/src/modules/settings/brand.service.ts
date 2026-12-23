@@ -8,6 +8,8 @@ import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import type { SettingKey } from './settings.service';
+import { SettingRepository } from './setting.repository';
+import { AttachmentRepository } from '../documents/attachment.repository';
 
 export type LogoVariant = 'dark' | 'light';
 
@@ -49,6 +51,8 @@ export class BrandService {
 
   constructor(
     private readonly tx: TransactionManager,
+    private readonly settings: SettingRepository,
+    private readonly attachments: AttachmentRepository,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
   ) {}
@@ -67,10 +71,10 @@ export class BrandService {
     variant: LogoVariant,
     defaultFile: string,
   ): Promise<{ buffer: Buffer; mimeType: string }> {
-    const row = await this.tx.client.setting.findUnique({ where: { key: SETTING_KEY[variant] } });
+    const row = await this.settings.findByKey(SETTING_KEY[variant]);
     const attachmentId = row?.value as string | undefined;
     if (attachmentId && attachmentId !== 'default') {
-      const att = await this.tx.client.attachment.findUnique({ where: { id: attachmentId } });
+      const att = await this.attachments.findById(attachmentId);
       if (att) {
         const buffer = await readFile(join(this.uploadsDir, att.storageKey));
         return { buffer, mimeType: att.mimeType };
@@ -104,24 +108,18 @@ export class BrandService {
     const key = `${randomUUID()}-${file.originalname}`.replace(/[^\w.-]/g, '_');
     await writeFile(join(this.uploadsDir, key), file.buffer);
     return this.tx.run(async () => {
-      const attachment = await this.tx.client.attachment.create({
-        data: {
-          entityType: 'BrandLogo',
-          entityId: variant,
-          storageKey: key,
-          fileName: file.originalname,
-          mimeType: file.mimetype,
-          sizeBytes: file.size,
-          uploadedById: userId,
-        },
+      const attachment = await this.attachments.create({
+        entityType: 'BrandLogo',
+        entityId: variant,
+        storageKey: key,
+        fileName: file.originalname,
+        mimeType: file.mimetype,
+        sizeBytes: file.size,
+        uploadedById: userId,
       });
       const settingKey = SETTING_KEY[variant];
-      const before = await this.tx.client.setting.findUnique({ where: { key: settingKey } });
-      await this.tx.client.setting.upsert({
-        where: { key: settingKey },
-        update: { value: attachment.id, updatedById: userId },
-        create: { key: settingKey, value: attachment.id, updatedById: userId },
-      });
+      const before = await this.settings.findByKey(settingKey);
+      await this.settings.save(settingKey, attachment.id, userId);
       await this.audit.record({
         action: 'settings.manage',
         entityType: 'Setting',

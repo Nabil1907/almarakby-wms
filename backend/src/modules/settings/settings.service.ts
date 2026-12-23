@@ -3,6 +3,7 @@ import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import type { UpdateSettingsDto } from './settings.dto';
+import { SettingRepository } from './setting.repository';
 
 /** The typed settings. Anything not listed here is not editable from the UI. */
 export const SETTING_DEFAULTS = {
@@ -91,14 +92,13 @@ const WRITABLE: Exclude<
 export class SettingsService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly settings: SettingRepository,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
   ) {}
 
   async getAll(): Promise<SettingsMap> {
-    const rows = await this.tx.client.setting.findMany({
-      where: { key: { in: Object.keys(SETTING_DEFAULTS) } },
-    });
+    const rows = await this.settings.findByKeys(Object.keys(SETTING_DEFAULTS));
     const out: Record<string, unknown> = { ...SETTING_DEFAULTS };
     for (const r of rows) out[r.key] = r.value;
     return out as SettingsMap;
@@ -106,7 +106,7 @@ export class SettingsService {
 
   update(dto: UpdateSettingsDto) {
     return this.tx.run(async () => {
-      const rows = await this.tx.client.setting.findMany({ where: { key: { in: WRITABLE } } });
+      const rows = await this.settings.findByKeys(WRITABLE);
       const current: Record<string, unknown> = { ...SETTING_DEFAULTS };
       for (const r of rows) current[r.key] = r.value;
       const before: Record<string, unknown> = {};
@@ -116,11 +116,7 @@ export class SettingsService {
         if (v === undefined || v === current[key]) continue;
         before[key] = current[key];
         after[key] = v;
-        await this.tx.client.setting.upsert({
-          where: { key },
-          update: { value: v, updatedById: this.ctx.userId },
-          create: { key, value: v, updatedById: this.ctx.userId },
-        });
+        await this.settings.save(key, v, this.ctx.userId);
       }
       await this.audit.record({
         action: 'settings.manage',

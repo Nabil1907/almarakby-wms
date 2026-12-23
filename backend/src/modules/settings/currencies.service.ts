@@ -5,6 +5,7 @@ import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import type { CreateCurrencyDto, UpdateCurrencyDto } from './settings.dto';
+import { CurrencyRepository } from './currency.repository';
 
 const ACTION = 'settings.manage' as const;
 const BASE_CURRENCY = 'EGP';
@@ -15,35 +16,27 @@ const fixed = () =>
 export class CurrenciesService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly currencies: CurrencyRepository,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
   ) {}
 
   list(active: 'true' | 'false' | 'all' = 'true') {
-    return this.tx.client.currency.findMany({
-      where: active === 'all' ? {} : { isActive: active !== 'false' },
-      orderBy: { code: 'asc' },
-    });
+    return this.currencies.findAll(active);
   }
 
   history(code: string) {
-    return this.tx.client.currencyRateHistory.findMany({
-      where: { currencyCode: code.toUpperCase() },
-      orderBy: { effectiveFrom: 'desc' },
-      include: { createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } } },
-    });
+    return this.currencies.rateHistory(code.toUpperCase());
   }
 
   create(dto: CreateCurrencyDto) {
     return this.tx.run(async () => {
-      if (await this.tx.client.currency.findUnique({ where: { code: dto.code } }))
+      if (await this.currencies.findByCode(dto.code))
         throw conflict('CODE_EXISTS', 'كود العملة مستخدم من قبل');
       if (new Decimal(dto.defaultRate).lte(0))
         throw badRequest('INVALID_RATE', 'السعر يجب أن يكون أكبر من صفر');
-      const after = await this.tx.client.currency.create({ data: dto });
-      await this.tx.client.currencyRateHistory.create({
-        data: { currencyCode: dto.code, rate: dto.defaultRate, createdById: this.ctx.userId },
-      });
+      const after = await this.currencies.create(dto);
+      await this.currencies.addRate(dto.code, dto.defaultRate, this.ctx.userId);
       await this.audit.record({
         action: ACTION,
         entityType: 'Currency',
@@ -64,15 +57,10 @@ export class CurrenciesService {
         !new Decimal(dto.defaultRate).eq(before.defaultRate.toString());
       if (dto.defaultRate !== undefined && new Decimal(dto.defaultRate).lte(0))
         throw badRequest('INVALID_RATE', 'السعر يجب أن يكون أكبر من صفر');
-      const after = await this.tx.client.currency.update({
-        where: { code: before.code },
-        data: dto,
-      });
+      const after = await this.currencies.update(before.code, dto);
       // The old rate is never overwritten silently: every change leaves a history row.
       if (rateChanged)
-        await this.tx.client.currencyRateHistory.create({
-          data: { currencyCode: before.code, rate: dto.defaultRate!, createdById: this.ctx.userId },
-        });
+        await this.currencies.addRate(before.code, dto.defaultRate!, this.ctx.userId);
       await this.audit.record({
         action: ACTION,
         entityType: 'Currency',
@@ -89,18 +77,13 @@ export class CurrenciesService {
       const before = await this.row(code);
       if (before.code === BASE_CURRENCY) throw fixed();
       if (!isActive) {
-        const n = await this.tx.client.supplier.count({
-          where: { currencyCode: before.code, isActive: true },
-        });
+        const n = await this.currencies.countActiveSuppliers(before.code);
         if (n > 0)
           throw conflict('CURRENCY_IN_USE', 'لا يمكن إيقاف عملة يستخدمها موردون نشطون', {
             activeSuppliers: n,
           });
       }
-      const after = await this.tx.client.currency.update({
-        where: { code: before.code },
-        data: { isActive },
-      });
+      const after = await this.currencies.update(before.code, { isActive });
       await this.audit.record({
         action: ACTION,
         entityType: 'Currency',
@@ -113,7 +96,7 @@ export class CurrenciesService {
   }
 
   private async row(code: string) {
-    const c = await this.tx.client.currency.findUnique({ where: { code: code.toUpperCase() } });
+    const c = await this.currencies.findByCode(code.toUpperCase());
     if (!c) throw notFound('العملة غير موجودة');
     return c;
   }

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { conflict, fieldLocked, notFound } from '../../common/errors';
-import { activeWhere, ListQuery } from '../../common/list-query';
+import { ListQuery } from '../../common/list-query';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
@@ -13,6 +13,9 @@ import type {
   UpdateColorDto,
   UpdateUnitDto,
 } from './catalog.dto';
+import { CategoryRepository } from './category.repository';
+import { UnitRepository } from './unit.repository';
+import { ColorRepository } from './color.repository';
 
 const ACTION = 'items.manage' as const;
 
@@ -21,35 +24,31 @@ const ACTION = 'items.manage' as const;
 export class MasterListsService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly categories: CategoryRepository,
+    private readonly units: UnitRepository,
+    private readonly colors: ColorRepository,
     private readonly audit: AuditService,
     private readonly usage: UsageService,
     private readonly ctx: RequestContext,
   ) {}
 
   listCategories(q: ListQuery) {
-    return this.tx.client.category.findMany({
-      where: activeWhere(q.active),
-      orderBy: { code: 'asc' },
-      include: { _count: { select: { itemBases: true } } },
-    });
+    return this.categories.findAll(q.active);
   }
 
   listUnits(q: ListQuery) {
-    return this.tx.client.unit.findMany({ where: activeWhere(q.active), orderBy: { code: 'asc' } });
+    return this.units.findAll(q.active);
   }
 
   listColors(q: ListQuery) {
-    return this.tx.client.color.findMany({
-      where: activeWhere(q.active),
-      orderBy: { code: 'asc' },
-    });
+    return this.colors.findAll(q.active);
   }
 
   createColor(dto: CreateColorDto) {
     return this.tx.run(async () => {
-      if (await this.tx.client.color.findUnique({ where: { code: dto.code } }))
+      if (await this.colors.findByCode(dto.code))
         throw conflict('CODE_EXISTS', 'كود اللون مستخدم من قبل');
-      const after = await this.tx.client.color.create({ data: dto });
+      const after = await this.colors.create(dto);
       await this.audit.record({
         action: ACTION,
         entityType: 'Color',
@@ -64,7 +63,7 @@ export class MasterListsService {
   updateColor(id: string, dto: UpdateColorDto) {
     return this.tx.run(async () => {
       const before = await this.colorRow(id);
-      const after = await this.tx.client.color.update({ where: { id }, data: dto });
+      const after = await this.colors.update(id, dto);
       await this.audit.record({ action: ACTION, entityType: 'Color', entityId: id, before, after });
       return after;
     });
@@ -73,25 +72,23 @@ export class MasterListsService {
   setColorActive(id: string, isActive: boolean) {
     return this.tx.run(async () => {
       const before = await this.colorRow(id);
-      const after = await this.tx.client.color.update({ where: { id }, data: { isActive } });
+      const after = await this.colors.update(id, { isActive });
       await this.audit.record({ action: ACTION, entityType: 'Color', entityId: id, before, after });
       return after;
     });
   }
 
   private async colorRow(id: string) {
-    const c = await this.tx.client.color.findUnique({ where: { id } });
+    const c = await this.colors.findById(id);
     if (!c) throw notFound('اللون غير موجود');
     return c;
   }
 
   createCategory(dto: CreateCategoryDto) {
     return this.tx.run(async () => {
-      if (await this.tx.client.category.findUnique({ where: { code: dto.code } }))
+      if (await this.categories.findByCode(dto.code))
         throw conflict('CODE_EXISTS', 'كود النوع مستخدم من قبل');
-      const after = await this.tx.client.category.create({
-        data: { ...dto, createdById: this.ctx.userId },
-      });
+      const after = await this.categories.create({ ...dto, createdById: this.ctx.userId });
       await this.audit.record({
         action: ACTION,
         entityType: 'Category',
@@ -107,10 +104,10 @@ export class MasterListsService {
     return this.tx.run(async () => {
       const before = await this.category(id);
       if (dto.trackingMode && dto.trackingMode !== before.trackingMode) {
-        if (await this.usage.isUsed('category', id, this.tx.client))
+        if (await this.usage.isUsed('category', id))
           throw fieldLocked(['trackingMode'], 'طريقة التتبع (رولات أو كميات)', 'The tracking mode');
       }
-      const after = await this.tx.client.category.update({ where: { id }, data: dto });
+      const after = await this.categories.update(id, dto);
       await this.audit.record({
         action: ACTION,
         entityType: 'Category',
@@ -125,7 +122,7 @@ export class MasterListsService {
   setCategoryActive(id: string, isActive: boolean) {
     return this.tx.run(async () => {
       const before = await this.category(id);
-      const after = await this.tx.client.category.update({ where: { id }, data: { isActive } });
+      const after = await this.categories.update(id, { isActive });
       await this.audit.record({
         action: ACTION,
         entityType: 'Category',
@@ -139,11 +136,9 @@ export class MasterListsService {
 
   createUnit(dto: CreateUnitDto) {
     return this.tx.run(async () => {
-      if (await this.tx.client.unit.findUnique({ where: { code: dto.code } }))
+      if (await this.units.findByCode(dto.code))
         throw conflict('CODE_EXISTS', 'كود الوحدة مستخدم من قبل');
-      const after = await this.tx.client.unit.create({
-        data: { ...dto, createdById: this.ctx.userId },
-      });
+      const after = await this.units.create({ ...dto, createdById: this.ctx.userId });
       await this.audit.record({
         action: ACTION,
         entityType: 'Unit',
@@ -158,7 +153,7 @@ export class MasterListsService {
   updateUnit(id: string, dto: UpdateUnitDto) {
     return this.tx.run(async () => {
       const before = await this.unit(id);
-      const after = await this.tx.client.unit.update({ where: { id }, data: dto });
+      const after = await this.units.update(id, dto);
       await this.audit.record({ action: ACTION, entityType: 'Unit', entityId: id, before, after });
       return after;
     });
@@ -167,20 +162,20 @@ export class MasterListsService {
   setUnitActive(id: string, isActive: boolean) {
     return this.tx.run(async () => {
       const before = await this.unit(id);
-      const after = await this.tx.client.unit.update({ where: { id }, data: { isActive } });
+      const after = await this.units.update(id, { isActive });
       await this.audit.record({ action: ACTION, entityType: 'Unit', entityId: id, before, after });
       return after;
     });
   }
 
   private async category(id: string) {
-    const c = await this.tx.client.category.findUnique({ where: { id } });
+    const c = await this.categories.findById(id);
     if (!c) throw notFound('النوع غير موجود');
     return c;
   }
 
   private async unit(id: string) {
-    const u = await this.tx.client.unit.findUnique({ where: { id } });
+    const u = await this.units.findById(id);
     if (!u) throw notFound('الوحدة غير موجودة');
     return u;
   }
