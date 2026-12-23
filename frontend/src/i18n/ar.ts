@@ -471,6 +471,7 @@ export const ar = {
       reason: 'السبب',
       order: 'رقم الأوردر',
       containerNo: 'رقم الحاوية',
+      paperSerialNo: 'رقم الدفتر (المسلسل الورقي)',
       requestedBy: 'طلبه',
       requestedByLabel: 'طلب',
       lot: 'اللوط',

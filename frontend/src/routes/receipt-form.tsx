@@ -72,6 +72,7 @@ export function ReceiptFormRoute() {
   const [orderId, setOrderId] = useState(existing?.customerFabricOrderId ?? '');
   const [invoiceNo, setInvoiceNo] = useState(existing?.supplierInvoiceNo ?? '');
   const [containerNo, setContainerNo] = useState(existing?.containerNo ?? '');
+  const [paperNo, setPaperNo] = useState(existing?.paperSerialNo ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [lines, setLines] = useState<FormLine[]>(
     existing ? existing.lines.map((l) => toFormLine(l.item, l)) : [],
@@ -83,6 +84,7 @@ export function ReceiptFormRoute() {
     setOrderId(existing.customerFabricOrderId ?? '');
     setInvoiceNo(existing.supplierInvoiceNo ?? '');
     setContainerNo(existing.containerNo ?? '');
+    setPaperNo(existing.paperSerialNo ?? '');
     setNotes(existing.notes ?? '');
     setLines(existing.lines.map((l) => toFormLine(l.item, l)));
     setLoaded(true);
@@ -126,6 +128,7 @@ export function ReceiptFormRoute() {
     customerFabricOrderId: isCustomerMaterial ? orderId || null : null,
     supplierInvoiceNo: invoiceNo || null,
     containerNo: containerNo || null,
+    paperSerialNo: paperNo.trim() || null,
     notes: notes || null,
     lines: lines.map<ReceiptLineInput>((l) =>
       l.item.base.category.trackingMode === 'ROLL'
@@ -147,12 +150,12 @@ export function ReceiptFormRoute() {
     ),
   });
 
-  const save = async () => {
+  const save = async (submitting = false) => {
     try {
       const saved = existing
         ? await updateReceipt(existing.id, toDto())
         : await createReceipt(toDto());
-      notifyOk(m().saveReceipt);
+      if (!submitting) notifyOk(S.fab.m.saved);
       await qc.invalidateQueries({ queryKey: ['receipts'] });
       navigate(`/receipts/${saved.id}/edit`, { replace: true });
       return saved;
@@ -162,7 +165,7 @@ export function ReceiptFormRoute() {
     }
   };
   const saveAndSubmit = async () => {
-    const saved = await save();
+    const saved = await save(true);
     if (!saved) return;
     try {
       await submitReceipt(saved.id);
@@ -226,7 +229,15 @@ export function ReceiptFormRoute() {
                 </select>
               </Field>
             )}
-            <div className="ds-two">
+            <div className="ds-three">
+              <Field label={S.ds.m.paperSerialNo}>
+                <input
+                  className="ds-input"
+                  dir="ltr"
+                  value={paperNo}
+                  onChange={(e) => setPaperNo(e.target.value)}
+                />
+              </Field>
               <Field label={S.ds.m.containerNo}>
                 <input
                   className="ds-input"

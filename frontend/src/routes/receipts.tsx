@@ -13,6 +13,7 @@ import { PageHeader } from '../components/page-header';
 import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
+import { useAuth } from '../lib/auth-store';
 import { formatDateTime, formatQty } from '../lib/format';
 import { useTree } from '../lib/master-data';
 import { ownerLabel } from '../lib/item-owner';
@@ -118,6 +119,8 @@ export function ReceiptsRoute() {
 
 function ReceiptDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const { user } = useAuth();
   const name = useName();
   const itemName = useItemName();
   const { data: doc, error } = useReceipt(id);
@@ -146,6 +149,12 @@ function ReceiptDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     'stock.view',
     doc ? { factoryId: doc.factoryId, warehouseId: doc.warehouseId } : undefined,
   );
+  // Only the person who wrote it can finish a draft, or correct one that was sent back.
+  const canEdit =
+    canPrintAsCreator &&
+    !!doc &&
+    ['DRAFT', 'RETURNED'].includes(doc.status) &&
+    doc.createdById === user?.id;
   const canPrint = canPrintAsCreator || canPrintAsConfirmer || canPrintAsViewer;
   const canPrintLabels = usePermission(
     'labels.print',
@@ -196,6 +205,15 @@ function ReceiptDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         chip={<StatusChip type="RECEIPT" status={doc.status} />}
         footer={
           <>
+            {canEdit && (
+              <button
+                type="button"
+                className="ds-btn primary"
+                onClick={() => navigate(`/receipts/${doc.id}/edit`)}
+              >
+                {S.common.edit}
+              </button>
+            )}
             {canPrint && (
               <button
                 type="button"
