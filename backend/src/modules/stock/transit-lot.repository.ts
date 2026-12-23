@@ -20,6 +20,23 @@ export class TransitLotRepository extends BaseRepository {
     });
   }
 
+  /** What was sent out of these layers, on any transfer. */
+  findOfLayers(sourceLayerIds: string[]) {
+    return this.db.transitLot.findMany({ where: { sourceLayerId: { in: sourceLayerIds } } });
+  }
+
+  /** Every lot of an item on a transfer, in the order `lockOpenOfDocument` uses them up. */
+  findOfDocument(documentId: string, itemId: string) {
+    return this.db.transitLot.findMany({
+      where: { documentId, itemId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  async setCost(ids: string[], unitCostEgp: string | null): Promise<void> {
+    await this.db.transitLot.updateMany({ where: { id: { in: ids } }, data: { unitCostEgp } });
+  }
+
   async saveRemaining(id: string, qtyRemaining: string): Promise<void> {
     await this.db.transitLot.update({ where: { id }, data: { qtyRemaining } });
   }

@@ -1346,7 +1346,11 @@ export class StockEngine {
 
   // ───────────────────────────── cost and remnant ─────────────────────────────
 
-  /** Sets the cost on the rolls and layers that came from a receipt. Ledger rows keep the cost they were written with. */
+  /**
+   * Sets the cost on the rolls and layers that came from a receipt, wherever they are now: a quantity that
+   * was transferred before its receipt was priced gets the cost too. Ledger rows keep the cost they were
+   * written with.
+   */
   async setCost(input: SetCostInput): Promise<SetCostResult> {
     this.user(input);
     const doc = await this.lookups().document(input.receiptDocumentId);
@@ -1358,6 +1362,11 @@ export class StockEngine {
       const price = v ? fmtCost(v) : null;
       rollsUpdated += await this.rolls.setCostOfReceipt(doc.id, c.itemId, price);
       layersUpdated += await this.layers.setCostOfReceipt(doc.id, c.itemId, price);
+      const own = await this.layers.findCreatedBy(doc.id, c.itemId);
+      layersUpdated += await this.passCostOn(
+        own.map((l) => l.id),
+        price,
+      );
     }
     await this.record('stock.set_cost', doc.id, doc.factoryId, {
       costs: input.costs.map((c) => ({
@@ -1368,6 +1377,38 @@ export class StockEngine {
       layersUpdated,
     });
     return { rollsUpdated, layersUpdated };
+  }
+
+  /**
+   * Follows layers through their transfers. `endTransit` and `writeOffTransit` use a transfer's lots up in
+   * order and make one layer per lot taken, so walking lots and layers side by side tells which came from which.
+   */
+  private async passCostOn(layerIds: string[], price: string | null): Promise<number> {
+    if (layerIds.length === 0) return 0;
+    const sent = await this.transitLots.findOfLayers(layerIds);
+    if (sent.length === 0) return 0;
+    const mine = new Set(sent.map((l) => l.id));
+    await this.transitLots.setCost([...mine], price);
+    const arrived: string[] = [];
+    const seen = new Set<string>();
+    for (const { documentId, itemId } of sent) {
+      if (seen.has(`${documentId}|${itemId}`)) continue;
+      seen.add(`${documentId}|${itemId}`);
+      const [lots, layers] = await Promise.all([
+        this.transitLots.findOfDocument(documentId, itemId),
+        this.layers.findCreatedBy(documentId, itemId),
+      ]);
+      const left = lots.map((lot) => ({ lot, qty: D(lot.qty) }));
+      for (const layer of layers) {
+        const from = left.find(
+          (x) => x.qty.gt(0) && x.lot.ownerCustomerId === layer.ownerCustomerId,
+        );
+        if (!from) break;
+        from.qty = from.qty.minus(D(layer.qtyIn));
+        if (mine.has(from.lot.id)) arrived.push(layer.id);
+      }
+    }
+    return (await this.layers.setCost(arrived, price)) + (await this.passCostOn(arrived, price));
   }
 
   async markRemnant(input: MarkRemnantInput): Promise<Roll> {

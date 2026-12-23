@@ -130,7 +130,7 @@ export class RollRepository extends BaseRepository {
         ownerCustomerId: null,
         ownerUnknown: false,
       },
-      select: { warehouseId: true, remainingLength: true, unitCostEgp: true },
+      select: { itemId: true, warehouseId: true, remainingLength: true, unitCostEgp: true },
     });
   }
 

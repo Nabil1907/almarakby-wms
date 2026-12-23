@@ -1,7 +1,20 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
-import { Authenticated, RequirePermission } from '../../common/decorators';
+import { Authenticated, RequirePermission, MaskRawPrices } from '../../common/decorators';
 import { badRequest } from '../../common/errors';
 import {
   CreateReceiptDto,
@@ -15,6 +28,7 @@ import {
 import { ReceiptsService } from './receipts.service';
 
 @ApiTags('receipts')
+@MaskRawPrices()
 @Controller('receipts')
 export class ReceiptsController {
   constructor(private readonly receipts: ReceiptsService) {}
@@ -32,7 +46,12 @@ export class ReceiptsController {
   }
 
   @Post()
-  @RequirePermission('receipts.create', { scope: (req) => ({ factoryId: req.body.factoryId as string, warehouseId: req.body.warehouseId as string }) })
+  @RequirePermission('receipts.create', {
+    scope: (req) => ({
+      factoryId: req.body.factoryId as string,
+      warehouseId: req.body.warehouseId as string,
+    }),
+  })
   create(@Body() dto: CreateReceiptDto) {
     return this.receipts.create(dto);
   }
@@ -82,14 +101,20 @@ export class ReceiptsController {
   @Authenticated()
   async pdf(@Param('id', ParseUUIDPipe) id: string) {
     const buf = await this.receipts.pdf(id);
-    return new StreamableFile(buf, { type: 'application/pdf', disposition: 'inline; filename="receipt.pdf"' });
+    return new StreamableFile(buf, {
+      type: 'application/pdf',
+      disposition: 'inline; filename="receipt.pdf"',
+    });
   }
 
   @Post(':id/attachments')
   @HttpCode(201)
   @Authenticated()
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
-  addAttachment(@Param('id', ParseUUIDPipe) id: string, @UploadedFile() file?: Express.Multer.File) {
+  addAttachment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
     if (!file) throw badRequest('NO_FILE', 'لم يتم رفع ملف', undefined, 'No file was uploaded');
     return this.receipts.addAttachment(id, file);
   }

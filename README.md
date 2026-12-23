@@ -378,6 +378,10 @@ engine call the engine sorts itself; across calls of one transaction only the ca
 `qty_remaining`, `unit_cost_egp` and the one-time `source_movement_id` link may change. `transit_lots` and `rolls`: no
 delete. `setCost` therefore changes rolls and layers; ledger rows keep the cost they were written with.
 
+**Pricing a receipt** (`/pricing/receipts`, `receipts.price`): one EGP price per item, per purchase unit; `setCost` writes the
+cost per stock unit, and follows quantities that were transferred before the pricing. Pricing again corrects the cost.
+Foreign currency, payments and landed cost are not used yet. Rolls and quantities that came back from cutting have no cost.
+
 **Transit:** `startTransit` writes `TRANSFER_OUT` per roll / per layer touched (rolls become `IN_TRANSIT`; quantities
 become `transit_lots`, one per source layer, carrying the cost). `endTransit` writes `TRANSFER_IN` and returns the
 differences: a roll received short enters with the length that came, the rest stays on the road; a roll not listed stays `IN_TRANSIT`

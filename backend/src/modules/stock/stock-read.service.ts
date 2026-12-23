@@ -83,7 +83,7 @@ export class StockReadService {
   /**
    * Value of the company's own stock (customer material never counts), per factory, over the
    * warehouses the caller can see AND may see prices for. Rolls: remaining × cost; quantities: layer
-   * remaining × cost; unpriced stock adds nothing and clears `complete`.
+   * remaining × cost; unpriced stock adds nothing, and `unpricedItems` counts the items it is in.
    */
   private async factoryValues(sc: ScopeContext) {
     const ids = sc.visible.filter((w) => w.kind !== 'CUSTOMER_MATERIAL').map((w) => w.id);
@@ -91,18 +91,24 @@ export class StockReadService {
       this.rolls.findCompanyValues(ids),
       this.layers.findOpenCompanyValues(ids),
     ]);
-    const perFactory = new Map<string, { value: Decimal; complete: boolean }>();
-    const add = (warehouseId: string, qty: Prisma.Decimal, cost: Prisma.Decimal | null) => {
+    const perFactory = new Map<string, { value: Decimal; unpriced: Set<string> }>();
+    const add = (
+      warehouseId: string,
+      itemId: string,
+      qty: Prisma.Decimal,
+      cost: Prisma.Decimal | null,
+    ) => {
       const w = sc.byId.get(warehouseId)!;
-      const e = perFactory.get(w.factoryId) ?? { value: new Decimal(0), complete: true };
-      if (cost === null) e.complete = false;
+      const e = perFactory.get(w.factoryId) ?? { value: new Decimal(0), unpriced: new Set() };
+      if (cost === null) e.unpriced.add(itemId);
       else e.value = e.value.plus(D(qty).mul(D(cost)));
       perFactory.set(w.factoryId, e);
     };
     for (const r of rolls)
-      if (sc.priced.has(r.warehouseId)) add(r.warehouseId, r.remainingLength, r.unitCostEgp);
+      if (sc.priced.has(r.warehouseId))
+        add(r.warehouseId, r.itemId, r.remainingLength, r.unitCostEgp);
     for (const l of layers)
-      if (sc.priced.has(l.warehouseId)) add(l.warehouseId, l.qtyRemaining, l.unitCostEgp);
+      if (sc.priced.has(l.warehouseId)) add(l.warehouseId, l.itemId, l.qtyRemaining, l.unitCostEgp);
     const factories = new Map(sc.visible.map((w) => [w.factoryId, w.factory]));
     return [...factories.values()]
       .sort((a, b) => a.code.localeCompare(b.code))
@@ -115,7 +121,11 @@ export class StockReadService {
           nameAr: f.nameAr,
           nameEn: f.nameEn,
           ...(anyPriced
-            ? { value: money(e?.value ?? new Decimal(0)), valueComplete: e?.complete ?? true }
+            ? {
+                value: money(e?.value ?? new Decimal(0)),
+                valueComplete: !e?.unpriced.size,
+                unpricedItems: e?.unpriced.size ?? 0,
+              }
             : {}),
         });
       });

@@ -30,6 +30,7 @@ import { OverrideRepository } from '../modules/rbac/override.repository';
 import { PartyRepository } from '../modules/parties/party.repository';
 import { PermissionRepository } from '../modules/rbac/permission.repository';
 import { PriceListRepository } from '../modules/sales/price-list.repository';
+import { ReceiptPriceRepository } from '../modules/costing/receipt-price.repository';
 import { ReceiptRepository } from '../modules/receipts/receipt.repository';
 import { ReclassificationRepository } from '../modules/stock/reclassification/reclassification.repository';
 import { RoleRepository } from '../modules/rbac/role.repository';
@@ -82,6 +83,7 @@ export const REPOSITORIES = [
   PartyRepository,
   PermissionRepository,
   PriceListRepository,
+  ReceiptPriceRepository,
   ReceiptRepository,
   ReclassificationRepository,
   RoleRepository,

@@ -89,7 +89,9 @@ export const ENUM_LABELS: { [E in EnumName]: Record<string, string> } = {
  * different document types (`RETURNED` is "sent back to the creator" on a receipt but "received
  * from the workshop" on outwork), so a shared flat label would show the wrong text for one of them.
  */
-export const DOCUMENT_STATUS_LABELS: { [T in keyof typeof DOCUMENT_STATUSES]: Record<(typeof DOCUMENT_STATUSES)[T][number], string> } = {
+export const DOCUMENT_STATUS_LABELS: {
+  [T in keyof typeof DOCUMENT_STATUSES]: Record<(typeof DOCUMENT_STATUSES)[T][number], string>;
+} = {
   RECEIPT: {
     DRAFT: 'مسودة',
     PENDING_CONFIRM: 'في انتظار التأكيد',
@@ -125,7 +127,12 @@ export const DOCUMENT_STATUS_LABELS: { [T in keyof typeof DOCUMENT_STATUSES]: Re
     CANCELLED: 'ملغي',
   },
   CUSTOMER_RETURN: { DRAFT: 'مسودة', POSTED: 'مرحّل', CANCELLED: 'ملغي' },
-  SUPPLIER_RETURN: { DRAFT: 'مسودة', PENDING_APPROVAL: 'في انتظار الاعتماد', POSTED: 'مرحّل', CANCELLED: 'ملغي' },
+  SUPPLIER_RETURN: {
+    DRAFT: 'مسودة',
+    PENDING_APPROVAL: 'في انتظار الاعتماد',
+    POSTED: 'مرحّل',
+    CANCELLED: 'ملغي',
+  },
   SCRAP: {
     DRAFT: 'مسودة',
     PENDING_APPROVAL: 'في انتظار الاعتماد',
@@ -196,6 +203,7 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   'receipts.return': 'إرجاع إذن استلام للمراجعة',
   'receipts.decide_shortage': 'البت في عجز الاستلام',
   'receipts.reverse': 'عكس إذن استلام',
+  'receipts.price': 'تسعير إذن استلام',
   'notifications.read': 'قراءة إشعار',
   super_admin_only: 'عملية للمالك فقط',
   'http.error': 'طلب فاشل',

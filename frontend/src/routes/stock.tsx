@@ -13,8 +13,9 @@ import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { ItemEditorsLocations } from './items-locations';
 import { useItemDetail } from '../components/item-editors';
+import { stockValue, unpricedNote } from '../components/stock-value';
 import { S } from '../i18n';
-import { formatDateTime, formatEgp, formatNumber, formatQty } from '../lib/format';
+import { formatDateTime, formatNumber, formatQty } from '../lib/format';
 import { useCategories, useTree } from '../lib/master-data';
 import { useName } from '../lib/name';
 import {
@@ -122,7 +123,7 @@ export function StockRoute() {
             header: t().cols.value,
             num: true,
             sortValue: (r: StockRow) => Number(r.value ?? 0),
-            cell: (r: StockRow) => (hasValue(r.value) ? formatEgp(Number(r.value)) : ''),
+            cell: (r: StockRow) => (hasValue(r.value) ? stockValue(r.value, r.valueComplete) : ''),
           } as Col<StockRow>,
         ]
       : []),
@@ -146,13 +147,16 @@ export function StockRoute() {
               <KpiCard
                 key={v.factoryId}
                 label={name(v)}
-                value={formatEgp(Number(v.value))}
-                note={v.valueComplete === false ? t().drawer.valueNote : undefined}
+                value={stockValue(v.value, v.valueComplete)}
+                note={unpricedNote(v.unpricedItems)}
               />
             ))}
           <KpiCard
             label={t().shownValue}
-            value={formatEgp(shown)}
+            value={stockValue(
+              shown,
+              (data?.factoryValues ?? []).every((v) => v.valueComplete !== false),
+            )}
             note={t().nItems(formatNumber(total))}
           />
         </KpiRow>
@@ -284,7 +288,9 @@ function ItemDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               </td>
               <td className="num">{formatNumber(b.rollCount)}</td>
               {showValue && (
-                <td className="num">{hasValue(b.value) ? formatEgp(Number(b.value)) : ''}</td>
+                <td className="num">
+                  {hasValue(b.value) ? stockValue(b.value, b.valueComplete) : ''}
+                </td>
               )}
             </tr>
           ))}
@@ -418,7 +424,7 @@ function BaseDrawer({ row, onClose }: { row: StockRow; onClose: () => void }) {
             { label: t().cols.variants, value: formatNumber(row.variants ?? colors.length) },
             { label: t().cols.rolls, value: formatNumber(row.rollCount) },
             ...(hasValue(row.value)
-              ? [{ label: t().cols.value, value: formatEgp(Number(row.value)) }]
+              ? [{ label: t().cols.value, value: stockValue(row.value, row.valueComplete) }]
               : []),
           ]}
         />
@@ -458,7 +464,9 @@ function BaseDrawer({ row, onClose }: { row: StockRow; onClose: () => void }) {
                 </td>
                 <td className="num">{formatNumber(r.rollCount)}</td>
                 {showValue && (
-                  <td className="num">{hasValue(r.value) ? formatEgp(Number(r.value)) : ''}</td>
+                  <td className="num">
+                    {hasValue(r.value) ? stockValue(r.value, r.valueComplete) : ''}
+                  </td>
                 )}
               </tr>
             ))}

@@ -13,7 +13,7 @@ import { DelegationsRoute } from '../routes/admin/delegations';
 import { AuditRoute } from '../routes/admin/audit';
 import { DevUiRoute } from '../routes/dev-ui';
 import { DashboardRoute } from '../routes/dashboard';
-import { PricingRoute } from '../routes/mock/lists';
+import { PricingRoute } from '../routes/pricing';
 import { ReceiptsRoute } from '../routes/receipts';
 import { AdminPartiesRoute } from '../routes/admin/md/parties';
 import { ApprovalsRoute } from '../routes/approvals';

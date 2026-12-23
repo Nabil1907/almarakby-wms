@@ -375,7 +375,7 @@ export const ar = {
       ],
       pricing: [
         'تسعير الاستلامات',
-        'كل شحنة بتكلفتها لوحدها. السعر بيتسجل بعملة الفاتورة، والتكلفة بالجنيه بتتحسب من سعر صرف كل دفعة يوم دفعها',
+        'كل شحنة بتكلفتها لوحدها. اكتب سعر كل صنف بالجنيه، ومنه بتتحسب قيمة المخزون',
       ],
       sales: ['المبيعات', 'طلبات البيع وحالة كل طلب'],
       saleNew: [
@@ -450,6 +450,12 @@ export const ar = {
       printRollLabels: 'اطبع ليبلات الأتواب',
       approveDiffs: 'اعتمد الفروق',
       savePricing: 'احفظ التسعير',
+      priced: 'اتسعّر',
+      unitCost: 'تكلفة الوحدة',
+      receiptTotal: 'إجمالي الاستلام',
+      pricingInEgp: 'السعر بالجنيه لوحدة الشراء',
+      confirmPricing: (doc: string, total: string) =>
+        `هيتسجّل تسعير ${doc} بإجمالي ${total}، وقيمة المخزون هتتغير على أساسه.`,
       invoiceCurrency: 'التسعير بعملة الفاتورة',
       invoiceValue: 'قيمة الفاتورة',
       pricePerUnit: 'السعر لكل',
@@ -748,6 +754,8 @@ export const ar = {
     ownerAny: 'الكل',
     shownValue: 'قيمة المعروض',
     nItems: (n: string) => `${n} صنف`,
+    unpricedItems: (n: string) => `فيه ${n} صنف لسه من غير تكلفة`,
+    egp: (n: string) => `${n} ج`,
     cols: {
       code: 'الكود',
       item: 'الصنف',
@@ -819,7 +827,6 @@ export const ar = {
       colors: 'كل لون لوحده',
       total: 'الإجمالي',
       customerMaterial: 'خامة عميل',
-      valueNote: 'في أصناف لسه ملهاش تكلفة، فالقيمة ناقصة',
       docSummary: 'ملخص المستند',
       docMoves: 'حركات المستند',
     },

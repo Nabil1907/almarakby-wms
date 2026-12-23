@@ -48,6 +48,22 @@ export class CostLayerRepository extends BaseRepository {
     await this.db.costLayer.update({ where: { id }, data: { qtyRemaining } });
   }
 
+  /** The layers a document created for an item, in the order they were made. */
+  findCreatedBy(sourceDocumentId: string, itemId: string) {
+    return this.db.costLayer.findMany({
+      where: { sourceDocumentId, itemId },
+      orderBy: { sourceMovementId: 'asc' },
+    });
+  }
+
+  async setCost(ids: string[], unitCostEgp: string | null): Promise<number> {
+    const r = await this.db.costLayer.updateMany({
+      where: { id: { in: ids } },
+      data: { unitCostEgp },
+    });
+    return r.count;
+  }
+
   /** Prices the layers a receipt created; returns how many. */
   async setCostOfReceipt(
     sourceDocumentId: string,
@@ -65,7 +81,7 @@ export class CostLayerRepository extends BaseRepository {
   findOpenCompanyValues(warehouseIds: string[]) {
     return this.db.costLayer.findMany({
       where: { warehouseId: { in: warehouseIds }, ownerCustomerId: null, qtyRemaining: { gt: 0 } },
-      select: { warehouseId: true, qtyRemaining: true, unitCostEgp: true },
+      select: { itemId: true, warehouseId: true, qtyRemaining: true, unitCostEgp: true },
     });
   }
 

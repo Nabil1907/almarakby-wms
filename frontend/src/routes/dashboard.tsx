@@ -6,9 +6,10 @@ import { EmptyState } from '../components/empty-state';
 import { KpiCard, KpiRow } from '../components/kpi';
 import { useMoveCols } from '../components/move-cols';
 import { PageHeader } from '../components/page-header';
+import { stockValue, unpricedNote } from '../components/stock-value';
 import { S } from '../i18n';
 import { useAuth } from '../lib/auth-store';
-import { formatDateTime, formatEgp, formatNumber } from '../lib/format';
+import { formatDateTime, formatNumber } from '../lib/format';
 import { useName } from '../lib/name';
 import { useAnyPermission, usePermission, useScopes } from '../lib/permissions';
 import { useMyTasks, type MyTask } from '../lib/receipts';
@@ -93,7 +94,8 @@ export function DashboardRoute() {
             <KpiCard
               key={v.factoryId}
               label={S.stk.dash.factoryValue(name(v))}
-              value={formatEgp(Number(v.value))}
+              value={stockValue(v.value, v.valueComplete)}
+              note={unpricedNote(v.unpricedItems)}
               to="/stock"
             />
           ))}

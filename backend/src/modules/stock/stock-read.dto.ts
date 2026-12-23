@@ -1,4 +1,12 @@
-import { IsBoolean, IsBooleanString, IsEnum, IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+import {
+  IsBoolean,
+  IsBooleanString,
+  IsEnum,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+} from 'class-validator';
 import { RollStatus } from '@prisma/client';
 import { PriceField } from '../../common/decorators';
 import { ListQuery } from '../../common/list-query';
@@ -8,7 +16,10 @@ import { ListQuery } from '../../common/list-query';
  * carries a cost or a value is built with `make(Class, data)`; the @PriceField() properties disappear
  * from the JSON unless the caller holds `prices.view` in the object's warehouse/factory scope.
  */
-export const make = <T extends object>(Cls: new () => T, data: Partial<T> & Record<string, unknown>): T => Object.assign(new Cls(), data);
+export const make = <T extends object>(
+  Cls: new () => T,
+  data: Partial<T> & Record<string, unknown>,
+): T => Object.assign(new Cls(), data);
 
 // @response-dto
 export class StockRowDto {
@@ -20,6 +31,8 @@ export class StockRowDto {
 export class FactoryValueDto {
   factoryId!: string;
   @PriceField() value?: string;
+  @PriceField() valueComplete?: boolean;
+  @PriceField() unpricedItems?: number;
   [k: string]: unknown;
 }
 // @response-dto
@@ -27,6 +40,7 @@ export class WarehouseBalanceDto {
   warehouseId!: string;
   factoryId!: string;
   @PriceField() value?: string;
+  @PriceField() valueComplete?: boolean;
   [k: string]: unknown;
 }
 // @response-dto

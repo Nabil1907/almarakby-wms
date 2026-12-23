@@ -379,7 +379,7 @@ export const en: Dict = {
       ],
       pricing: [
         'Receipt pricing',
-        'Each shipment keeps its own cost. The price is recorded in the invoice currency, and the EGP cost is calculated from the exchange rate of each payment on the day it was paid',
+        'Each shipment keeps its own cost. Enter the price of each item in EGP; the stock value is worked out from it',
       ],
       sales: ['Sales', 'Sales orders and the status of each one'],
       saleNew: [
@@ -469,6 +469,12 @@ export const en: Dict = {
       printRollLabels: 'Print roll labels',
       approveDiffs: 'Approve the differences',
       savePricing: 'Save the pricing',
+      priced: 'Priced',
+      unitCost: 'Cost per unit',
+      receiptTotal: 'Receipt total',
+      pricingInEgp: 'Price in EGP per purchase unit',
+      confirmPricing: (doc: string, total: string) =>
+        `${doc} will be priced at ${total} in total, and the stock value will change with it.`,
       invoiceCurrency: 'Pricing in the invoice currency',
       invoiceValue: 'Invoice value',
       pricePerUnit: 'Price per',
@@ -771,6 +777,8 @@ export const en: Dict = {
     ownerAny: 'Any',
     shownValue: 'Value shown',
     nItems: (n: string) => `${n} items`,
+    unpricedItems: (n: string) => `${n} items still have no cost`,
+    egp: (n: string) => `EGP ${n}`,
     cols: {
       code: 'Code',
       item: 'Item',
@@ -842,7 +850,6 @@ export const en: Dict = {
       colors: 'Each color separately',
       total: 'Total',
       customerMaterial: 'Customer material',
-      valueNote: 'Some stock has no cost yet, so the value is incomplete',
       docSummary: 'Document summary',
       docMoves: 'Document movements',
     },
