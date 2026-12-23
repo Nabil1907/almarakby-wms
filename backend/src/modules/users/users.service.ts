@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { RequestContext } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
 import { hashPassword } from '../auth/password';
@@ -23,7 +23,8 @@ import type {
 const userView = {
   id: true,
   username: true,
-  fullNameAr: true, fullNameEn: true,
+  fullNameAr: true,
+  fullNameEn: true,
   preferredLanguage: true,
   phone: true,
   isActive: true,
@@ -49,7 +50,8 @@ const userView = {
 const auditView = {
   id: true,
   username: true,
-  fullNameAr: true, fullNameEn: true,
+  fullNameAr: true,
+  fullNameEn: true,
   preferredLanguage: true,
   phone: true,
   isActive: true,
@@ -62,7 +64,7 @@ const SELF = { code: 'CANNOT_EDIT_SELF', message: 'مينفعش تعدّل عل�
 @Injectable()
 export class UsersService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly audit: AuditService,
     private readonly auth: AuthService,
     private readonly perms: PermissionService,
@@ -98,20 +100,20 @@ export class UsersService {
         : {}),
     };
     const [items, total] = await Promise.all([
-      this.prisma.user.findMany({
+      this.tx.client.user.findMany({
         where,
         select: userView,
         orderBy: { fullNameAr: 'asc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
-      this.prisma.user.count({ where }),
+      this.tx.client.user.count({ where }),
     ]);
     return { items, total, page, pageSize };
   }
 
   async get(id: string) {
-    const user = await this.prisma.user.findUnique({ where: { id }, select: userView });
+    const user = await this.tx.client.user.findUnique({ where: { id }, select: userView });
     if (!user) throw new NotFoundException();
     return user;
   }
@@ -119,8 +121,8 @@ export class UsersService {
   async create(dto: CreateUserDto) {
     const passwordHash = await hashPassword(dto.temporaryPassword);
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const user = await tx.user.create({
+      return await this.tx.run(async () => {
+        const user = await this.tx.client.user.create({
           data: {
             username: dto.username,
             fullNameAr: dto.fullNameAr,
@@ -131,11 +133,14 @@ export class UsersService {
           },
           select: userView,
         });
-        await this.audit.record(tx, {
+        await this.audit.record({
           action: 'users.create',
           entityType: 'User',
           entityId: user.id,
-          after: await tx.user.findUnique({ where: { id: user.id }, select: auditView }),
+          after: await this.tx.client.user.findUnique({
+            where: { id: user.id },
+            select: auditView,
+          }),
         });
         return user;
       });
@@ -151,24 +156,30 @@ export class UsersService {
   }
 
   async update(id: string, dto: UpdateUserDto) {
-    return this.prisma.$transaction(async (tx) => {
-      const before = await this.mustFind(tx, id);
-      await tx.user.update({ where: { id }, data: { fullNameAr: dto.fullNameAr, fullNameEn: dto.fullNameEn, phone: dto.phone } });
-      const after = await tx.user.findUniqueOrThrow({ where: { id }, select: auditView });
-      await this.audit.record(tx, {
+    return this.tx.run(async () => {
+      const before = await this.mustFind(id);
+      await this.tx.client.user.update({
+        where: { id },
+        data: { fullNameAr: dto.fullNameAr, fullNameEn: dto.fullNameEn, phone: dto.phone },
+      });
+      const after = await this.tx.client.user.findUniqueOrThrow({
+        where: { id },
+        select: auditView,
+      });
+      await this.audit.record({
         action: 'users.update',
         entityType: 'User',
         entityId: id,
         before,
         after,
       });
-      return this.getWith(tx, id);
+      return this.getWith(id);
     });
   }
 
   async setActive(id: string, active: boolean) {
-    const result = await this.prisma.$transaction(async (tx) => {
-      const before = await this.mustFind(tx, id);
+    const result = await this.tx.run(async () => {
+      const before = await this.mustFind(id);
       if (!active && before.isSuperAdmin) {
         throw new ForbiddenException({
           code: 'SUPER_ADMIN_PROTECTED',
@@ -176,17 +187,17 @@ export class UsersService {
         });
       }
       if (!active && id === this.ctx.userId) throw new ForbiddenException(SELF);
-      await tx.user.update({ where: { id }, data: { isActive: active } });
+      await this.tx.client.user.update({ where: { id }, data: { isActive: active } });
       // A deactivated user loses every session immediately.
-      if (!active) await this.auth.revokeAllSessions(id, 'user_deactivated', tx);
-      await this.audit.record(tx, {
+      if (!active) await this.auth.revokeAllSessions(id, 'user_deactivated');
+      await this.audit.record({
         action: active ? 'users.activate' : 'users.deactivate',
         entityType: 'User',
         entityId: id,
         before,
         after: { ...before, isActive: active },
       });
-      return this.getWith(tx, id);
+      return this.getWith(id);
     });
     await this.perms.invalidate(id);
     return result;
@@ -194,14 +205,14 @@ export class UsersService {
 
   async resetPassword(id: string, dto: ResetPasswordDto) {
     const passwordHash = await hashPassword(dto.temporaryPassword);
-    await this.prisma.$transaction(async (tx) => {
-      const before = await this.mustFind(tx, id);
-      await tx.user.update({
+    await this.tx.run(async () => {
+      const before = await this.mustFind(id);
+      await this.tx.client.user.update({
         where: { id },
         data: { passwordHash, mustChangePassword: true, failedLoginCount: 0, lockedUntil: null },
       });
-      await this.auth.revokeAllSessions(id, 'password_reset', tx);
-      await this.audit.record(tx, {
+      await this.auth.revokeAllSessions(id, 'password_reset');
+      await this.audit.record({
         action: 'users.reset_password',
         entityType: 'User',
         entityId: id,
@@ -212,10 +223,10 @@ export class UsersService {
   }
 
   async revokeSessions(id: string) {
-    return this.prisma.$transaction(async (tx) => {
-      await this.mustFind(tx, id);
-      const count = await this.auth.revokeAllSessions(id, 'admin', tx);
-      await this.audit.record(tx, {
+    return this.tx.run(async () => {
+      await this.mustFind(id);
+      const count = await this.auth.revokeAllSessions(id, 'admin');
+      await this.audit.record({
         action: 'users.revoke_sessions',
         entityType: 'User',
         entityId: id,
@@ -228,13 +239,13 @@ export class UsersService {
 
   async assignRole(id: string, dto: AssignRoleDto) {
     if (id === this.ctx.userId) throw new ForbiddenException(SELF);
-    const row = await this.prisma.$transaction(async (tx) => {
-      await this.mustFind(tx, id);
-      const role = await tx.role.findUnique({ where: { id: dto.roleId } });
+    const row = await this.tx.run(async () => {
+      await this.mustFind(id);
+      const role = await this.tx.client.role.findUnique({ where: { id: dto.roleId } });
       if (!role)
         throw new NotFoundException({ code: 'ROLE_NOT_FOUND', message: 'الدور غير موجود' });
-      const scope = await this.scopeColumns(tx, dto);
-      const exists = await tx.userRole.findFirst({
+      const scope = await this.scopeColumns(dto);
+      const exists = await this.tx.client.userRole.findFirst({
         where: { userId: id, roleId: dto.roleId, scopeType: dto.scopeType, ...scope },
       });
       if (exists)
@@ -242,11 +253,11 @@ export class UsersService {
           code: 'ROLE_ALREADY_ASSIGNED',
           message: 'الدور ده متسجل للمستخدم بنفس النطاق',
         });
-      const created = await tx.userRole.create({
+      const created = await this.tx.client.userRole.create({
         data: { userId: id, roleId: dto.roleId, scopeType: dto.scopeType, ...scope },
         include: { role: { select: { code: true, nameAr: true, nameEn: true } } },
       });
-      await this.audit.record(tx, {
+      await this.audit.record({
         action: 'users.role_assign',
         entityType: 'UserRole',
         entityId: created.id,
@@ -268,14 +279,14 @@ export class UsersService {
 
   async removeRole(id: string, userRoleId: string) {
     if (id === this.ctx.userId) throw new ForbiddenException(SELF);
-    await this.prisma.$transaction(async (tx) => {
-      const row = await tx.userRole.findFirst({
+    await this.tx.run(async () => {
+      const row = await this.tx.client.userRole.findFirst({
         where: { id: userRoleId, userId: id },
         include: { role: { select: { code: true } } },
       });
       if (!row) throw new NotFoundException();
-      await tx.userRole.delete({ where: { id: userRoleId } });
-      await this.audit.record(tx, {
+      await this.tx.client.userRole.delete({ where: { id: userRoleId } });
+      await this.audit.record({
         action: 'users.role_remove',
         entityType: 'UserRole',
         entityId: userRoleId,
@@ -293,27 +304,27 @@ export class UsersService {
     await this.perms.invalidate(id);
   }
 
-  private async scopeColumns(tx: Prisma.TransactionClient, dto: AssignRoleDto) {
+  private async scopeColumns(dto: AssignRoleDto) {
     if (dto.scopeType === 'ALL') return { factoryId: null, warehouseId: null };
     if (dto.scopeType === 'FACTORY') {
-      const f = await tx.factory.findUnique({ where: { id: dto.factoryId! } });
+      const f = await this.tx.client.factory.findUnique({ where: { id: dto.factoryId! } });
       if (!f)
         throw new BadRequestException({ code: 'FACTORY_NOT_FOUND', message: 'المصنع غير موجود' });
       return { factoryId: f.id, warehouseId: null };
     }
-    const w = await tx.warehouse.findUnique({ where: { id: dto.warehouseId! } });
+    const w = await this.tx.client.warehouse.findUnique({ where: { id: dto.warehouseId! } });
     if (!w)
       throw new BadRequestException({ code: 'WAREHOUSE_NOT_FOUND', message: 'المخزن غير موجود' });
     return { factoryId: w.factoryId, warehouseId: w.id };
   }
 
-  private async mustFind(tx: Prisma.TransactionClient, id: string) {
-    const user = await tx.user.findUnique({ where: { id }, select: auditView });
+  private async mustFind(id: string) {
+    const user = await this.tx.client.user.findUnique({ where: { id }, select: auditView });
     if (!user) throw new NotFoundException();
     return user;
   }
 
-  private getWith(tx: Prisma.TransactionClient, id: string) {
-    return tx.user.findUniqueOrThrow({ where: { id }, select: userView });
+  private getWith(id: string) {
+    return this.tx.client.user.findUniqueOrThrow({ where: { id }, select: userView });
   }
 }

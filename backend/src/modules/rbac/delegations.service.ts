@@ -8,7 +8,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import { isPermissionKey } from '../../common/permissions';
 import { RequestContext } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
 import type { CreateDelegationDto } from './rbac.dto';
@@ -30,14 +30,14 @@ const view = {
 @Injectable()
 export class DelegationsService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly audit: AuditService,
     private readonly perms: PermissionService,
     private readonly ctx: RequestContext,
   ) {}
 
   candidates(selfId: string) {
-    return this.prisma.user.findMany({
+    return this.tx.client.user.findMany({
       where: { isActive: true, isSuperAdmin: false, id: { not: selfId } },
       select: { id: true, fullNameAr: true, fullNameEn: true, username: true },
       orderBy: { fullNameAr: 'asc' },
@@ -46,7 +46,7 @@ export class DelegationsService {
 
   /** Active and upcoming (not revoked, not yet ended). */
   list() {
-    return this.prisma.delegation.findMany({
+    return this.tx.client.delegation.findMany({
       where: { revokedAt: null, validTo: { gt: new Date() } },
       select: view,
       orderBy: { validFrom: 'desc' },
@@ -104,8 +104,8 @@ export class DelegationsService {
       });
     }
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      const to = await tx.user.findUnique({ where: { id: dto.toUserId } });
+    const created = await this.tx.run(async () => {
+      const to = await this.tx.client.user.findUnique({ where: { id: dto.toUserId } });
       if (!to || !to.isActive)
         throw new BadRequestException({
           code: 'USER_NOT_FOUND',
@@ -116,7 +116,7 @@ export class DelegationsService {
           code: 'SUPER_ADMIN_PROTECTED',
           message: 'المالك عنده كل الصلاحيات أصلًا',
         });
-      const delegation = await tx.delegation.create({
+      const delegation = await this.tx.client.delegation.create({
         data: {
           fromUserId,
           toUserId: dto.toUserId,
@@ -126,7 +126,7 @@ export class DelegationsService {
           createdById: fromUserId,
         },
       });
-      await tx.userPermissionOverride.createMany({
+      await this.tx.client.userPermissionOverride.createMany({
         data: rows.map((r) => ({
           userId: dto.toUserId,
           permissionKey: r.key,
@@ -141,7 +141,7 @@ export class DelegationsService {
           delegationId: delegation.id,
         })),
       });
-      await this.audit.record(tx, {
+      await this.audit.record({
         action: 'permissions.delegate',
         entityType: 'Delegation',
         entityId: delegation.id,
@@ -155,7 +155,10 @@ export class DelegationsService {
           reason: dto.reason,
         },
       });
-      return tx.delegation.findUniqueOrThrow({ where: { id: delegation.id }, select: view });
+      return this.tx.client.delegation.findUniqueOrThrow({
+        where: { id: delegation.id },
+        select: view,
+      });
     });
     await this.perms.invalidate(dto.toUserId);
     return created;
@@ -164,8 +167,8 @@ export class DelegationsService {
   async revoke(id: string) {
     const actorId = this.ctx.requireUserId();
     let toUserId = '';
-    const result = await this.prisma.$transaction(async (tx) => {
-      const d = await tx.delegation.findUnique({
+    const result = await this.tx.run(async () => {
+      const d = await this.tx.client.delegation.findUnique({
         where: { id },
         include: { overrides: { select: { id: true, permissionKey: true } } },
       });
@@ -174,19 +177,22 @@ export class DelegationsService {
         throw new ConflictException({ code: 'ALREADY_REVOKED', message: 'التفويض ملغي قبل كده' });
       toUserId = d.toUserId;
       const now = new Date();
-      await tx.delegation.update({ where: { id }, data: { revokedAt: now, revokedById: actorId } });
-      await tx.userPermissionOverride.updateMany({
+      await this.tx.client.delegation.update({
+        where: { id },
+        data: { revokedAt: now, revokedById: actorId },
+      });
+      await this.tx.client.userPermissionOverride.updateMany({
         where: { delegationId: id, revokedAt: null },
         data: { revokedAt: now, revokedById: actorId, validTo: now },
       });
-      await this.audit.record(tx, {
+      await this.audit.record({
         action: 'permissions.delegation_revoke',
         entityType: 'Delegation',
         entityId: id,
         before: { revokedAt: null, permissionKeys: d.overrides.map((o) => o.permissionKey).sort() },
         after: { revokedAt: now },
       });
-      return tx.delegation.findUniqueOrThrow({ where: { id }, select: view });
+      return this.tx.client.delegation.findUniqueOrThrow({ where: { id }, select: view });
     });
     await this.perms.invalidate(toUserId);
     return result;

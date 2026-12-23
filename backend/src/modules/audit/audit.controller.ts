@@ -27,7 +27,7 @@ import {
 import ExcelJS from 'exceljs';
 import { RequirePermission, SuperAdminOnly } from '../../common/decorators';
 import { ENUM_LABELS } from '../../common/labels.ar';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditVerifyJob } from './audit-verify.job';
 import { AuditService, type AuditFilter } from './audit.service';
 
@@ -69,7 +69,7 @@ const toFilter = (q: AuditFilterDto): AuditFilter => ({
 export class AuditController {
   constructor(
     private readonly audit: AuditService,
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly verifyJob: AuditVerifyJob,
   ) {}
 
@@ -83,7 +83,7 @@ export class AuditController {
   @Get('actors')
   @RequirePermission('audit.view')
   actors() {
-    return this.prisma.user.findMany({
+    return this.tx.client.user.findMany({
       select: { id: true, fullNameAr: true, fullNameEn: true, username: true },
       orderBy: { fullNameAr: 'asc' },
     });
@@ -149,7 +149,8 @@ export class AuditController {
       return { queued: true, jobId };
     }
     if (q.from || q.to) {
-      if (!q.from || !q.to) throw new BadRequestException({ code: 'RANGE_REQUIRED', message: 'لازم from و to معًا' });
+      if (!q.from || !q.to)
+        throw new BadRequestException({ code: 'RANGE_REQUIRED', message: 'لازم from و to معًا' });
       return this.audit.verifyRange(BigInt(q.from), BigInt(q.to));
     }
     return this.audit.verifyIncremental();

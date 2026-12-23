@@ -18,7 +18,7 @@ import {
   type ScopeRequirement,
 } from '../../common/decorators';
 import { RequestContext, type AppRequest } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { verifyAccessToken } from '../auth/tokens';
 import { PermissionService } from './permission.service';
@@ -43,7 +43,7 @@ export const FORBIDDEN_BODY = {
 export class PermissionGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly perms: PermissionService,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
@@ -97,7 +97,7 @@ export class PermissionGuard implements CanActivate {
     const payload = token ? verifyAccessToken(this.env.JWT_ACCESS_SECRET, token) : null;
     if (!payload) throw new UnauthorizedException();
 
-    const session = await this.prisma.session.findUnique({
+    const session = await this.tx.client.session.findUnique({
       where: { id: payload.sid },
       select: {
         revokedAt: true,

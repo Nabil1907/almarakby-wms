@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { PermissionService } from '../rbac/permission.service';
 import { docNoOf } from '../stock/stock-view';
 import type { TaskItem, TaskProvider } from '../tasks/task.types';
@@ -8,7 +8,7 @@ import type { TaskItem, TaskProvider } from '../tasks/task.types';
 @Injectable()
 export class FinishedIssueTaskProvider implements TaskProvider {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly perms: PermissionService,
   ) {}
 
@@ -19,7 +19,7 @@ export class FinishedIssueTaskProvider implements TaskProvider {
     const factoryIds = new Set(scopes.filter((s) => s.type === 'FACTORY').map((s) => s.factoryId!));
     if (!allFactories && factoryIds.size === 0) return [];
 
-    const docs = await this.prisma.document.findMany({
+    const docs = await this.tx.client.document.findMany({
       where: {
         type: 'FINISHED_ISSUE',
         status: 'POSTED',

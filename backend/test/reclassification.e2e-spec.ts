@@ -33,12 +33,24 @@ describe('reclassification (e2e)', () => {
   }
   async function receiveUnknownRoll(itemId: string, warehouseId: string, actualLength: string) {
     const doc = await world.doc('RECEIPT');
-    const [roll] = await h.tx((tx) => h.engine.receiveRolls(tx, { documentId: doc.id, warehouseId, itemId, rolls: [{ actualLength: new Decimal(actualLength) }], userId: world.userId }));
+    const [roll] = await h.tx(() =>
+      h.engine.receiveRolls({
+        documentId: doc.id,
+        warehouseId,
+        itemId,
+        rolls: [{ actualLength: new Decimal(actualLength) }],
+        userId: world.userId,
+      }),
+    );
     await h.prisma.roll.update({ where: { id: roll.id }, data: { ownerUnknown: true } });
     return roll;
   }
   async function decide(id: string, decision: 'APPROVED' | 'REJECTED' = 'APPROVED') {
-    return http(app).post(`/reclassifications/${id}/decide`).set(approver.auth).send({ decision }).expect(200);
+    return http(app)
+      .post(`/reclassifications/${id}/decide`)
+      .set(approver.auth)
+      .send({ decision })
+      .expect(200);
   }
 
   it('an unclassified roll counts in the unclassified KPI and not in the priced stock value', async () => {
@@ -50,7 +62,11 @@ describe('reclassification (e2e)', () => {
     const kpi = await http(app).get('/stock/unclassified').set(owner.auth).expect(200);
     expect(kpi.body.rolls).toBeGreaterThanOrEqual(1);
 
-    const rolls = await http(app).get('/rolls').query({ warehouseId: wh.id, owner: 'unknown' }).set(owner.auth).expect(200);
+    const rolls = await http(app)
+      .get('/rolls')
+      .query({ warehouseId: wh.id, owner: 'unknown' })
+      .set(owner.auth)
+      .expect(200);
     expect(rolls.body.items).toHaveLength(1);
     expect(rolls.body.items[0]).toMatchObject({ ownerUnknown: true });
   });
@@ -64,21 +80,33 @@ describe('reclassification (e2e)', () => {
     const create = await http(app)
       .post('/reclassifications')
       .set(owner.auth)
-      .send({ factoryId: world.f1.id, warehouseId: wh.id, lines: [{ fromItemId: fromItem.id, toItemId: toItem.id, rollId: roll.id, reason: 'عرفنا المالك' }] })
+      .send({
+        factoryId: world.f1.id,
+        warehouseId: wh.id,
+        lines: [
+          { fromItemId: fromItem.id, toItemId: toItem.id, rollId: roll.id, reason: 'عرفنا المالك' },
+        ],
+      })
       .expect(201);
     expect(create.body.status).toBe('PENDING_APPROVAL');
 
     const posted = await decide(create.body.id);
     expect(posted.body.status).toBe('POSTED');
 
-    const fromBalance = await h.prisma.stockBalance.findFirst({ where: { itemId: fromItem.id, warehouseId: wh.id } });
+    const fromBalance = await h.prisma.stockBalance.findFirst({
+      where: { itemId: fromItem.id, warehouseId: wh.id },
+    });
     expect(Number(fromBalance?.qty ?? 0)).toBe(0);
-    const toBalance = await h.prisma.stockBalance.findFirst({ where: { itemId: toItem.id, warehouseId: wh.id } });
+    const toBalance = await h.prisma.stockBalance.findFirst({
+      where: { itemId: toItem.id, warehouseId: wh.id },
+    });
     expect(Number(toBalance?.qty ?? 0)).toBe(30);
 
     const oldRoll = await h.prisma.roll.findUnique({ where: { id: roll.id } });
     expect(oldRoll?.status).toBe('CONSUMED');
-    const newRoll = await h.prisma.roll.findFirst({ where: { itemId: toItem.id, warehouseId: wh.id } });
+    const newRoll = await h.prisma.roll.findFirst({
+      where: { itemId: toItem.id, warehouseId: wh.id },
+    });
     expect(newRoll?.remainingLength.toString()).toBe('30');
     expect(newRoll?.ownerUnknown).toBe(false);
 
@@ -91,18 +119,36 @@ describe('reclassification (e2e)', () => {
     const toItem = await world.item('accessory');
     const wh = await world.warehouse('ACCESSORY', new Date('2020-01-01'), 'K3');
     const doc = await world.doc('RECEIPT');
-    await h.tx((tx) => h.engine.receiveQty(tx, { documentId: doc.id, warehouseId: wh.id, itemId: fromItem.id, qty: new Decimal('12'), userId: world.userId }));
+    await h.tx(() =>
+      h.engine.receiveQty({
+        documentId: doc.id,
+        warehouseId: wh.id,
+        itemId: fromItem.id,
+        qty: new Decimal('12'),
+        userId: world.userId,
+      }),
+    );
 
     const create = await http(app)
       .post('/reclassifications')
       .set(owner.auth)
-      .send({ factoryId: world.f1.id, warehouseId: wh.id, lines: [{ fromItemId: fromItem.id, toItemId: toItem.id, qty: '12', reason: 'تركي مش صيني' }] })
+      .send({
+        factoryId: world.f1.id,
+        warehouseId: wh.id,
+        lines: [
+          { fromItemId: fromItem.id, toItemId: toItem.id, qty: '12', reason: 'تركي مش صيني' },
+        ],
+      })
       .expect(201);
     await decide(create.body.id);
 
-    const fromBalance = await h.prisma.stockBalance.findFirst({ where: { itemId: fromItem.id, warehouseId: wh.id } });
+    const fromBalance = await h.prisma.stockBalance.findFirst({
+      where: { itemId: fromItem.id, warehouseId: wh.id },
+    });
     expect(Number(fromBalance?.qty ?? 0)).toBe(0);
-    const toBalance = await h.prisma.stockBalance.findFirst({ where: { itemId: toItem.id, warehouseId: wh.id } });
+    const toBalance = await h.prisma.stockBalance.findFirst({
+      where: { itemId: toItem.id, warehouseId: wh.id },
+    });
     expect(Number(toBalance?.qty ?? 0)).toBe(12);
   });
 
@@ -117,7 +163,11 @@ describe('reclassification (e2e)', () => {
     await http(app)
       .post('/reclassifications')
       .set(keeperAuth.auth)
-      .send({ factoryId: world.f1.id, warehouseId: wh.id, lines: [{ fromItemId: fromItem.id, toItemId: toItem.id, rollId: roll.id }] })
+      .send({
+        factoryId: world.f1.id,
+        warehouseId: wh.id,
+        lines: [{ fromItemId: fromItem.id, toItemId: toItem.id, rollId: roll.id }],
+      })
       .expect(403);
   });
 
@@ -128,7 +178,11 @@ describe('reclassification (e2e)', () => {
     await http(app)
       .post('/reclassifications')
       .set(owner.auth)
-      .send({ factoryId: world.f1.id, warehouseId: wh.id, lines: [{ fromItemId: item.id, toItemId: item.id, rollId: roll.id }] })
+      .send({
+        factoryId: world.f1.id,
+        warehouseId: wh.id,
+        lines: [{ fromItemId: item.id, toItemId: item.id, rollId: roll.id }],
+      })
       .expect(400);
   });
 });

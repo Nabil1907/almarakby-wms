@@ -5,7 +5,7 @@ import { formatSeriesNo } from '../../common/document-number';
 import { fabricOwnerLabel } from '../../common/fabric-code';
 import { sizeGridFor } from '../../common/size-grid';
 import { RequestContext } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { ApprovalService } from '../approvals/approval.service';
 import { AuditService } from '../audit/audit.service';
 import { DocumentPdfService } from '../documents/document-pdf.service';
@@ -15,7 +15,12 @@ import { AccessService } from '../rbac/access.service';
 import { SettingsService } from '../settings/settings.service';
 import { StockEngine } from '../stock/stock.engine';
 import { docNoOf } from '../stock/stock-view';
-import type { CreateTransferDto, DecideTransferDto, ReceiveTransferDto, ResolveTransferDiffDto } from './transfers.dto';
+import type {
+  CreateTransferDto,
+  DecideTransferDto,
+  ReceiveTransferDto,
+  ResolveTransferDiffDto,
+} from './transfers.dto';
 
 const INCLUDE = {
   factory: true,
@@ -25,7 +30,15 @@ const INCLUDE = {
   createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
   lines: {
     include: {
-      item: { include: { base: { include: { category: true } }, color: true, customer: true, design: true, parentItem: { include: { base: true } } } },
+      item: {
+        include: {
+          base: { include: { category: true } },
+          color: true,
+          customer: true,
+          design: true,
+          parentItem: { include: { base: true } },
+        },
+      },
       rolls: { include: { roll: true } },
     },
   },
@@ -46,7 +59,7 @@ function parseDriverVehicle(notes: string | null): { driver?: string; vehicle?: 
 @Injectable()
 export class TransfersService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -58,35 +71,71 @@ export class TransfersService {
   ) {}
 
   async list(q: { factoryId?: string; status?: string }) {
-    await this.access.require('transfers.create', q.factoryId ? { factoryId: q.factoryId } : undefined);
-    const where = { type: 'TRANSFER' as const, ...(q.factoryId ? { factoryId: q.factoryId } : {}), ...(q.status ? { status: q.status } : {}) };
-    const items = await this.prisma.document.findMany({ where, include: INCLUDE, orderBy: { createdAt: 'desc' }, take: 50 });
+    await this.access.require(
+      'transfers.create',
+      q.factoryId ? { factoryId: q.factoryId } : undefined,
+    );
+    const where = {
+      type: 'TRANSFER' as const,
+      ...(q.factoryId ? { factoryId: q.factoryId } : {}),
+      ...(q.status ? { status: q.status } : {}),
+    };
+    const items = await this.tx.client.document.findMany({
+      where,
+      include: INCLUDE,
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
     return items.map((d) => ({ ...d, docNo: docNoOf(d) }));
   }
 
   async get(id: string) {
     const doc = await this.load(id);
-    await this.access.require('transfers.create', { factoryId: doc.factoryId, warehouseId: doc.warehouseId ?? undefined });
+    await this.access.require('transfers.create', {
+      factoryId: doc.factoryId,
+      warehouseId: doc.warehouseId ?? undefined,
+    });
     return { ...doc, docNo: docNoOf(doc) };
   }
 
   private async load(id: string) {
-    const doc = await this.prisma.document.findUnique({ where: { id }, include: INCLUDE });
+    const doc = await this.tx.client.document.findUnique({ where: { id }, include: INCLUDE });
     if (!doc || doc.type !== 'TRANSFER') throw notFound('المستند غير موجود', 'Document not found');
     return doc;
   }
 
   async create(dto: CreateTransferDto) {
     const userId = this.ctx.requireUserId();
-    await this.access.require('transfers.create', { factoryId: dto.factoryId, warehouseId: dto.warehouseId });
-    if (dto.lines.length === 0) throw badRequest('NO_LINES', 'لازم سطر واحد على الأقل', undefined, 'At least one line is required');
-    if (dto.warehouseId === dto.toWarehouseId) throw badRequest('SAME_WAREHOUSE', 'لازم المخزن المرسل والمستقبِل يكونوا مختلفين', undefined, 'The source and destination warehouses must differ');
+    await this.access.require('transfers.create', {
+      factoryId: dto.factoryId,
+      warehouseId: dto.warehouseId,
+    });
+    if (dto.lines.length === 0)
+      throw badRequest(
+        'NO_LINES',
+        'لازم سطر واحد على الأقل',
+        undefined,
+        'At least one line is required',
+      );
+    if (dto.warehouseId === dto.toWarehouseId)
+      throw badRequest(
+        'SAME_WAREHOUSE',
+        'لازم المخزن المرسل والمستقبِل يكونوا مختلفين',
+        undefined,
+        'The source and destination warehouses must differ',
+      );
 
-    const extra = [dto.driver ? `السائق: ${dto.driver}` : null, dto.vehicle ? `السيارة: ${dto.vehicle}` : null, dto.notes].filter(Boolean).join(' — ');
+    const extra = [
+      dto.driver ? `السائق: ${dto.driver}` : null,
+      dto.vehicle ? `السيارة: ${dto.vehicle}` : null,
+      dto.notes,
+    ]
+      .filter(Boolean)
+      .join(' — ');
 
-    return this.prisma.$transaction(async (tx) => {
-      const { number, year } = await this.numbering.next(tx, dto.factoryId, 'TRANSFER');
-      const doc = await tx.document.create({
+    return this.tx.run(async () => {
+      const { number, year } = await this.numbering.next(dto.factoryId, 'TRANSFER');
+      const doc = await this.tx.client.document.create({
         data: {
           type: 'TRANSFER',
           factoryId: dto.factoryId,
@@ -103,28 +152,63 @@ export class TransfersService {
       });
       for (let i = 0; i < dto.lines.length; i++) {
         const l = dto.lines[i];
-        const line = await tx.documentLine.create({ data: { documentId: doc.id, lineNo: i + 1, itemId: l.itemId, qtySent: l.qty ?? null } });
-        if (l.rollId) await tx.documentLineRoll.create({ data: { lineId: line.id, rollId: l.rollId } });
+        const line = await this.tx.client.documentLine.create({
+          data: { documentId: doc.id, lineNo: i + 1, itemId: l.itemId, qtySent: l.qty ?? null },
+        });
+        if (l.rollId)
+          await this.tx.client.documentLineRoll.create({
+            data: { lineId: line.id, rollId: l.rollId },
+          });
       }
-      const approval = await this.approvals.request(tx, { documentId: doc.id, docType: 'TRANSFER', factoryId: dto.factoryId });
+      const approval = await this.approvals.request({
+        documentId: doc.id,
+        docType: 'TRANSFER',
+        factoryId: dto.factoryId,
+      });
       const status = approval ? 'PENDING_APPROVAL' : 'DRAFT';
-      if (approval) await tx.document.update({ where: { id: doc.id }, data: { status } });
-      await this.audit.record(tx, { action: 'transfers.create', entityType: 'Document', entityId: doc.id, factoryId: dto.factoryId, before: null, after: { docNo: `${year}/${number}`, status } });
-      return this.full(tx, doc.id);
+      if (approval)
+        await this.tx.client.document.update({ where: { id: doc.id }, data: { status } });
+      await this.audit.record({
+        action: 'transfers.create',
+        entityType: 'Document',
+        entityId: doc.id,
+        factoryId: dto.factoryId,
+        before: null,
+        after: { docNo: `${year}/${number}`, status },
+      });
+      return this.full(doc.id);
     });
   }
 
   async decide(id: string, dto: DecideTransferDto) {
     const doc = await this.load(id);
-    if (doc.status !== 'PENDING_APPROVAL') throw badRequest('NOT_PENDING', 'المستند ليس في انتظار الاعتماد', { status: doc.status }, 'The document is not awaiting approval');
+    if (doc.status !== 'PENDING_APPROVAL')
+      throw badRequest(
+        'NOT_PENDING',
+        'المستند ليس في انتظار الاعتماد',
+        { status: doc.status },
+        'The document is not awaiting approval',
+      );
     const approval = doc.approvals[0];
-    if (!approval || approval.decision !== 'PENDING') throw notFound('لا يوجد طلب اعتماد مفتوح لهذا المستند', 'No open approval for this document');
-    return this.prisma.$transaction(async (tx) => {
-      await this.approvals.decide(tx, { approvalId: approval.id, decision: dto.decision, reason: dto.reason ?? null });
+    if (!approval || approval.decision !== 'PENDING')
+      throw notFound('لا يوجد طلب اعتماد مفتوح لهذا المستند', 'No open approval for this document');
+    return this.tx.run(async () => {
+      await this.approvals.decide({
+        approvalId: approval.id,
+        decision: dto.decision,
+        reason: dto.reason ?? null,
+      });
       const status = dto.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED';
-      const after = await tx.document.update({ where: { id }, data: { status } });
-      await this.audit.record(tx, { action: 'transfers.approve', entityType: 'Document', entityId: id, factoryId: doc.factoryId, before: { status: doc.status }, after: { status: after.status } });
-      return this.full(tx, id);
+      const after = await this.tx.client.document.update({ where: { id }, data: { status } });
+      await this.audit.record({
+        action: 'transfers.approve',
+        entityType: 'Document',
+        entityId: id,
+        factoryId: doc.factoryId,
+        before: { status: doc.status },
+        after: { status: after.status },
+      });
+      return this.full(id);
     });
   }
 
@@ -132,15 +216,42 @@ export class TransfersService {
   async send(id: string) {
     const userId = this.ctx.requireUserId();
     const doc = await this.load(id);
-    await this.access.require('transfers.send', { factoryId: doc.factoryId, warehouseId: doc.warehouseId ?? undefined });
-    if (doc.status !== 'DRAFT' && doc.status !== 'APPROVED') throw badRequest('NOT_READY_TO_SEND', 'المستند مش جاهز للإرسال', { status: doc.status }, 'The document is not ready to send');
-    return this.prisma.$transaction(async (tx) => {
-      const rollIds = doc.lines.flatMap((l) => l.rolls.map((r) => r.rollId).filter((x): x is string => !!x));
-      const items = doc.lines.filter((l) => l.qtySent != null).map((l) => ({ itemId: l.itemId, warehouseId: doc.warehouseId!, qty: new Decimal(l.qtySent!) }));
-      await this.stock.startTransit(tx, { documentId: id, rollIds, items, userId });
-      const after = await tx.document.update({ where: { id }, data: { status: 'SENT' } });
-      await this.audit.record(tx, { action: 'transfers.send', entityType: 'Document', entityId: id, factoryId: doc.factoryId, before: { status: doc.status }, after: { status: after.status } });
-      return this.full(tx, id);
+    await this.access.require('transfers.send', {
+      factoryId: doc.factoryId,
+      warehouseId: doc.warehouseId ?? undefined,
+    });
+    if (doc.status !== 'DRAFT' && doc.status !== 'APPROVED')
+      throw badRequest(
+        'NOT_READY_TO_SEND',
+        'المستند مش جاهز للإرسال',
+        { status: doc.status },
+        'The document is not ready to send',
+      );
+    return this.tx.run(async () => {
+      const rollIds = doc.lines.flatMap((l) =>
+        l.rolls.map((r) => r.rollId).filter((x): x is string => !!x),
+      );
+      const items = doc.lines
+        .filter((l) => l.qtySent != null)
+        .map((l) => ({
+          itemId: l.itemId,
+          warehouseId: doc.warehouseId!,
+          qty: new Decimal(l.qtySent!),
+        }));
+      await this.stock.startTransit({ documentId: id, rollIds, items, userId });
+      const after = await this.tx.client.document.update({
+        where: { id },
+        data: { status: 'SENT' },
+      });
+      await this.audit.record({
+        action: 'transfers.send',
+        entityType: 'Document',
+        entityId: id,
+        factoryId: doc.factoryId,
+        before: { status: doc.status },
+        after: { status: after.status },
+      });
+      return this.full(id);
     });
   }
 
@@ -150,31 +261,65 @@ export class TransfersService {
     const doc = await this.load(id);
     // Scoped to the destination warehouse's own factory, not the transfer's source factory — the
     // receiving manager at the other factory is the one confirming arrival, not the sender.
-    await this.access.require('transfers.receive', { factoryId: doc.toWarehouse?.factoryId ?? doc.factoryId, warehouseId: doc.toWarehouseId ?? undefined });
-    if (doc.status !== 'SENT' && doc.status !== 'RECEIVED_WITH_DIFF') throw badRequest('NOT_READY_TO_RECEIVE', 'المستند مش في الطريق', { status: doc.status }, 'The document is not in transit');
+    await this.access.require('transfers.receive', {
+      factoryId: doc.toWarehouse?.factoryId ?? doc.factoryId,
+      warehouseId: doc.toWarehouseId ?? undefined,
+    });
+    if (doc.status !== 'SENT' && doc.status !== 'RECEIVED_WITH_DIFF')
+      throw badRequest(
+        'NOT_READY_TO_RECEIVE',
+        'المستند مش في الطريق',
+        { status: doc.status },
+        'The document is not in transit',
+      );
 
-    return this.prisma.$transaction(async (tx) => {
-      const result = await this.stock.endTransit(tx, {
+    return this.tx.run(async () => {
+      const result = await this.stock.endTransit({
         documentId: id,
         toWarehouseId: doc.toWarehouseId!,
         received: {
-          rolls: dto.rolls?.map((r) => ({ rollId: r.rollId, receivedLength: r.receivedLength ? new Decimal(r.receivedLength) : undefined, locationId: r.locationId })),
+          rolls: dto.rolls?.map((r) => ({
+            rollId: r.rollId,
+            receivedLength: r.receivedLength ? new Decimal(r.receivedLength) : undefined,
+            locationId: r.locationId,
+          })),
           items: dto.items?.map((i) => ({ itemId: i.itemId, qty: new Decimal(i.qty) })),
         },
         userId,
       });
       for (const r of dto.rolls ?? []) {
-        await tx.documentLineRoll.updateMany({ where: { lineId: { in: doc.lines.map((l) => l.id) }, rollId: r.rollId }, data: { receivedLength: r.receivedLength ?? null, sentLength: result.arrivedRolls.find((x) => x.id === r.rollId)?.remainingLength } });
+        await this.tx.client.documentLineRoll.updateMany({
+          where: { lineId: { in: doc.lines.map((l) => l.id) }, rollId: r.rollId },
+          data: {
+            receivedLength: r.receivedLength ?? null,
+            sentLength: result.arrivedRolls.find((x) => x.id === r.rollId)?.remainingLength,
+          },
+        });
       }
       for (const i of dto.items ?? []) {
         const line = doc.lines.find((l) => l.itemId === i.itemId);
-        if (line) await tx.documentLine.update({ where: { id: line.id }, data: { qtyReceived: i.qty } });
+        if (line)
+          await this.tx.client.documentLine.update({
+            where: { id: line.id },
+            data: { qtyReceived: i.qty },
+          });
       }
       const hasDiff = result.differences.length > 0 || result.missingRolls.length > 0;
       const status = hasDiff ? 'RECEIVED_WITH_DIFF' : 'RECEIVED';
-      const after = await tx.document.update({ where: { id }, data: { status } });
-      await this.audit.record(tx, { action: 'transfers.receive', entityType: 'Document', entityId: id, factoryId: doc.factoryId, before: { status: doc.status }, after: { status: after.status, differences: result.differences.length, missing: result.missingRolls.length } });
-      return this.full(tx, id);
+      const after = await this.tx.client.document.update({ where: { id }, data: { status } });
+      await this.audit.record({
+        action: 'transfers.receive',
+        entityType: 'Document',
+        entityId: id,
+        factoryId: doc.factoryId,
+        before: { status: doc.status },
+        after: {
+          status: after.status,
+          differences: result.differences.length,
+          missing: result.missingRolls.length,
+        },
+      });
+      return this.full(id);
     });
   }
 
@@ -185,24 +330,59 @@ export class TransfersService {
     const userId = this.ctx.requireUserId();
     const doc = await this.load(id);
     await this.access.require('transfers.decide_diff', { factoryId: doc.factoryId });
-    if (doc.status !== 'RECEIVED_WITH_DIFF') throw badRequest('NO_DIFF', 'لا يوجد فرق مفتوح على هذا المستند', { status: doc.status }, 'There is no open difference on this document');
-    return this.prisma.$transaction(async (tx) => {
-      if (dto.lineId) await tx.documentLine.update({ where: { id: dto.lineId }, data: { diffDecision: dto.decision, diffResolvedAt: new Date(), diffResolvedById: userId } });
-      await this.audit.record(tx, { action: 'transfers.decide_diff', entityType: 'Document', entityId: id, factoryId: doc.factoryId, before: null, after: { decision: dto.decision, lineId: dto.lineId, rollRowId: dto.rollRowId, reason: dto.reason } });
-      return this.full(tx, id);
+    if (doc.status !== 'RECEIVED_WITH_DIFF')
+      throw badRequest(
+        'NO_DIFF',
+        'لا يوجد فرق مفتوح على هذا المستند',
+        { status: doc.status },
+        'There is no open difference on this document',
+      );
+    return this.tx.run(async () => {
+      if (dto.lineId)
+        await this.tx.client.documentLine.update({
+          where: { id: dto.lineId },
+          data: {
+            diffDecision: dto.decision,
+            diffResolvedAt: new Date(),
+            diffResolvedById: userId,
+          },
+        });
+      await this.audit.record({
+        action: 'transfers.decide_diff',
+        entityType: 'Document',
+        entityId: id,
+        factoryId: doc.factoryId,
+        before: null,
+        after: {
+          decision: dto.decision,
+          lineId: dto.lineId,
+          rollRowId: dto.rollRowId,
+          reason: dto.reason,
+        },
+      });
+      return this.full(id);
     });
   }
 
-  private async full(tx: { document: PrismaService['document'] }, id: string) {
-    const doc = await tx.document.findUniqueOrThrow({ where: { id }, include: INCLUDE });
+  private async full(id: string) {
+    const doc = await this.tx.client.document.findUniqueOrThrow({
+      where: { id },
+      include: INCLUDE,
+    });
     return { ...doc, docNo: docNoOf(doc) };
   }
 
   async pdf(id: string): Promise<Buffer> {
     const doc = await this.load(id);
-    await this.access.require('transfers.create', { factoryId: doc.factoryId, warehouseId: doc.warehouseId ?? undefined });
+    await this.access.require('transfers.create', {
+      factoryId: doc.factoryId,
+      warehouseId: doc.warehouseId ?? undefined,
+    });
     const settings = await this.settings.getAll();
-    const printer = await this.prisma.user.findUnique({ where: { id: this.ctx.requireUserId() }, select: { fullNameAr: true } });
+    const printer = await this.tx.client.user.findUnique({
+      where: { id: this.ctx.requireUserId() },
+      select: { fullNameAr: true },
+    });
     const { driver, vehicle } = parseDriverVehicle(doc.notes);
 
     const fabricLs = doc.lines.filter((l) => l.item.base.category.code !== 'FINISHED');
@@ -211,11 +391,16 @@ export class TransfersService {
     const fabricLines = fabricLs.map((l) => ({
       itemName: `${l.item.base.nameAr} ${l.item.variantNameAr}`,
       owner: fabricOwnerLabel(l.item),
-      design: l.item.design ? `${String(l.item.design.serialNo).padStart(3, '0')} · ${l.item.designNo ?? ''}` : (l.item.designNo ?? undefined),
+      design: l.item.design
+        ? `${String(l.item.design.serialNo).padStart(3, '0')} · ${l.item.designNo ?? ''}`
+        : (l.item.designNo ?? undefined),
       color: l.item.color?.nameAr ?? undefined,
       code: l.item.code,
       rolls: l.rolls.map((r) => Number(r.roll?.remainingLength ?? 0)),
-      totalMeters: l.rolls.length > 0 ? l.rolls.reduce((s, r) => s + Number(r.roll?.remainingLength ?? 0), 0) : Number(l.qtySent ?? 0),
+      totalMeters:
+        l.rolls.length > 0
+          ? l.rolls.reduce((s, r) => s + Number(r.roll?.remainingLength ?? 0), 0)
+          : Number(l.qtySent ?? 0),
     }));
 
     const byParent = new Map<string, typeof finishedLs>();
@@ -228,13 +413,22 @@ export class TransfersService {
     const finishedLines = [...byParent.values()].map((ls) => {
       const parent = ls[0].item.parentItem ?? ls[0].item;
       const bySize: Record<string, number> = {};
-      for (const l of ls) if (l.item.size) bySize[l.item.size] = (bySize[l.item.size] ?? 0) + Number(l.qtySent ?? 0);
-      return { itemName: parent.base.nameAr, colorName: ls[0].item.parentItem?.variantNameAr ?? ls[0].item.variantNameAr, code: parent.code, bySize };
+      for (const l of ls)
+        if (l.item.size) bySize[l.item.size] = (bySize[l.item.size] ?? 0) + Number(l.qtySent ?? 0);
+      return {
+        itemName: parent.base.nameAr,
+        colorName: ls[0].item.parentItem?.variantNameAr ?? ls[0].item.variantNameAr,
+        code: parent.code,
+        bySize,
+      };
     });
     const sizes = [...sizeGridFor(finishedLs[0]?.item.base.category.code ?? 'FINISHED')];
 
     return this.documentPdf.renderTransfer({
-      company: { legalNameAr: settings['company.legalNameAr'], addressAr: doc.factory.addressAr ?? doc.factory.nameAr },
+      company: {
+        legalNameAr: settings['company.legalNameAr'],
+        addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
+      },
       printedBy: printer?.fullNameAr ?? '',
       printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
       copies: parseCopies(settings['print.copies.TRANSFER']),
@@ -245,7 +439,9 @@ export class TransfersService {
         date: doc.createdAt.toISOString().slice(0, 10),
         from: doc.warehouse!.nameAr,
         to: doc.toWarehouse!.nameAr,
-        seriesNo: doc.series ? formatSeriesNo(doc.series.factory.seriesPrefix, doc.series.no) : undefined,
+        seriesNo: doc.series
+          ? formatSeriesNo(doc.series.factory.seriesPrefix, doc.series.no)
+          : undefined,
         driver,
         vehicle,
         reason: doc.reason,

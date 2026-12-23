@@ -6,11 +6,10 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
 import { RequestContext } from '../../common/request-context';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
 import { getDummyHash, hashPassword, verifyPassword } from './password';
@@ -51,7 +50,7 @@ export interface AuthResult {
 @Injectable()
 export class AuthService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
     private readonly settings: SettingsService,
@@ -59,7 +58,7 @@ export class AuthService {
   ) {}
 
   async login(username: string, password: string): Promise<AuthResult> {
-    const user = await this.prisma.user.findUnique({ where: { username } });
+    const user = await this.tx.client.user.findUnique({ where: { username } });
     // Same work for known and unknown usernames: always one argon2 verification.
     const passwordOk = await verifyPassword(user?.passwordHash ?? (await getDummyHash()), password);
     const now = new Date();
@@ -105,13 +104,13 @@ export class AuthService {
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      await tx.user.update({
+    return this.tx.run(async () => {
+      await this.tx.client.user.update({
         where: { id: user.id },
         data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: now },
       });
-      const result = await this.createSession(tx, user, null);
-      await this.audit.record(tx, {
+      const result = await this.createSession(user, null);
+      await this.audit.record({
         action: 'auth.login',
         entityType: 'User',
         entityId: user.id,
@@ -128,14 +127,14 @@ export class AuthService {
   ): Promise<void> {
     const failures = previousFailures + 1;
     const lock = failures >= MAX_FAILED_LOGINS;
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({
+    await this.tx.run(async () => {
+      await this.tx.client.user.update({
         where: { id: userId },
         data: lock
           ? { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) }
           : { failedLoginCount: failures },
       });
-      await this.audit.record(tx, {
+      await this.audit.record({
         action: 'auth.login_failed',
         entityType: 'User',
         entityId: userId,
@@ -144,7 +143,7 @@ export class AuthService {
         reason,
       });
       if (lock) {
-        await this.audit.record(tx, {
+        await this.audit.record({
           action: 'auth.lockout',
           entityType: 'User',
           entityId: userId,
@@ -156,14 +155,10 @@ export class AuthService {
     });
   }
 
-  private async createSession(
-    tx: Prisma.TransactionClient,
-    user: AuthUserView,
-    replaces: string | null,
-  ): Promise<AuthResult> {
+  private async createSession(user: AuthUserView, replaces: string | null): Promise<AuthResult> {
     const sessionId = randomUUID();
     const refresh = newRefreshToken(sessionId);
-    await tx.session.create({
+    await this.tx.client.session.create({
       data: {
         id: sessionId,
         userId: user.id,
@@ -174,7 +169,7 @@ export class AuthService {
       },
     });
     if (replaces) {
-      await tx.session.update({
+      await this.tx.client.session.update({
         where: { id: replaces },
         data: { replacedById: sessionId, revokedAt: new Date(), revokedReason: 'rotated' },
       });
@@ -210,13 +205,19 @@ export class AuthService {
     // Thrown exceptions roll back the WHOLE transaction - including the revocations that must
     // stand even when the request itself ends in 401. So the unauthorized paths return a sentinel
     // instead of throwing, the transaction always commits, and the throw happens after, outside it.
-    const outcome = await this.prisma.$transaction(async (tx): Promise<AuthResult | 'unauthorized'> => {
+    const outcome = await this.tx.run(async (): Promise<AuthResult | 'unauthorized'> => {
       // Locks the row so two concurrent refreshes of the SAME token serialize right here: the
       // second one only proceeds once the first has committed its rotation.
-      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM sessions WHERE id = ${parsed.sessionId}::uuid FOR UPDATE`;
+      const locked = await this.tx.client.$queryRaw<
+        { id: string }[]
+      >`SELECT id FROM sessions WHERE id = ${parsed.sessionId}::uuid FOR UPDATE`;
       if (locked.length === 0) return 'unauthorized';
-      const session = await tx.session.findUnique({ where: { id: parsed.sessionId }, include: { user: true } });
-      if (!session || !safeEqualHex(session.refreshTokenHash, hashToken(token as string))) return 'unauthorized';
+      const session = await this.tx.client.session.findUnique({
+        where: { id: parsed.sessionId },
+        include: { user: true },
+      });
+      if (!session || !safeEqualHex(session.refreshTokenHash, hashToken(token as string)))
+        return 'unauthorized';
 
       if (session.replacedById) {
         const withinGrace =
@@ -226,24 +227,27 @@ export class AuthService {
         if (withinGrace) {
           let current = session;
           for (let hop = 0; hop < 3 && current.replacedById; hop++) {
-            current = await tx.session.findUniqueOrThrow({ where: { id: current.replacedById }, include: { user: true } });
+            current = await this.tx.client.session.findUniqueOrThrow({
+              where: { id: current.replacedById },
+              include: { user: true },
+            });
           }
           if (current.replacedById || current.revokedAt) return 'unauthorized';
-          await this.audit.record(tx, {
+          await this.audit.record({
             action: 'auth.refresh_grace',
             entityType: 'Session',
             entityId: session.id,
             actorUserId: session.userId,
             reason: `refresh token reused ${Math.round((Date.now() - session.revokedAt!.getTime()) / 1000)}s after rotation (within the ${graceSeconds}s grace window): same chain, not theft`,
           });
-          return this.createSession(tx, current.user, current.id);
+          return this.createSession(current.user, current.id);
         }
         // A rotated token came back outside the grace window: someone has a copy. Burn every session.
-        await tx.session.updateMany({
+        await this.tx.client.session.updateMany({
           where: { userId: session.userId, revokedAt: null },
           data: { revokedAt: new Date(), revokedReason: 'token_reuse' },
         });
-        await this.audit.record(tx, {
+        await this.audit.record({
           action: 'auth.token_reuse',
           entityType: 'Session',
           entityId: session.id,
@@ -255,10 +259,10 @@ export class AuthService {
       }
       if (session.revokedAt || session.expiresAt < new Date()) return 'unauthorized';
       if (!session.user.isActive) {
-        await this.revokeAllSessions(session.userId, 'user_deactivated', tx);
+        await this.revokeAllSessions(session.userId, 'user_deactivated');
         return 'unauthorized';
       }
-      return this.createSession(tx, session.user, session.id);
+      return this.createSession(session.user, session.id);
     });
     if (outcome === 'unauthorized') throw new UnauthorizedException();
     return outcome;
@@ -268,19 +272,19 @@ export class AuthService {
   async logout(token: unknown): Promise<void> {
     const parsed = parseRefreshToken(token);
     if (!parsed) return;
-    const session = await this.prisma.session.findUnique({ where: { id: parsed.sessionId } });
+    const session = await this.tx.client.session.findUnique({ where: { id: parsed.sessionId } });
     if (
       !session ||
       session.revokedAt ||
       !safeEqualHex(session.refreshTokenHash, hashToken(token as string))
     )
       return;
-    await this.prisma.$transaction(async (tx) => {
-      await tx.session.update({
+    await this.tx.run(async () => {
+      await this.tx.client.session.update({
         where: { id: session.id },
         data: { revokedAt: new Date(), revokedReason: 'logout' },
       });
-      await this.audit.record(tx, {
+      await this.audit.record({
         action: 'auth.logout',
         entityType: 'User',
         entityId: session.userId,
@@ -295,7 +299,7 @@ export class AuthService {
     current: string,
     next: string,
   ): Promise<void> {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const user = await this.tx.client.user.findUniqueOrThrow({ where: { id: userId } });
     if (!(await verifyPassword(user.passwordHash, current))) {
       await this.audit.recordStandaloneSafe({
         action: 'auth.password_change',
@@ -316,16 +320,16 @@ export class AuthService {
       });
     }
     const passwordHash = await hashPassword(next);
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({
+    await this.tx.run(async () => {
+      await this.tx.client.user.update({
         where: { id: userId },
         data: { passwordHash, mustChangePassword: false },
       });
-      await tx.session.updateMany({
+      await this.tx.client.session.updateMany({
         where: { userId, revokedAt: null, id: { not: sessionId } },
         data: { revokedAt: new Date(), revokedReason: 'password_changed' },
       });
-      await this.audit.record(tx, {
+      await this.audit.record({
         action: 'auth.password_change',
         entityType: 'User',
         entityId: userId,
@@ -335,13 +339,8 @@ export class AuthService {
     });
   }
 
-  async revokeAllSessions(
-    userId: string,
-    reason: string,
-    tx?: Prisma.TransactionClient,
-  ): Promise<number> {
-    const db = tx ?? this.prisma;
-    const { count } = await db.session.updateMany({
+  async revokeAllSessions(userId: string, reason: string): Promise<number> {
+    const { count } = await this.tx.client.session.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date(), revokedReason: reason },
     });

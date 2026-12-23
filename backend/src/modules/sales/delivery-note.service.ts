@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { badRequest, notFound } from '../../common/errors';
 import { RequestContext } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { DocumentPdfService } from '../documents/document-pdf.service';
 import { formatGlobalDocNo } from '../documents/numbering/global-numbering.service';
@@ -31,7 +31,7 @@ export class DeliveryNoteService {
   private readonly uploadsDir = join(process.cwd(), 'uploads', 'delivery-notes');
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -40,20 +40,41 @@ export class DeliveryNoteService {
   ) {}
 
   private async load(invoiceId: string) {
-    const inv = await this.prisma.salesInvoice.findUnique({ where: { id: invoiceId }, include: INCLUDE });
+    const inv = await this.tx.client.salesInvoice.findUnique({
+      where: { id: invoiceId },
+      include: INCLUDE,
+    });
     if (!inv) throw notFound('الفاتورة غير موجودة', 'Invoice not found');
-    if (inv.status !== 'POSTED') throw badRequest('INVOICE_NOT_POSTED', 'الفاتورة لازم تكون معتمدة عشان تطبع إذن التسليم', undefined, 'The invoice must be posted to print a delivery note');
+    if (inv.status !== 'POSTED')
+      throw badRequest(
+        'INVOICE_NOT_POSTED',
+        'الفاتورة لازم تكون معتمدة عشان تطبع إذن التسليم',
+        undefined,
+        'The invoice must be posted to print a delivery note',
+      );
     return inv;
   }
 
   async pdf(invoiceId: string): Promise<Buffer> {
     const inv = await this.load(invoiceId);
     await this.access.require('delivery_note.print');
-    await this.audit.recordStandalone({ action: 'delivery_note.print', entityType: 'SalesInvoice', entityId: invoiceId, before: null, after: { pdf: true } });
+    await this.audit.recordStandalone({
+      action: 'delivery_note.print',
+      entityType: 'SalesInvoice',
+      entityId: invoiceId,
+      before: null,
+      after: { pdf: true },
+    });
     const settings = await this.settings.getAll();
-    const printer = await this.prisma.user.findUnique({ where: { id: this.ctx.requireUserId() }, select: { fullNameAr: true } });
+    const printer = await this.tx.client.user.findUnique({
+      where: { id: this.ctx.requireUserId() },
+      select: { fullNameAr: true },
+    });
     return this.documentPdf.renderDeliveryNote({
-      company: { legalNameAr: settings['company.legalNameAr'], addressAr: inv.issueDocument.factory!.addressAr ?? inv.issueDocument.factory!.nameAr },
+      company: {
+        legalNameAr: settings['company.legalNameAr'],
+        addressAr: inv.issueDocument.factory!.addressAr ?? inv.issueDocument.factory!.nameAr,
+      },
       printedBy: printer?.fullNameAr ?? '',
       printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
       copies: parseCopies(settings['print.copies.DELIVERY_NOTE']),
@@ -78,29 +99,76 @@ export class DeliveryNoteService {
     const userId = this.ctx.requireUserId();
     const inv = await this.load(invoiceId);
     await this.access.require('delivery_note.print');
-    if (inv.deliveryNoteSignedAt) throw badRequest('ALREADY_SIGNED', 'إذن التسليم موقع بالفعل', undefined, 'The delivery note is already signed');
-    return this.prisma.$transaction(async (tx) => {
-      const after = await tx.salesInvoice.update({ where: { id: invoiceId }, data: { deliveryNoteSignedAt: new Date(), deliveryNoteSignedById: userId } });
-      await this.audit.record(tx, { action: 'delivery_note.sign', entityType: 'SalesInvoice', entityId: invoiceId, before: { signed: false }, after: { signed: true } });
+    if (inv.deliveryNoteSignedAt)
+      throw badRequest(
+        'ALREADY_SIGNED',
+        'إذن التسليم موقع بالفعل',
+        undefined,
+        'The delivery note is already signed',
+      );
+    return this.tx.run(async () => {
+      const after = await this.tx.client.salesInvoice.update({
+        where: { id: invoiceId },
+        data: { deliveryNoteSignedAt: new Date(), deliveryNoteSignedById: userId },
+      });
+      await this.audit.record({
+        action: 'delivery_note.sign',
+        entityType: 'SalesInvoice',
+        entityId: invoiceId,
+        before: { signed: false },
+        after: { signed: true },
+      });
       return after;
     });
   }
 
-  async uploadPhoto(invoiceId: string, file: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
+  async uploadPhoto(
+    invoiceId: string,
+    file: { originalname: string; mimetype: string; size: number; buffer: Buffer },
+  ) {
     const userId = this.ctx.requireUserId();
     await this.load(invoiceId);
     await this.access.require('delivery_note.print');
-    if (!ALLOWED_TYPES.includes(file.mimetype)) throw badRequest('INVALID_FILE_TYPE', 'نوع الملف غير مسموح (JPEG أو PNG فقط)', undefined, 'File type not allowed (JPEG or PNG only)');
-    if (file.size > MAX_BYTES) throw badRequest('FILE_TOO_LARGE', 'حجم الملف أكبر من 10 ميجابايت', undefined, 'The file is larger than 10 MB');
+    if (!ALLOWED_TYPES.includes(file.mimetype))
+      throw badRequest(
+        'INVALID_FILE_TYPE',
+        'نوع الملف غير مسموح (JPEG أو PNG فقط)',
+        undefined,
+        'File type not allowed (JPEG or PNG only)',
+      );
+    if (file.size > MAX_BYTES)
+      throw badRequest(
+        'FILE_TOO_LARGE',
+        'حجم الملف أكبر من 10 ميجابايت',
+        undefined,
+        'The file is larger than 10 MB',
+      );
     await mkdir(this.uploadsDir, { recursive: true });
     const key = `${randomUUID()}-${file.originalname}`.replace(/[^\w.-]/g, '_');
     await writeFile(join(this.uploadsDir, key), file.buffer);
-    return this.prisma.$transaction(async (tx) => {
-      const attachment = await tx.attachment.create({
-        data: { entityType: 'SalesInvoice', entityId: invoiceId, storageKey: key, fileName: file.originalname, mimeType: file.mimetype, sizeBytes: file.size, uploadedById: userId },
+    return this.tx.run(async () => {
+      const attachment = await this.tx.client.attachment.create({
+        data: {
+          entityType: 'SalesInvoice',
+          entityId: invoiceId,
+          storageKey: key,
+          fileName: file.originalname,
+          mimeType: file.mimetype,
+          sizeBytes: file.size,
+          uploadedById: userId,
+        },
       });
-      await tx.salesInvoice.update({ where: { id: invoiceId }, data: { deliveryNotePhotoAttachmentId: attachment.id } });
-      await this.audit.record(tx, { action: 'delivery_note.photo', entityType: 'SalesInvoice', entityId: invoiceId, before: null, after: { attachmentId: attachment.id } });
+      await this.tx.client.salesInvoice.update({
+        where: { id: invoiceId },
+        data: { deliveryNotePhotoAttachmentId: attachment.id },
+      });
+      await this.audit.record({
+        action: 'delivery_note.photo',
+        entityType: 'SalesInvoice',
+        entityId: invoiceId,
+        before: null,
+        after: { attachmentId: attachment.id },
+      });
       return attachment;
     });
   }

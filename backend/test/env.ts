@@ -20,8 +20,18 @@ export function assertTestDatabase(url: string | undefined = process.env.DATABAS
   return name;
 }
 
-/** Test environment from `backend/.env.test`: its own database and its own Redis db, never the dev data. */
-export function testEnv() {
+/** How many test files run at once (`--maxWorkers` in package.json). Each worker has its own database. */
+export const WORKERS = 4;
+
+/** `almarakby_test` → `almarakby_w2_test` for the second worker. */
+export const workerDatabase = (name: string, worker: number) =>
+  name.replace(/_test$/, `_w${worker}_test`);
+
+/**
+ * Test environment from `backend/.env.test`, never the dev data. With a worker number, that worker's own copy of the
+ * database and its own Redis db (the one in the file, plus the worker's position), so files can run side by side.
+ */
+export function testEnv(worker?: number) {
   if (!existsSync(ENV_FILE)) {
     throw new Error('backend/.env.test is missing. Create it as shown in the README ("Tests").');
   }
@@ -33,6 +43,11 @@ export function testEnv() {
       'REDIS_URL in backend/.env.test must name a database other than 0 (for example redis://localhost:6379/1).',
     );
   }
+  const database = new URL(file.DATABASE_URL);
+  if (worker) {
+    database.pathname = `/${workerDatabase(testName, worker)}`;
+    redis.pathname = `/${Number(redis.pathname.slice(1)) + worker - 1}`;
+  }
   const admin = new URL(file.DATABASE_URL);
   admin.pathname = '/postgres';
   admin.search = '';
@@ -40,7 +55,7 @@ export function testEnv() {
     testName,
     adminUrl: admin.toString(),
     env: {
-      DATABASE_URL: file.DATABASE_URL,
+      DATABASE_URL: database.toString(),
       REDIS_URL: redis.toString(),
       NODE_ENV: 'test',
       JWT_ACCESS_SECRET: 'test-access-secret-0123456789abcdef',

@@ -8,7 +8,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { isPermissionKey } from '../../common/permissions';
 import { RequestContext } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
 import type { CloneRoleDto, CreateRoleDto, UpdateRoleDto } from './rbac.dto';
@@ -43,14 +43,14 @@ const snapshot = (r: RoleRow) => ({
 @Injectable()
 export class RolesService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly audit: AuditService,
     private readonly perms: PermissionService,
     private readonly ctx: RequestContext,
   ) {}
 
   async list() {
-    const rows = await this.prisma.role.findMany({
+    const rows = await this.tx.client.role.findMany({
       include: roleInclude,
       orderBy: { code: 'asc' },
     });
@@ -59,12 +59,12 @@ export class RolesService {
 
   async create(dto: CreateRoleDto) {
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const row = await tx.role.create({
+      return await this.tx.run(async () => {
+        const row = await this.tx.client.role.create({
           data: { ...dto, createdById: this.ctx.userId ?? null },
           include: roleInclude,
         });
-        await this.audit.record(tx, {
+        await this.audit.record({
           action: 'roles.create',
           entityType: 'Role',
           entityId: row.id,
@@ -78,16 +78,20 @@ export class RolesService {
   }
 
   async update(id: string, dto: UpdateRoleDto) {
-    const result = await this.prisma.$transaction(async (tx) => {
-      const before = await this.find(tx, id);
+    const result = await this.tx.run(async () => {
+      const before = await this.find(id);
       if (before.code === 'owner' && dto.isActive === false) {
         throw new ForbiddenException({
           code: 'OWNER_ROLE_LOCKED',
           message: 'دور المالك مينفعش يتوقف',
         });
       }
-      const row = await tx.role.update({ where: { id }, data: dto, include: roleInclude });
-      await this.audit.record(tx, {
+      const row = await this.tx.client.role.update({
+        where: { id },
+        data: dto,
+        include: roleInclude,
+      });
+      await this.audit.record({
         action: 'roles.update',
         entityType: 'Role',
         entityId: id,
@@ -102,11 +106,11 @@ export class RolesService {
 
   async clone(id: string, dto: CloneRoleDto) {
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const source = await this.find(tx, id);
+      return await this.tx.run(async () => {
+        const source = await this.find(id);
         const keys = source.rolePermissions.map((p) => p.permissionKey);
         await this.assertActorHolds(keys);
-        const row = await tx.role.create({
+        const row = await this.tx.client.role.create({
           data: {
             code: dto.code,
             nameAr: dto.nameAr,
@@ -117,7 +121,7 @@ export class RolesService {
           },
           include: roleInclude,
         });
-        await this.audit.record(tx, {
+        await this.audit.record({
           action: 'roles.clone',
           entityType: 'Role',
           entityId: row.id,
@@ -140,8 +144,8 @@ export class RolesService {
         details: bad,
       });
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const role = await this.find(tx, id);
+    const result = await this.tx.run(async () => {
+      const role = await this.find(id);
       if (role.code === 'owner') {
         throw new ForbiddenException({
           code: 'OWNER_ROLE_LOCKED',
@@ -154,14 +158,14 @@ export class RolesService {
       const removed = [...current].filter((k) => !next.has(k)).sort();
       await this.assertActorHolds(added);
       if (removed.length)
-        await tx.rolePermission.deleteMany({
+        await this.tx.client.rolePermission.deleteMany({
           where: { roleId: id, permissionKey: { in: removed } },
         });
       if (added.length)
-        await tx.rolePermission.createMany({
+        await this.tx.client.rolePermission.createMany({
           data: added.map((permissionKey) => ({ roleId: id, permissionKey })),
         });
-      await this.audit.record(tx, {
+      await this.audit.record({
         action: 'roles.permissions_update',
         entityType: 'Role',
         entityId: id,
@@ -172,15 +176,15 @@ export class RolesService {
           permissionsRemoved: removed,
         },
       });
-      return present(await this.find(tx, id));
+      return present(await this.find(id));
     });
     await this.perms.invalidateRole(id);
     return result;
   }
 
   async remove(id: string) {
-    await this.prisma.$transaction(async (tx) => {
-      const role = await this.find(tx, id);
+    await this.tx.run(async () => {
+      const role = await this.find(id);
       if (role.isSystem) {
         throw new ForbiddenException({ code: 'SYSTEM_ROLE', message: 'أدوار النظام مينفعش تتمسح' });
       }
@@ -190,9 +194,9 @@ export class RolesService {
           message: 'الدور مسند لمستخدمين، وقّفه بدل ما تمسحه',
         });
       }
-      await tx.rolePermission.deleteMany({ where: { roleId: id } });
-      await tx.role.delete({ where: { id } });
-      await this.audit.record(tx, {
+      await this.tx.client.rolePermission.deleteMany({ where: { roleId: id } });
+      await this.tx.client.role.delete({ where: { id } });
+      await this.audit.record({
         action: 'roles.delete',
         entityType: 'Role',
         entityId: id,
@@ -220,8 +224,8 @@ export class RolesService {
     }
   }
 
-  private async find(tx: Prisma.TransactionClient, id: string) {
-    const row = await tx.role.findUnique({ where: { id }, include: roleInclude });
+  private async find(id: string) {
+    const row = await this.tx.client.role.findUnique({ where: { id }, include: roleInclude });
     if (!row) throw new NotFoundException();
     return row;
   }

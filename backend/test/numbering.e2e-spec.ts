@@ -1,22 +1,30 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { NumberingService } from '../src/modules/documents/numbering/numbering.service';
-import { PrismaService } from '../src/prisma/prisma.service';
+import { TransactionManager } from '../src/prisma/transaction-manager';
 import { createApp } from './helpers';
 
 describe('NumberingService (e2e)', () => {
   let app: INestApplication;
   let numbering: NumberingService;
-  let prisma: PrismaService;
+  let transactions: TransactionManager;
   const raw = new PrismaClient();
   let factoryId: string;
 
   beforeAll(async () => {
     app = await createApp();
     numbering = app.get(NumberingService);
-    prisma = app.get(PrismaService);
+    transactions = app.get(TransactionManager);
     // A factory of its own, so no other test shares the counter.
-    factoryId = (await raw.factory.create({ data: { code: `N${Date.now().toString().slice(-8)}`, nameAr: 'مصنع الترقيم', nameEn: 'Numbering factory' } })).id;
+    factoryId = (
+      await raw.factory.create({
+        data: {
+          code: `N${Date.now().toString().slice(-8)}`,
+          nameAr: 'مصنع الترقيم',
+          nameEn: 'Numbering factory',
+        },
+      })
+    ).id;
   });
   afterAll(async () => {
     await app.close();
@@ -24,19 +32,21 @@ describe('NumberingService (e2e)', () => {
   });
 
   const post = (type: 'RECEIPT' | 'TRANSFER' | 'COUNT', date = new Date('2026-06-15T10:00:00Z')) =>
-    prisma.$transaction((tx) => numbering.next(tx, factoryId, type, date));
+    transactions.run(() => numbering.next(factoryId, type, date));
 
   it('50 parallel calls give 1..50 with no gaps', async () => {
     const res = await Promise.all(Array.from({ length: 50 }, () => post('RECEIPT')));
-    expect(res.map((r) => r.number).sort((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    expect(res.map((r) => r.number).sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 50 }, (_, i) => i + 1),
+    );
     expect(new Set(res.map((r) => r.year))).toEqual(new Set([2026]));
   });
 
   it('a call that rolls back does not use a number', async () => {
     const first = await post('TRANSFER');
     await expect(
-      prisma.$transaction(async (tx) => {
-        await numbering.next(tx, factoryId, 'TRANSFER', new Date('2026-06-15T10:00:00Z'));
+      transactions.run(async () => {
+        await numbering.next(factoryId, 'TRANSFER', new Date('2026-06-15T10:00:00Z'));
         throw new Error('document failed to post');
       }),
     ).rejects.toThrow('document failed');
@@ -56,6 +66,11 @@ describe('NumberingService (e2e)', () => {
     const { http, login } = await import('./helpers');
     const { auth } = await login(app, 'owner');
     const res = await http(app).get('/meta/enums').set(auth).expect(200);
-    expect(res.body.documentTypeLetters).toMatchObject({ RECEIPT: 'R', OUTWORK: 'W', OPENING_BALANCE: 'O', CUSTOMER_RETURN: 'CR' });
+    expect(res.body.documentTypeLetters).toMatchObject({
+      RECEIPT: 'R',
+      OUTWORK: 'W',
+      OPENING_BALANCE: 'O',
+      CUSTOMER_RETURN: 'CR',
+    });
   });
 });

@@ -1,10 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
 import { notFound } from '../../common/errors';
 import { RequestContext } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
-
-type Tx = Prisma.TransactionClient;
+import { TransactionManager } from '../../prisma/transaction-manager';
 
 export interface NotifyInput {
   type: string;
@@ -20,27 +17,31 @@ export interface NotifyInput {
 @Injectable()
 export class NotificationService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly ctx: RequestContext,
   ) {}
 
   /** Writes one IN_APP row per user. Pass `tx` to notify inside the same transaction as the document change. */
-  async notify(userIds: string[], input: NotifyInput, tx: Tx | PrismaService = this.prisma): Promise<void> {
+  async notify(userIds: string[], input: NotifyInput): Promise<void> {
     const unique = [...new Set(userIds)];
     if (unique.length === 0) return;
-    await tx.notification.createMany({
+    await this.tx.client.notification.createMany({
       data: unique.map((userId) => ({
         userId,
         type: input.type,
         channel: 'IN_APP',
-        payload: { documentId: input.documentId ?? null, titleAr: input.titleAr, titleEn: input.titleEn },
+        payload: {
+          documentId: input.documentId ?? null,
+          titleAr: input.titleAr,
+          titleEn: input.titleEn,
+        },
         sentAt: new Date(),
       })),
     });
   }
 
   list(userId: string, unreadOnly = false) {
-    return this.prisma.notification.findMany({
+    return this.tx.client.notification.findMany({
       where: { userId, channel: 'IN_APP', ...(unreadOnly ? { readAt: null } : {}) },
       orderBy: { createdAt: 'desc' },
       take: 200,
@@ -48,9 +49,10 @@ export class NotificationService {
   }
 
   async markRead(userId: string, id: string) {
-    const row = await this.prisma.notification.findUnique({ where: { id } });
-    if (!row || row.userId !== userId) throw notFound('الإشعار غير موجود', 'Notification not found');
+    const row = await this.tx.client.notification.findUnique({ where: { id } });
+    if (!row || row.userId !== userId)
+      throw notFound('الإشعار غير موجود', 'Notification not found');
     if (row.readAt) return row;
-    return this.prisma.notification.update({ where: { id }, data: { readAt: new Date() } });
+    return this.tx.client.notification.update({ where: { id }, data: { readAt: new Date() } });
   }
 }

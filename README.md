@@ -101,8 +101,8 @@ REDIS_URL=redis://localhost:6379/1
 ```
 
 Use the same port as in `backend/.env`. `pnpm test:e2e` drops and recreates that database, migrates and seeds it, and
-truncates it back to the seeded rows before every test file (`test/reset-database.ts`), together with the test Redis
-database. A guard (`assertTestDatabase` in `test/env.ts`) refuses to run when the database name does not end in `_test`;
+gives each jest worker its own copy (`almarakby_w1_test`, …) and Redis database, so test files run side by side. Before every
+file the worker's database is truncated back to the seeded rows (`test/reset-database.ts`). A guard (`assertTestDatabase` in `test/env.ts`) refuses to run when the database name does not end in `_test`;
 the shared helpers call it too, so a single spec started with a hand-written jest config is also stopped.
 
 ## Structure

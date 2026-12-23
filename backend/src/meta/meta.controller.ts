@@ -15,14 +15,14 @@ import {
   PERMISSION_MODULE_LABELS_EN,
 } from '../common/labels.en';
 import { PERMISSIONS, PERMISSION_MODULES } from '../common/permissions';
-import { PrismaService } from '../prisma/prisma.service';
+import { TransactionManager } from '../prisma/transaction-manager';
 
 /** Any logged-in user: the frontend needs these to render labels and scope pickers. */
 @ApiTags('meta')
 @Authenticated()
 @Controller('meta')
 export class MetaController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly tx: TransactionManager) {}
 
   /** The catalog grouped by module, with Arabic names. */
   @Get('permissions')
@@ -48,12 +48,12 @@ export class MetaController {
   @Get('scopes')
   async scopes() {
     const [factories, warehouses] = await Promise.all([
-      this.prisma.factory.findMany({
+      this.tx.client.factory.findMany({
         where: { isActive: true },
         select: { id: true, code: true, nameAr: true, nameEn: true },
         orderBy: { code: 'asc' },
       }),
-      this.prisma.warehouse.findMany({
+      this.tx.client.warehouse.findMany({
         where: { isActive: true },
         select: { id: true, code: true, nameAr: true, nameEn: true, factoryId: true },
         orderBy: { code: 'asc' },
@@ -65,7 +65,7 @@ export class MetaController {
   /** Roles for pickers (id, code, name only). The full role admin API needs roles.manage. */
   @Get('roles')
   roles() {
-    return this.prisma.role.findMany({
+    return this.tx.client.role.findMany({
       where: { isActive: true },
       select: { id: true, code: true, nameAr: true, nameEn: true },
       orderBy: { code: 'asc' },
@@ -90,7 +90,9 @@ export class MetaController {
         statuses.map((value) => ({
           value,
           labelAr: (DOCUMENT_STATUS_LABELS as Record<string, Record<string, string>>)[type][value],
-          labelEn: (DOCUMENT_STATUS_LABELS_EN as Record<string, Record<string, string>>)[type][value],
+          labelEn: (DOCUMENT_STATUS_LABELS_EN as Record<string, Record<string, string>>)[type][
+            value
+          ],
         })),
       ]),
     );

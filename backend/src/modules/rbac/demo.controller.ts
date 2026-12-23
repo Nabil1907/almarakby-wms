@@ -2,7 +2,7 @@ import { Controller, Get, Param, Req } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { PriceField, RequirePermission } from '../../common/decorators';
 import type { AppRequest } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 
 export class DemoPriceDto {
@@ -24,7 +24,7 @@ export class DemoLine {
 @Controller('rbac')
 export class RbacDemoController {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly audit: AuditService,
   ) {}
 
@@ -46,8 +46,8 @@ export class RbacDemoController {
   @Get('_demo-approve')
   @RequirePermission('orders.close')
   async approve(@Req() req: AppRequest) {
-    await this.prisma.$transaction((tx) =>
-      this.audit.record(tx, {
+    await this.tx.run(() =>
+      this.audit.record({
         action: 'orders.close',
         entityType: 'demo',
         entityId: 'demo-approve',

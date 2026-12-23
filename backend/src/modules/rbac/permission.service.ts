@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PERMISSION_KEYS } from '../../common/permissions';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { RedisService } from '../../redis/redis.service';
 import {
   findGrant,
@@ -25,7 +25,7 @@ export class PermissionService {
   private readonly logger = new Logger(PermissionService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly redis: RedisService,
   ) {}
 
@@ -58,7 +58,7 @@ export class PermissionService {
   }
 
   async invalidateRole(roleId: string): Promise<void> {
-    const rows = await this.prisma.userRole.findMany({
+    const rows = await this.tx.client.userRole.findMany({
       where: { roleId },
       select: { userId: true },
     });
@@ -78,7 +78,7 @@ export class PermissionService {
   private async compute(userId: string): Promise<{ snapshot: PermissionSnapshot; ttl: number }> {
     const now = new Date();
     const [user, factories, warehouses, overrides] = await Promise.all([
-      this.prisma.user.findUnique({
+      this.tx.client.user.findUnique({
         where: { id: userId },
         select: {
           isSuperAdmin: true,
@@ -101,14 +101,18 @@ export class PermissionService {
           },
         },
       }),
-      this.prisma.factory.findMany({ where: { isActive: true }, select: { id: true } }),
-      this.prisma.warehouse.findMany({
+      this.tx.client.factory.findMany({ where: { isActive: true }, select: { id: true } }),
+      this.tx.client.warehouse.findMany({
         where: { isActive: true },
         select: { id: true, factoryId: true },
       }),
-      this.prisma.userPermissionOverride.findMany({
+      this.tx.client.userPermissionOverride.findMany({
         where: { userId, revokedAt: null, OR: [{ validTo: null }, { validTo: { gt: now } }] },
-        include: { delegation: { select: { fromUser: { select: { id: true, fullNameAr: true, fullNameEn: true } } } } },
+        include: {
+          delegation: {
+            select: { fromUser: { select: { id: true, fullNameAr: true, fullNameEn: true } } },
+          },
+        },
       }),
     ]);
 

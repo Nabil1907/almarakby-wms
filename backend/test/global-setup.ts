@@ -1,12 +1,12 @@
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
-import { testEnv } from './env';
+import { testEnv, workerDatabase, WORKERS } from './env';
 import { saveBaseline } from './reset-database';
 
 /**
  * Once per run: builds a fresh test database (`backend/.env.test`), migrates and seeds it, and remembers that state.
- * `setup-suite.ts` goes back to it before every test file.
+ * Each jest worker gets a copy of that database; `setup-suite.ts` goes back to the seeded state before every test file.
  */
 export default async function globalSetup(): Promise<void> {
   const { testName, adminUrl, env } = testEnv();
@@ -30,5 +30,15 @@ export default async function globalSetup(): Promise<void> {
     await saveBaseline(prisma);
   } finally {
     await prisma.$disconnect();
+  }
+  const cloner = new PrismaClient({ datasourceUrl: adminUrl });
+  try {
+    for (let worker = 1; worker <= WORKERS; worker++) {
+      const copy = workerDatabase(testName, worker);
+      await cloner.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${copy}" WITH (FORCE)`);
+      await cloner.$executeRawUnsafe(`CREATE DATABASE "${copy}" TEMPLATE "${testName}"`);
+    }
+  } finally {
+    await cloner.$disconnect();
   }
 }

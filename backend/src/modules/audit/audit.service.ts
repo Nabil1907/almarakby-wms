@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { AuditResult, AuditLog } from '@prisma/client';
 import { RequestContext } from '../../common/request-context';
-import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionManager } from '../../prisma/transaction-manager';
 import { computeAuditHash, type HashedAuditRow } from './audit-hash';
 import { changedOnly, keepNamePairs, redact } from './redact';
 
@@ -35,12 +35,14 @@ export interface AuditFilter {
   to?: Date;
 }
 
-const userSelect = { select: { id: true, username: true, fullNameAr: true, fullNameEn: true } } as const;
+const userSelect = {
+  select: { id: true, username: true, fullNameAr: true, fullNameEn: true },
+} as const;
 
 @Injectable()
 export class AuditService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly tx: TransactionManager,
     private readonly ctx: RequestContext,
   ) {}
 
@@ -48,9 +50,12 @@ export class AuditService {
    * Writes one audit row inside the caller's transaction, so the row and the change
    * commit or fail together. Takes an advisory lock to keep the hash chain linear.
    */
-  async record(tx: Prisma.TransactionClient, entry: AuditEntry): Promise<void> {
-    await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK})`);
-    const last = await tx.auditLog.findFirst({ orderBy: { id: 'desc' }, select: { hash: true } });
+  async record(entry: AuditEntry): Promise<void> {
+    await this.tx.client.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK})`);
+    const last = await this.tx.client.auditLog.findFirst({
+      orderBy: { id: 'desc' },
+      select: { hash: true },
+    });
 
     const diff =
       entry.before !== undefined && entry.after !== undefined
@@ -80,7 +85,7 @@ export class AuditService {
       prevHash: last?.hash ?? null,
     };
     const json = (v: unknown) => (v === null ? Prisma.DbNull : (v as Prisma.InputJsonValue));
-    await tx.auditLog.create({
+    await this.tx.client.auditLog.create({
       data: {
         ...row,
         occurredAt,
@@ -94,7 +99,7 @@ export class AuditService {
 
   /** For events with no business transaction (a denied request, a failed login). */
   async recordStandalone(entry: AuditEntry): Promise<void> {
-    await this.prisma.$transaction((tx) => this.record(tx, entry));
+    await this.tx.runSeparately(() => this.record(entry));
   }
 
   /** Never throws: used while another error is already being handled. */
@@ -119,7 +124,7 @@ export class AuditService {
   }
 
   async list(filter: AuditFilter, cursor: bigint | undefined, limit = 50) {
-    const rows = await this.prisma.auditLog.findMany({
+    const rows = await this.tx.client.auditLog.findMany({
       where: { ...this.where(filter), ...(cursor ? { id: { lt: cursor } } : {}) },
       orderBy: { id: 'desc' },
       take: limit + 1,
@@ -134,11 +139,11 @@ export class AuditService {
   }
 
   get(id: bigint) {
-    return this.prisma.auditLog.findUnique({ where: { id }, include: { user: userSelect } });
+    return this.tx.client.auditLog.findUnique({ where: { id }, include: { user: userSelect } });
   }
 
   async exportRows(filter: AuditFilter, max = 50_000) {
-    return this.prisma.auditLog.findMany({
+    return this.tx.client.auditLog.findMany({
       where: this.where(filter),
       orderBy: { id: 'desc' },
       take: max,
@@ -157,7 +162,13 @@ export class AuditService {
     toId: bigint | null,
     seedHash: string | null,
     onProgress?: (checked: number) => void,
-  ): Promise<{ ok: boolean; checked: number; firstBrokenId?: string; lastId?: bigint; lastHash?: string }> {
+  ): Promise<{
+    ok: boolean;
+    checked: number;
+    firstBrokenId?: string;
+    lastId?: bigint;
+    lastHash?: string;
+  }> {
     const BATCH = 5000;
     let checked = 0;
     let prevHash = seedHash;
@@ -165,7 +176,7 @@ export class AuditService {
     let lastId: bigint | undefined;
     let lastHash: string | undefined;
     for (;;) {
-      const rows: AuditLog[] = await this.prisma.auditLog.findMany({
+      const rows: AuditLog[] = await this.tx.client.auditLog.findMany({
         where: {
           ...(cursor ? { id: { gt: cursor } } : {}),
           ...(toId !== null ? { id: { lte: toId } } : {}),
@@ -207,7 +218,7 @@ export class AuditService {
   }
 
   private async latestCheckpoint() {
-    return this.prisma.auditCheckpoint.findFirst({ orderBy: { verifiedAt: 'desc' } });
+    return this.tx.client.auditCheckpoint.findFirst({ orderBy: { verifiedAt: 'desc' } });
   }
 
   /** `POST /audit/verify` with no query: only the rows after the last checkpoint. Saves a new one. */
@@ -216,7 +227,7 @@ export class AuditService {
     const res = await this.walk(checkpoint?.lastId ?? null, null, checkpoint?.lastHash ?? null);
     // Saved even when a difference was found further on: everything up to lastId is still known-good.
     if (res.lastId !== undefined && res.lastHash !== undefined) {
-      await this.prisma.auditCheckpoint.create({
+      await this.tx.client.auditCheckpoint.create({
         data: { lastId: res.lastId, lastHash: res.lastHash, rowsChecked: res.checked },
       });
     }
@@ -224,17 +235,25 @@ export class AuditService {
   }
 
   /** `?from=&to=`: checks just that id range. Does not touch the checkpoint. */
-  async verifyRange(fromId: bigint, toId: bigint): Promise<{ ok: boolean; checked: number; firstBrokenId?: string }> {
-    const before = await this.prisma.auditLog.findFirst({ where: { id: { lt: fromId } }, orderBy: { id: 'desc' } });
+  async verifyRange(
+    fromId: bigint,
+    toId: bigint,
+  ): Promise<{ ok: boolean; checked: number; firstBrokenId?: string }> {
+    const before = await this.tx.client.auditLog.findFirst({
+      where: { id: { lt: fromId } },
+      orderBy: { id: 'desc' },
+    });
     const res = await this.walk(fromId - 1n, toId, before?.hash ?? null);
     return { ok: res.ok, checked: res.checked, firstBrokenId: res.firstBrokenId };
   }
 
   /** `?full=true`: the whole table, from the very start. Saves a new checkpoint when clean through the end. */
-  async verifyFull(onProgress?: (checked: number) => void): Promise<{ ok: boolean; checked: number; firstBrokenId?: string }> {
+  async verifyFull(
+    onProgress?: (checked: number) => void,
+  ): Promise<{ ok: boolean; checked: number; firstBrokenId?: string }> {
     const res = await this.walk(null, null, null, onProgress);
     if (res.lastId !== undefined && res.lastHash !== undefined) {
-      await this.prisma.auditCheckpoint.create({
+      await this.tx.client.auditCheckpoint.create({
         data: { lastId: res.lastId, lastHash: res.lastHash, rowsChecked: res.checked },
       });
     }
