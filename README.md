@@ -74,17 +74,17 @@ Log in at http://localhost:5173/login. The sidebar shows only what the user's pe
 
 ## Scripts (run from the repo root)
 
-| Script                             | What it does                                                                                                                                                |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm db:up` / `db:down`           | Start / stop docker-compose (waits until healthy)                                                                                                           |
-| `pnpm db:migrate`                  | `prisma migrate deploy` (apply committed migrations)                                                                                                        |
-| `pnpm db:migrate:dev`              | `prisma migrate dev` (create a new migration while developing)                                                                                              |
-| `pnpm db:seed`                     | Idempotent seed                                                                                                                                             |
-| `pnpm db:reset`                    | Drop, migrate and seed (**destroys the dev database**)                                                                                                      |
-| `pnpm dev`                         | Backend and frontend together (`dev:backend`, `dev:frontend` for one)                                                                                       |
-| `pnpm lint` / `typecheck` / `test` | ESLint (0 warnings allowed) / `tsc --noEmit` in both projects / Jest + Vitest. The backend e2e tests need `pnpm db:up` and `backend/.env.test` (see Tests). |
-| `pnpm test:e2e`                    | Backend e2e tests only, on their own database (see Tests)                                                                                                   |
-| `pnpm format`                      | Prettier                                                                                                                                                    |
+| Script                             | What it does                                                                                                                                                                            |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm db:up` / `db:down`           | Start / stop docker-compose (waits until healthy)                                                                                                                                       |
+| `pnpm db:migrate`                  | `prisma migrate deploy` (apply committed migrations)                                                                                                                                    |
+| `pnpm db:migrate:dev`              | `prisma migrate dev` (create a new migration while developing)                                                                                                                          |
+| `pnpm db:seed`                     | Idempotent seed                                                                                                                                                                         |
+| `pnpm db:reset`                    | Drop, migrate and seed (**destroys the dev database**)                                                                                                                                  |
+| `pnpm dev`                         | Backend and frontend together (`dev:backend`, `dev:frontend` for one)                                                                                                                   |
+| `pnpm lint` / `typecheck` / `test` | ESLint (0 warnings allowed), migration and layer checks / `tsc --noEmit` in both projects / Jest + Vitest. The backend e2e tests need `pnpm db:up` and `backend/.env.test` (see Tests). |
+| `pnpm test:e2e`                    | Backend e2e tests only, on their own database (see Tests)                                                                                                                               |
+| `pnpm format`                      | Prettier                                                                                                                                                                                |
 
 A Husky pre-commit hook runs lint-staged on staged files: ESLint + Prettier on backend and frontend code, Prettier on
 JSON, Markdown, YAML, CSS and HTML. It skips `schema.prisma` (Prettier has no Prisma plugin here; use
@@ -114,8 +114,9 @@ almarakby-wms/
 │  ├─ src/
 │  │  ├─ common/       permissions.ts (catalog), enums.ts, labels.ar.ts, filter, middleware
 │  │  ├─ config/       zod-validated env
-│  │  ├─ prisma/ redis/ health/ meta/
-│  │  └─ modules/      19 empty module shells (auth, rbac, audit, ... settings)
+│  │  ├─ prisma/       client, TransactionManager, BaseRepository, list of repositories
+│  │  ├─ redis/ health/ meta/
+│  │  └─ modules/      one folder per module: controller, service, repository, DTOs
 │  └─ test/
 ├─ frontend/           React 18 + Vite + Mantine 8 (RTL) + TanStack Query + React Router
 │  └─ src/             app/ routes/ features/ components/ lib/ i18n/ styles/
@@ -126,6 +127,50 @@ almarakby-wms/
 The backend owns the permission catalog, the enums and their Arabic labels. The frontend never hardcodes
 them: it reads `GET /meta/permissions` and `GET /meta/enums` (and, from Sprint 1, `GET /me/permissions`).
 Both `/meta` endpoints are public in Sprint 0.
+
+## Architecture: controller → service → repository
+
+| Layer      | Does                                                                                         | Never does                                            |
+| ---------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Controller | Route, permission decorator, DTO validation, calls one service                               | Touch a repository or a transaction                   |
+| Service    | Business rules, errors, audit, opens the transaction with `TransactionManager.run`           | Import Prisma, build a `where` / `include` / `select` |
+| Repository | Every query of its module, raw SQL included (`<name>.repository.ts`), named by what is asked | Decide business rules, check permissions, hide prices |
+
+Example, the color list in `modules/catalog`:
+
+```ts
+// color.repository.ts: the only file that knows how colors are stored
+@Injectable()
+export class ColorRepository extends BaseRepository {
+  findByCode(code: string) {
+    return this.db.color.findUnique({ where: { code } });
+  }
+  create(data: Prisma.ColorUncheckedCreateInput) {
+    return this.db.color.create({ data });
+  }
+}
+
+// master-lists.service.ts: the rules
+createColor(dto: CreateColorDto) {
+  return this.tx.run(async () => {
+    if (await this.colors.findByCode(dto.code)) throw conflict('CODE_EXISTS', 'كود اللون مستخدم من قبل');
+    const after = await this.colors.create(dto);
+    await this.audit.record({ action: 'items.manage', entityType: 'Color', entityId: after.id, before: null, after });
+    return after;
+  });
+}
+```
+
+- **Transactions.** Nobody passes a `tx` around. `run` keeps the active transaction in `AsyncLocalStorage` and
+  `BaseRepository.db` picks it up, so document numbers, stock movements and the audit row of one call commit or roll
+  back together. A `run` inside another joins it. `runSeparately` is for what must survive a rollback (denied and
+  failed events in the audit log).
+- **New repository.** Extend `BaseRepository` and add the class to `src/prisma/repositories.ts`. They are global, so any
+  service can inject it.
+- **Unit tests** mock the repository, not Prisma.
+- **Enforced by `pnpm lint`.** ESLint refuses `PrismaService` and value imports from `@prisma/client` in services,
+  controllers, guards, processors, jobs and task providers (`import type` is fine), and repositories in controllers.
+  `backend/scripts/check-layers.ts` refuses the calls themselves anywhere outside a repository.
 
 ## Database rules
 
@@ -520,19 +565,25 @@ after the regular `pnpm db:seed`.
 ## Adding a new endpoint
 
 ```ts
+// controller: protect + scope, then hand over to the service
 @Post(':id/approve')
-@RequirePermission('sales.approve', { scope: (req) => ({ factoryId: req.body.factoryId }) }) // protect + scope
-async approve(@Param('id') id: string) {
-  return this.prisma.$transaction(async (tx) => {
-    const before = await tx.document.findUniqueOrThrow({ where: { id } });
-    const after = await tx.document.update({ where: { id }, data: { status: 'APPROVED' } });
-    await this.audit.record(tx, { action: 'sales.approve', entityType: 'Document', entityId: id, factoryId: after.factoryId, before, after }); // audit, same transaction
+@RequirePermission('sales.approve', { scope: (req) => ({ factoryId: req.body.factoryId }) })
+approve(@Param('id') id: string) {
+  return this.sales.approve(id);
+}
+
+// service: the rules, and one transaction for the change and its audit row
+approve(id: string) {
+  return this.tx.run(async () => {
+    const before = await this.documents.getById(id);
+    const after = await this.documents.setStatus(id, 'APPROVED');
+    await this.audit.record({ action: 'sales.approve', entityType: 'Document', entityId: id, factoryId: after.factoryId, before, after });
     return after; // price fields: mark them @PriceField() in the response DTO class
   });
 }
 ```
 
-Add a new permission key in `common/permissions.ts` first (the seed syncs it). Forget the decorator and the app will not start.
+The queries go in a repository (see Architecture). Add a new permission key in `common/permissions.ts` first (the seed syncs it). Forget the decorator and the app will not start.
 
 ## Seed
 

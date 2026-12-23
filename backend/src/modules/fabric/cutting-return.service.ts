@@ -9,14 +9,10 @@ import { AccessService } from '../rbac/access.service';
 import { StockEngine } from '../stock/stock.engine';
 import { docNoOf } from '../stock/stock-view';
 import type { CreateCuttingReturnDto } from './cutting-return.dto';
-
-const INCLUDE = {
-  factory: true,
-  warehouse: true,
-  series: true,
-  createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  lines: { include: { item: true, rolls: { include: { roll: true } } } },
-} as const;
+import { CuttingReturnRepository } from './cutting-return.repository';
+import { DocumentRepository } from '../documents/document.repository';
+import { DocumentLineRepository } from '../documents/document-line.repository';
+import { SeriesRepository } from '../finished/series.repository';
 
 /** رجوع بواقي من القص: fabric leftovers back from the cutting floor to the fabric store, against
  *  the series they were cut for (Sprint 6, section 4). Posts directly — no approval step. */
@@ -24,6 +20,10 @@ const INCLUDE = {
 export class CuttingReturnService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly cuttingReturns: CuttingReturnRepository,
+    private readonly documents: DocumentRepository,
+    private readonly docLines: DocumentLineRepository,
+    private readonly seriesRows: SeriesRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -41,9 +41,8 @@ export class CuttingReturnService {
   }
 
   private async load(id: string) {
-    const doc = await this.tx.client.document.findUnique({ where: { id }, include: INCLUDE });
-    if (!doc || doc.type !== 'CUTTING_RETURN')
-      throw notFound('المستند غير موجود', 'Document not found');
+    const doc = await this.cuttingReturns.findDetail(id);
+    if (!doc) throw notFound('المستند غير موجود', 'Document not found');
     return doc;
   }
 
@@ -61,7 +60,7 @@ export class CuttingReturnService {
         'At least one line is required',
       );
 
-    const series = await this.tx.client.series.findUnique({ where: { id: dto.seriesId } });
+    const series = await this.seriesRows.findById(dto.seriesId);
     if (!series || series.factoryId !== dto.factoryId)
       throw badRequest(
         'SERIES_NOT_FOUND',
@@ -74,25 +73,24 @@ export class CuttingReturnService {
 
     return this.tx.run(async () => {
       const { number, year } = await this.numbering.next(dto.factoryId, 'CUTTING_RETURN');
-      const doc = await this.tx.client.document.create({
-        data: {
+      const doc = await this.documents.createPosted(
+        {
           type: 'CUTTING_RETURN',
           factoryId: dto.factoryId,
           warehouseId: dto.warehouseId,
           seriesId: dto.seriesId,
           notes: dto.notes ?? null,
-          status: 'POSTED',
           year,
           number,
-          createdById: userId,
-          postedAt: new Date(),
-          postedById: userId,
         },
-      });
+        userId,
+      );
       for (let i = 0; i < dto.lines.length; i++) {
         const l = dto.lines[i];
-        const line = await this.tx.client.documentLine.create({
-          data: { documentId: doc.id, lineNo: i + 1, itemId: l.itemId },
+        const line = await this.docLines.create({
+          documentId: doc.id,
+          lineNo: i + 1,
+          itemId: l.itemId,
         });
         if (l.rolls?.length) {
           const rolls = await this.stock.receiveRolls({
@@ -103,14 +101,10 @@ export class CuttingReturnService {
             rolls: l.rolls.map((r) => ({ lot: r.lot, actualLength: new Decimal(r.actualLength) })),
             userId,
           });
-          await this.tx.client.documentLine.update({
-            where: { id: line.id },
-            data: {
-              qtyActual: rolls
-                .reduce((s, r) => s.plus(r.originalLength), new Decimal(0))
-                .toString(),
-            },
-          });
+          await this.docLines.setActualQty(
+            line.id,
+            rolls.reduce((s, r) => s.plus(r.originalLength), new Decimal(0)).toString(),
+          );
         } else if (l.qty) {
           await this.stock.receiveQty({
             documentId: doc.id,
@@ -120,10 +114,7 @@ export class CuttingReturnService {
             qty: new Decimal(l.qty),
             userId,
           });
-          await this.tx.client.documentLine.update({
-            where: { id: line.id },
-            data: { qtyActual: l.qty },
-          });
+          await this.docLines.setActualQty(line.id, l.qty);
         } else {
           throw badRequest(
             'NO_QTY_OR_ROLL',
@@ -141,10 +132,7 @@ export class CuttingReturnService {
         before: null,
         after: { docNo: `${year}/${number}`, seriesId: dto.seriesId },
       });
-      const full = await this.tx.client.document.findUniqueOrThrow({
-        where: { id: doc.id },
-        include: INCLUDE,
-      });
+      const full = await this.cuttingReturns.getDetail(doc.id);
       return { ...full, docNo: docNoOf(full) };
     });
   }
@@ -165,26 +153,14 @@ export class CuttingReturnService {
       );
     return this.tx.run(async () => {
       const { number, year } = await this.numbering.next(doc.factoryId, 'REVERSAL');
-      const rev = await this.tx.client.document.create({
-        data: {
-          type: 'REVERSAL',
-          factoryId: doc.factoryId,
-          warehouseId: doc.warehouseId,
-          reversesDocumentId: doc.id,
-          reason,
-          status: 'POSTED',
-          year,
-          number,
-          createdById: userId,
-          postedAt: new Date(),
-          postedById: userId,
-        },
+      const rev = await this.documents.createReversal(doc, {
+        year,
+        number,
+        reason,
+        byUserId: userId,
       });
       await this.stock.reverse({ originalDocumentId: doc.id, reversalDocumentId: rev.id, userId });
-      const after = await this.tx.client.document.update({
-        where: { id },
-        data: { status: 'REVERSED' },
-      });
+      const after = await this.documents.setStatus(id, 'REVERSED');
       await this.audit.record({
         action: 'fabric.return_from_cutting',
         entityType: 'Document',

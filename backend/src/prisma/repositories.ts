@@ -7,11 +7,13 @@ import { ColorRepository } from '../modules/catalog/color.repository';
 import { CostLayerRepository } from '../modules/stock/cost-layer.repository';
 import { CurrencyRepository } from '../modules/settings/currency.repository';
 import { CustomerFabricOrderRepository } from '../modules/fabric/customer-fabric-order.repository';
+import { CuttingReturnRepository } from '../modules/fabric/cutting-return.repository';
 import { DelegationRepository } from '../modules/rbac/delegation.repository';
 import { DesignRepository } from '../modules/designs/design.repository';
 import { DocSequenceRepository } from '../modules/documents/numbering/doc-sequence.repository';
 import { DocumentLineRepository } from '../modules/documents/document-line.repository';
 import { DocumentRepository } from '../modules/documents/document.repository';
+import { FabricIssueRepository } from '../modules/fabric/fabric-issue.repository';
 import { FactoryRepository } from '../modules/structure/factory.repository';
 import { FinishedIssueRepository } from '../modules/finished/finished-issue.repository';
 import { FinishedReceiptRepository } from '../modules/finished/finished-receipt.repository';
@@ -37,6 +39,8 @@ import { SeriesRepository } from '../modules/finished/series.repository';
 import { SessionRepository } from '../modules/auth/session.repository';
 import { SettingRepository } from '../modules/settings/setting.repository';
 import { StockIntegrityRepository } from '../modules/stock/stock-integrity.repository';
+import { SupplierReturnRepository } from '../modules/fabric/supplier-return.repository';
+import { TransferRepository } from '../modules/transfers/transfer.repository';
 import { TransitLotRepository } from '../modules/stock/transit-lot.repository';
 import { UnitRepository } from '../modules/catalog/unit.repository';
 import { UsageRepository } from '../modules/usage/usage.repository';
@@ -55,11 +59,13 @@ export const REPOSITORIES = [
   CostLayerRepository,
   CurrencyRepository,
   CustomerFabricOrderRepository,
+  CuttingReturnRepository,
   DelegationRepository,
   DesignRepository,
   DocSequenceRepository,
   DocumentLineRepository,
   DocumentRepository,
+  FabricIssueRepository,
   FactoryRepository,
   FinishedIssueRepository,
   FinishedReceiptRepository,
@@ -85,6 +91,8 @@ export const REPOSITORIES = [
   SessionRepository,
   SettingRepository,
   StockIntegrityRepository,
+  SupplierReturnRepository,
+  TransferRepository,
   TransitLotRepository,
   UnitRepository,
   UsageRepository,

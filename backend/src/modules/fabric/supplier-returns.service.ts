@@ -18,25 +18,10 @@ import type {
   DecideSupplierReturnDto,
   SupplierReturnListQuery,
 } from './supplier-returns.dto';
-
-const INCLUDE = {
-  factory: true,
-  warehouse: true,
-  supplier: true,
-  relatedDocument: true,
-  createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  lines: {
-    include: {
-      item: { include: { base: true, color: true, customer: true, design: true } },
-      rolls: { include: { roll: true } },
-    },
-  },
-  approvals: {
-    orderBy: { createdAt: 'desc' as const },
-    take: 1,
-    include: { decidedBy: { select: { fullNameAr: true } } },
-  },
-} as const;
+import { SupplierReturnRepository } from './supplier-return.repository';
+import { DocumentRepository } from '../documents/document.repository';
+import { DocumentLineRepository } from '../documents/document-line.repository';
+import { UserRepository } from '../users/user.repository';
 
 /** مرتجع مورد: defective fabric going back to the supplier (Sprint 6, section 8). Each line
  *  carries its own reason; posting takes the stock out, after owner approval if the rule is on. */
@@ -44,6 +29,10 @@ const INCLUDE = {
 export class SupplierReturnsService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly supplierReturns: SupplierReturnRepository,
+    private readonly documents: DocumentRepository,
+    private readonly docLines: DocumentLineRepository,
+    private readonly users: UserRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -59,23 +48,8 @@ export class SupplierReturnsService {
       'supplier_returns.create',
       q.factoryId ? { factoryId: q.factoryId } : undefined,
     );
-    const where = {
-      type: 'SUPPLIER_RETURN' as const,
-      ...(q.factoryId ? { factoryId: q.factoryId } : {}),
-      ...(q.supplierId ? { supplierId: q.supplierId } : {}),
-      ...(q.status ? { status: q.status } : {}),
-    };
     const page = Number(q.page ?? 1);
-    const [items, total] = await Promise.all([
-      this.tx.client.document.findMany({
-        where,
-        include: INCLUDE,
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * 50,
-        take: 50,
-      }),
-      this.tx.client.document.count({ where }),
-    ]);
+    const { items, total } = await this.supplierReturns.findPage(q, page);
     return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
   }
 
@@ -89,9 +63,8 @@ export class SupplierReturnsService {
   }
 
   private async load(id: string) {
-    const doc = await this.tx.client.document.findUnique({ where: { id }, include: INCLUDE });
-    if (!doc || doc.type !== 'SUPPLIER_RETURN')
-      throw notFound('المستند غير موجود', 'Document not found');
+    const doc = await this.supplierReturns.findDetail(id);
+    if (!doc) throw notFound('المستند غير موجود', 'Document not found');
     return doc;
   }
 
@@ -119,34 +92,32 @@ export class SupplierReturnsService {
 
     return this.tx.run(async () => {
       const { number, year } = await this.numbering.next(dto.factoryId, 'SUPPLIER_RETURN');
-      const doc = await this.tx.client.document.create({
-        data: {
-          type: 'SUPPLIER_RETURN',
-          factoryId: dto.factoryId,
-          warehouseId: dto.warehouseId,
-          supplierId: dto.supplierId,
-          relatedDocumentId: dto.relatedDocumentId ?? null,
-          notes: dto.notes ?? null,
-          status: 'DRAFT',
-          year,
-          number,
-          createdById: userId,
-        },
+      const doc = await this.documents.create({
+        type: 'SUPPLIER_RETURN',
+        factoryId: dto.factoryId,
+        warehouseId: dto.warehouseId,
+        supplierId: dto.supplierId,
+        relatedDocumentId: dto.relatedDocumentId ?? null,
+        notes: dto.notes ?? null,
+        status: 'DRAFT',
+        year,
+        number,
+        createdById: userId,
       });
       for (let i = 0; i < dto.lines.length; i++) {
         const l = dto.lines[i];
-        const line = await this.tx.client.documentLine.create({
-          data: {
-            documentId: doc.id,
-            lineNo: i + 1,
-            itemId: l.itemId,
-            reason: l.reason,
-            qtyActual: l.qty ?? l.length ?? null,
-          },
+        const line = await this.docLines.create({
+          documentId: doc.id,
+          lineNo: i + 1,
+          itemId: l.itemId,
+          reason: l.reason,
+          qtyActual: l.qty ?? l.length ?? null,
         });
         if (l.rollId)
-          await this.tx.client.documentLineRoll.create({
-            data: { lineId: line.id, rollId: l.rollId, actualLength: l.length ?? null },
+          await this.docLines.addRoll({
+            lineId: line.id,
+            rollId: l.rollId,
+            actualLength: l.length ?? null,
           });
       }
 
@@ -156,10 +127,7 @@ export class SupplierReturnsService {
         factoryId: dto.factoryId,
       });
       if (approval) {
-        const after = await this.tx.client.document.update({
-          where: { id: doc.id },
-          data: { status: 'PENDING_APPROVAL' },
-        });
+        const after = await this.documents.setStatus(doc.id, 'PENDING_APPROVAL');
         await this.audit.record({
           action: 'supplier_returns.create',
           entityType: 'Document',
@@ -171,10 +139,7 @@ export class SupplierReturnsService {
         return this.full(doc.id);
       }
       await this.postLines(doc.id, dto.warehouseId, userId);
-      const posted = await this.tx.client.document.update({
-        where: { id: doc.id },
-        data: { status: 'POSTED', postedAt: new Date(), postedById: userId },
-      });
+      const posted = await this.documents.markPosted(doc.id, userId, new Date());
       await this.audit.record({
         action: 'supplier_returns.create',
         entityType: 'Document',
@@ -208,10 +173,7 @@ export class SupplierReturnsService {
         reason: dto.reason ?? null,
       });
       if (dto.decision === 'REJECTED') {
-        const after = await this.tx.client.document.update({
-          where: { id },
-          data: { status: 'CANCELLED' },
-        });
+        const after = await this.documents.setStatus(id, 'CANCELLED');
         await this.audit.record({
           action: 'supplier_returns.approve',
           entityType: 'Document',
@@ -223,10 +185,7 @@ export class SupplierReturnsService {
         return this.full(id);
       }
       await this.postLines(id, doc.warehouseId!, userId);
-      const after = await this.tx.client.document.update({
-        where: { id },
-        data: { status: 'POSTED', postedAt: new Date(), postedById: userId },
-      });
+      const after = await this.documents.markPosted(id, userId, new Date());
       await this.audit.record({
         action: 'supplier_returns.approve',
         entityType: 'Document',
@@ -240,10 +199,7 @@ export class SupplierReturnsService {
   }
 
   private async postLines(documentId: string, warehouseId: string, userId: string) {
-    const lines = await this.tx.client.documentLine.findMany({
-      where: { documentId },
-      include: { rolls: true },
-    });
+    const lines = await this.docLines.findWithRolls(documentId);
     for (const line of lines) {
       if (line.rolls.length > 0) {
         for (const r of line.rolls) {
@@ -271,10 +227,7 @@ export class SupplierReturnsService {
   }
 
   private async full(id: string) {
-    const doc = await this.tx.client.document.findUniqueOrThrow({
-      where: { id },
-      include: INCLUDE,
-    });
+    const doc = await this.supplierReturns.getDetail(id);
     return { ...doc, docNo: docNoOf(doc) };
   }
 
@@ -285,10 +238,7 @@ export class SupplierReturnsService {
       warehouseId: doc.warehouseId ?? undefined,
     });
     const settings = await this.settings.getAll();
-    const printer = await this.tx.client.user.findUnique({
-      where: { id: this.ctx.requireUserId() },
-      select: { fullNameAr: true },
-    });
+    const printedBy = await this.users.findArabicName(this.ctx.requireUserId());
     const lines = doc.lines.map((l) => {
       const isRoll = l.rolls.length > 0;
       return {
@@ -321,7 +271,7 @@ export class SupplierReturnsService {
         legalNameAr: settings['company.legalNameAr'],
         addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
       },
-      printedBy: printer?.fullNameAr ?? '',
+      printedBy: printedBy ?? '',
       printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
       copies: parseCopies(settings['print.copies.ISSUE']),
       doc: {

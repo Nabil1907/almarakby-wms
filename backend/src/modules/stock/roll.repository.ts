@@ -232,4 +232,18 @@ export class RollRepository extends BaseRepository {
       orderBy: { code: 'asc' },
     });
   }
+
+  async findWithOwner(ids: string[]) {
+    return ids.length
+      ? this.db.roll.findMany({ where: { id: { in: ids } }, include: { ownerCustomer: true } })
+      : [];
+  }
+
+  /** The customer's own rolls of these items that are still on the shelf. */
+  findAvailableOfCustomer(itemIds: string[], ownerCustomerId: string) {
+    return this.db.roll.findMany({
+      where: { itemId: { in: itemIds }, ownerCustomerId, status: 'AVAILABLE' },
+      include: { item: true },
+    });
+  }
 }

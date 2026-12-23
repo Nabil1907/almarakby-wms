@@ -10,12 +10,9 @@ import type {
   CreateCustomerFabricOrderDto,
   CustomerFabricOrderListQuery,
 } from './customer-fabric-orders.dto';
-
-const INCLUDE = {
-  factory: true,
-  customer: true,
-  lines: { include: { item: { include: { base: true, color: true } } } },
-} as const;
+import { CustomerFabricOrderRepository } from './customer-fabric-order.repository';
+import { FactoryRepository } from '../structure/factory.repository';
+import { RollRepository } from '../stock/roll.repository';
 
 /** طلبية عميل: replaces the old lower-store order book. Numbered from the factory's own series
  *  counter (Sprint 6, section 2) — the series cut from it reuses the same number. */
@@ -23,6 +20,9 @@ const INCLUDE = {
 export class CustomerFabricOrdersService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly orders: CustomerFabricOrderRepository,
+    private readonly factories: FactoryRepository,
+    private readonly rolls: RollRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -33,22 +33,8 @@ export class CustomerFabricOrdersService {
       'fabric_orders.manage',
       q.factoryId ? { factoryId: q.factoryId } : undefined,
     );
-    const where = {
-      ...(q.factoryId ? { factoryId: q.factoryId } : {}),
-      ...(q.customerId ? { customerId: q.customerId } : {}),
-      ...(q.status ? { status: q.status } : {}),
-    };
     const page = Number(q.page ?? 1);
-    const [items, total] = await Promise.all([
-      this.tx.client.customerFabricOrder.findMany({
-        where,
-        include: INCLUDE,
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * 50,
-        take: 50,
-      }),
-      this.tx.client.customerFabricOrder.count({ where }),
-    ]);
+    const { items, total } = await this.orders.findPage(q, page);
     return {
       items: items.map((o) => ({
         ...o,
@@ -73,33 +59,24 @@ export class CustomerFabricOrdersService {
     return this.tx.run(async () => {
       // Same locking pattern as SeriesService.open(): the order consumes the factory's next series
       // number; the series actually cut from it (series.open with customerFabricOrderId) reuses it.
-      await this.tx.client
-        .$executeRaw`SELECT 1 FROM factories WHERE id = ${dto.factoryId}::uuid FOR UPDATE`;
-      const factory = await this.tx.client.factory.findUniqueOrThrow({
-        where: { id: dto.factoryId },
-      });
+      const factory = await this.factories.lockById(dto.factoryId);
       const number = factory.seriesNextNo;
-      await this.tx.client.factory.update({
-        where: { id: dto.factoryId },
-        data: { seriesNextNo: number + 1 },
-      });
-      const order = await this.tx.client.customerFabricOrder.create({
-        data: {
+      await this.factories.setSeriesNextNo(dto.factoryId, number + 1);
+      const order = await this.orders.createWithLines(
+        {
           number,
           factoryId: dto.factoryId,
           customerId: dto.customerId,
           model: dto.model ?? null,
           notes: dto.notes ?? null,
           createdById: userId,
-          lines: {
-            create: dto.lines.map((l) => ({
-              itemId: l.itemId,
-              supplierColorNo: l.supplierColorNo ?? null,
-              expectedMeters: l.expectedMeters ?? null,
-            })),
-          },
         },
-      });
+        dto.lines.map((l) => ({
+          itemId: l.itemId,
+          supplierColorNo: l.supplierColorNo ?? null,
+          expectedMeters: l.expectedMeters ?? null,
+        })),
+      );
       await this.audit.record({
         action: 'fabric_orders.manage',
         entityType: 'CustomerFabricOrder',
@@ -113,10 +90,7 @@ export class CustomerFabricOrdersService {
   }
 
   private async load(id: string) {
-    const order = await this.tx.client.customerFabricOrder.findUnique({
-      where: { id },
-      include: INCLUDE,
-    });
+    const order = await this.orders.findDetail(id);
     if (!order) throw notFound('الطلبية غير موجودة', 'Order not found');
     return order;
   }
@@ -128,18 +102,8 @@ export class CustomerFabricOrdersService {
 
     const itemIds = order.lines.map((l) => l.itemId);
     const [receipts, issues] = await Promise.all([
-      this.tx.client.document.findMany({
-        where: {
-          customerFabricOrderId: id,
-          type: 'RECEIPT',
-          status: { in: ['POSTED', 'SHORTAGE_PENDING', 'CLOSED'] },
-        },
-        include: { lines: { include: { rolls: true } } },
-      }),
-      this.tx.client.document.findMany({
-        where: { customerFabricOrderId: id, type: 'FABRIC_ISSUE', status: 'POSTED' },
-        include: { lines: { include: { rolls: true } } },
-      }),
+      this.orders.findPostedReceipts(id),
+      this.orders.findPostedIssues(id),
     ]);
     const received = new Map<string, Decimal>();
     for (const r of receipts) {
@@ -176,10 +140,7 @@ export class CustomerFabricOrdersService {
         m.set(l.itemId, (m.get(l.itemId) ?? new Decimal(0)).plus(total));
       }
     }
-    const rolls = await this.tx.client.roll.findMany({
-      where: { itemId: { in: itemIds }, ownerCustomerId: order.customerId, status: 'AVAILABLE' },
-      include: { item: true },
-    });
+    const rolls = await this.rolls.findAvailableOfCustomer(itemIds, order.customerId);
 
     const lines = order.lines.map((l) => {
       const rec = received.get(l.itemId) ?? new Decimal(0);
@@ -209,6 +170,6 @@ export class CustomerFabricOrdersService {
   async close(id: string) {
     const order = await this.load(id);
     await this.access.require('fabric_orders.manage', { factoryId: order.factoryId });
-    return this.tx.client.customerFabricOrder.update({ where: { id }, data: { status: 'CLOSED' } });
+    return this.orders.close(id);
   }
 }

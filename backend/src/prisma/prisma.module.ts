@@ -7,6 +7,6 @@ import { TransactionManager } from './transaction-manager';
 @Global()
 @Module({
   providers: [PrismaService, TransactionManager, ...REPOSITORIES],
-  exports: [PrismaService, TransactionManager, ...REPOSITORIES],
+  exports: [TransactionManager, ...REPOSITORIES],
 })
 export class PrismaModule {}

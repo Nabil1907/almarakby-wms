@@ -21,29 +21,10 @@ import type {
   ReceiveTransferDto,
   ResolveTransferDiffDto,
 } from './transfers.dto';
-
-const INCLUDE = {
-  factory: true,
-  warehouse: true,
-  toWarehouse: true,
-  series: { include: { factory: true } },
-  createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  lines: {
-    include: {
-      item: {
-        include: {
-          base: { include: { category: true } },
-          color: true,
-          customer: true,
-          design: true,
-          parentItem: { include: { base: true } },
-        },
-      },
-      rolls: { include: { roll: true } },
-    },
-  },
-  approvals: { orderBy: { createdAt: 'desc' as const }, take: 1 },
-} as const;
+import { TransferRepository } from './transfer.repository';
+import { DocumentRepository } from '../documents/document.repository';
+import { DocumentLineRepository } from '../documents/document-line.repository';
+import { UserRepository } from '../users/user.repository';
 
 /** `create()` folds driver/vehicle into `notes` as "السائق: X — السيارة: Y — free text" (no
  *  dedicated columns this sprint) — parsed back out for printing, same format, nowhere else writes it. */
@@ -60,6 +41,10 @@ function parseDriverVehicle(notes: string | null): { driver?: string; vehicle?: 
 export class TransfersService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly transfers: TransferRepository,
+    private readonly documents: DocumentRepository,
+    private readonly docLines: DocumentLineRepository,
+    private readonly users: UserRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -75,17 +60,7 @@ export class TransfersService {
       'transfers.create',
       q.factoryId ? { factoryId: q.factoryId } : undefined,
     );
-    const where = {
-      type: 'TRANSFER' as const,
-      ...(q.factoryId ? { factoryId: q.factoryId } : {}),
-      ...(q.status ? { status: q.status } : {}),
-    };
-    const items = await this.tx.client.document.findMany({
-      where,
-      include: INCLUDE,
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
+    const items = await this.transfers.findRecent(q);
     return items.map((d) => ({ ...d, docNo: docNoOf(d) }));
   }
 
@@ -99,8 +74,8 @@ export class TransfersService {
   }
 
   private async load(id: string) {
-    const doc = await this.tx.client.document.findUnique({ where: { id }, include: INCLUDE });
-    if (!doc || doc.type !== 'TRANSFER') throw notFound('المستند غير موجود', 'Document not found');
+    const doc = await this.transfers.findDetail(id);
+    if (!doc) throw notFound('المستند غير موجود', 'Document not found');
     return doc;
   }
 
@@ -135,30 +110,28 @@ export class TransfersService {
 
     return this.tx.run(async () => {
       const { number, year } = await this.numbering.next(dto.factoryId, 'TRANSFER');
-      const doc = await this.tx.client.document.create({
-        data: {
-          type: 'TRANSFER',
-          factoryId: dto.factoryId,
-          warehouseId: dto.warehouseId,
-          toWarehouseId: dto.toWarehouseId,
-          seriesId: dto.seriesId ?? null,
-          reason: dto.reason ?? null,
-          notes: extra || null,
-          status: 'DRAFT',
-          year,
-          number,
-          createdById: userId,
-        },
+      const doc = await this.documents.create({
+        type: 'TRANSFER',
+        factoryId: dto.factoryId,
+        warehouseId: dto.warehouseId,
+        toWarehouseId: dto.toWarehouseId,
+        seriesId: dto.seriesId ?? null,
+        reason: dto.reason ?? null,
+        notes: extra || null,
+        status: 'DRAFT',
+        year,
+        number,
+        createdById: userId,
       });
       for (let i = 0; i < dto.lines.length; i++) {
         const l = dto.lines[i];
-        const line = await this.tx.client.documentLine.create({
-          data: { documentId: doc.id, lineNo: i + 1, itemId: l.itemId, qtySent: l.qty ?? null },
+        const line = await this.docLines.create({
+          documentId: doc.id,
+          lineNo: i + 1,
+          itemId: l.itemId,
+          qtySent: l.qty ?? null,
         });
-        if (l.rollId)
-          await this.tx.client.documentLineRoll.create({
-            data: { lineId: line.id, rollId: l.rollId },
-          });
+        if (l.rollId) await this.docLines.addRoll({ lineId: line.id, rollId: l.rollId });
       }
       const approval = await this.approvals.request({
         documentId: doc.id,
@@ -166,8 +139,7 @@ export class TransfersService {
         factoryId: dto.factoryId,
       });
       const status = approval ? 'PENDING_APPROVAL' : 'DRAFT';
-      if (approval)
-        await this.tx.client.document.update({ where: { id: doc.id }, data: { status } });
+      if (approval) await this.documents.setStatus(doc.id, status);
       await this.audit.record({
         action: 'transfers.create',
         entityType: 'Document',
@@ -199,7 +171,7 @@ export class TransfersService {
         reason: dto.reason ?? null,
       });
       const status = dto.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED';
-      const after = await this.tx.client.document.update({ where: { id }, data: { status } });
+      const after = await this.documents.setStatus(id, status);
       await this.audit.record({
         action: 'transfers.approve',
         entityType: 'Document',
@@ -239,10 +211,7 @@ export class TransfersService {
           qty: new Decimal(l.qtySent!),
         }));
       await this.stock.startTransit({ documentId: id, rollIds, items, userId });
-      const after = await this.tx.client.document.update({
-        where: { id },
-        data: { status: 'SENT' },
-      });
+      const after = await this.documents.setStatus(id, 'SENT');
       await this.audit.record({
         action: 'transfers.send',
         entityType: 'Document',
@@ -287,26 +256,22 @@ export class TransfersService {
         },
         userId,
       });
-      for (const r of dto.rolls ?? []) {
-        await this.tx.client.documentLineRoll.updateMany({
-          where: { lineId: { in: doc.lines.map((l) => l.id) }, rollId: r.rollId },
-          data: {
+      for (const r of dto.rolls ?? [])
+        await this.docLines.setRollArrival(
+          doc.lines.map((l) => l.id),
+          r.rollId,
+          {
             receivedLength: r.receivedLength ?? null,
             sentLength: result.arrivedRolls.find((x) => x.id === r.rollId)?.remainingLength,
           },
-        });
-      }
+        );
       for (const i of dto.items ?? []) {
         const line = doc.lines.find((l) => l.itemId === i.itemId);
-        if (line)
-          await this.tx.client.documentLine.update({
-            where: { id: line.id },
-            data: { qtyReceived: i.qty },
-          });
+        if (line) await this.docLines.setReceivedQty(line.id, i.qty);
       }
       const hasDiff = result.differences.length > 0 || result.missingRolls.length > 0;
       const status = hasDiff ? 'RECEIVED_WITH_DIFF' : 'RECEIVED';
-      const after = await this.tx.client.document.update({ where: { id }, data: { status } });
+      const after = await this.documents.setStatus(id, status);
       await this.audit.record({
         action: 'transfers.receive',
         entityType: 'Document',
@@ -338,15 +303,7 @@ export class TransfersService {
         'There is no open difference on this document',
       );
     return this.tx.run(async () => {
-      if (dto.lineId)
-        await this.tx.client.documentLine.update({
-          where: { id: dto.lineId },
-          data: {
-            diffDecision: dto.decision,
-            diffResolvedAt: new Date(),
-            diffResolvedById: userId,
-          },
-        });
+      if (dto.lineId) await this.docLines.saveDifferenceDecision(dto.lineId, dto.decision, userId);
       await this.audit.record({
         action: 'transfers.decide_diff',
         entityType: 'Document',
@@ -365,10 +322,7 @@ export class TransfersService {
   }
 
   private async full(id: string) {
-    const doc = await this.tx.client.document.findUniqueOrThrow({
-      where: { id },
-      include: INCLUDE,
-    });
+    const doc = await this.transfers.getDetail(id);
     return { ...doc, docNo: docNoOf(doc) };
   }
 
@@ -379,10 +333,7 @@ export class TransfersService {
       warehouseId: doc.warehouseId ?? undefined,
     });
     const settings = await this.settings.getAll();
-    const printer = await this.tx.client.user.findUnique({
-      where: { id: this.ctx.requireUserId() },
-      select: { fullNameAr: true },
-    });
+    const printedBy = await this.users.findArabicName(this.ctx.requireUserId());
     const { driver, vehicle } = parseDriverVehicle(doc.notes);
 
     const fabricLs = doc.lines.filter((l) => l.item.base.category.code !== 'FINISHED');
@@ -429,7 +380,7 @@ export class TransfersService {
         legalNameAr: settings['company.legalNameAr'],
         addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
       },
-      printedBy: printer?.fullNameAr ?? '',
+      printedBy: printedBy ?? '',
       printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
       copies: parseCopies(settings['print.copies.TRANSFER']),
       sizes,

@@ -19,7 +19,7 @@
     "dev": "pnpm --parallel --filter backend --filter frontend dev",
     "dev:backend": "pnpm --filter backend dev",
     "dev:frontend": "pnpm --filter frontend dev",
-    "lint": "eslint . --ext .ts,.tsx,.cjs,.js --max-warnings 0 && pnpm --filter backend check:migrations",
+    "lint": "eslint . --ext .ts,.tsx,.cjs,.js --max-warnings 0 && pnpm --filter backend check:migrations && pnpm --filter backend check:layers",
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",

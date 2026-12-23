@@ -20,33 +20,14 @@ import type {
   DecideFabricIssueDto,
   FabricIssueListQuery,
 } from './fabric-issue.dto';
-
-const INCLUDE = {
-  factory: true,
-  warehouse: true,
-  customer: true,
-  workshop: true,
-  series: { include: { factory: true } },
-  createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  lines: {
-    include: {
-      item: {
-        include: {
-          base: { include: { category: true } },
-          color: true,
-          customer: true,
-          design: true,
-        },
-      },
-      rolls: { include: { roll: true } },
-    },
-  },
-  approvals: {
-    orderBy: { createdAt: 'desc' as const },
-    take: 1,
-    include: { decidedBy: { select: { fullNameAr: true } } },
-  },
-} as const;
+import { FabricIssueRepository } from './fabric-issue.repository';
+import { DocumentRepository } from '../documents/document.repository';
+import { DocumentLineRepository } from '../documents/document-line.repository';
+import { SeriesRepository } from '../finished/series.repository';
+import { PartyRepository } from '../parties/party.repository';
+import { RollRepository } from '../stock/roll.repository';
+import { WarehouseRepository } from '../structure/warehouse.repository';
+import { UserRepository } from '../users/user.repository';
 
 const MOVEMENT_TYPE: Record<string, ConsumeType> = {
   TO_CUTTING: 'ISSUE_TO_WIP',
@@ -63,6 +44,14 @@ const MOVEMENT_TYPE: Record<string, ConsumeType> = {
 export class FabricIssueService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly fabricIssues: FabricIssueRepository,
+    private readonly documents: DocumentRepository,
+    private readonly docLines: DocumentLineRepository,
+    private readonly seriesRows: SeriesRepository,
+    private readonly parties: PartyRepository,
+    private readonly rolls: RollRepository,
+    private readonly warehouses: WarehouseRepository,
+    private readonly users: UserRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -75,23 +64,8 @@ export class FabricIssueService {
 
   async list(q: FabricIssueListQuery) {
     await this.access.require('fabric.issue', q.factoryId ? { factoryId: q.factoryId } : undefined);
-    const where = {
-      type: 'FABRIC_ISSUE' as const,
-      ...(q.factoryId ? { factoryId: q.factoryId } : {}),
-      ...(q.kind ? { fabricIssueKind: q.kind } : {}),
-      ...(q.status ? { status: q.status } : {}),
-    };
     const page = Number(q.page ?? 1);
-    const [items, total] = await Promise.all([
-      this.tx.client.document.findMany({
-        where,
-        include: INCLUDE,
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * 50,
-        take: 50,
-      }),
-      this.tx.client.document.count({ where }),
-    ]);
+    const { items, total } = await this.fabricIssues.findPage(q, page);
     return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
   }
 
@@ -105,9 +79,8 @@ export class FabricIssueService {
   }
 
   private async load(id: string) {
-    const doc = await this.tx.client.document.findUnique({ where: { id }, include: INCLUDE });
-    if (!doc || doc.type !== 'FABRIC_ISSUE')
-      throw notFound('المستند غير موجود', 'Document not found');
+    const doc = await this.fabricIssues.findDetail(id);
+    if (!doc) throw notFound('المستند غير موجود', 'Document not found');
     return doc;
   }
 
@@ -134,10 +107,7 @@ export class FabricIssueService {
       factory: { seriesPrefix: string };
     } | null = null;
     if (dto.kind === 'TO_CUTTING') {
-      series = await this.tx.client.series.findUnique({
-        where: { id: dto.seriesId },
-        include: { factory: true },
-      });
+      series = await this.seriesRows.findWithParties(dto.seriesId!);
       if (!series || series.factoryId !== dto.factoryId)
         throw badRequest(
           'SERIES_NOT_FOUND',
@@ -149,7 +119,7 @@ export class FabricIssueService {
         throw badRequest('SERIES_CLOSED', 'السري مقفول', undefined, 'This series is closed');
     }
     if (dto.kind === 'OUTSIDE_MAKER') {
-      const workshop = await this.tx.client.workshop.findUnique({ where: { id: dto.workshopId } });
+      const workshop = await this.parties.findById('workshop', dto.workshopId!);
       if (!workshop || workshop.kind !== 'OUTSIDE_MAKER')
         throw badRequest(
           'NOT_AN_OUTSIDE_MAKER',
@@ -161,12 +131,7 @@ export class FabricIssueService {
 
     // Pre-validate ownership rules against the fabric store before touching stock.
     const rollIds = dto.lines.map((l) => l.rollId).filter((x): x is string => !!x);
-    const rolls = rollIds.length
-      ? await this.tx.client.roll.findMany({
-          where: { id: { in: rollIds } },
-          include: { ownerCustomer: true },
-        })
-      : [];
+    const rolls = await this.rolls.findWithOwner(rollIds);
     const rollById = new Map(rolls.map((r) => [r.id, r]));
     for (const line of dto.lines) {
       if (!line.rollId && !line.qty)
@@ -226,39 +191,37 @@ export class FabricIssueService {
         dto.kind === 'TO_CUTTING' && series
           ? formatSeriesNo(series.factory.seriesPrefix, series.no)
           : null;
-      const doc = await this.tx.client.document.create({
-        data: {
-          type: 'FABRIC_ISSUE',
-          fabricIssueKind: dto.kind,
-          factoryId: dto.factoryId,
-          warehouseId: dto.warehouseId,
-          seriesId: series?.id ?? null,
-          customerId: dto.customerId ?? null,
-          workshopId: dto.workshopId ?? null,
-          customerFabricOrderId: dto.customerFabricOrderId ?? null,
-          workOrderNo,
-          paperSerialNo: dto.paperSerialNo ?? null,
-          recipientDocNo: dto.recipientDocNo ?? null,
-          notes: dto.notes ?? null,
-          status: 'DRAFT',
-          year,
-          number,
-          createdById: userId,
-        },
+      const doc = await this.documents.create({
+        type: 'FABRIC_ISSUE',
+        fabricIssueKind: dto.kind,
+        factoryId: dto.factoryId,
+        warehouseId: dto.warehouseId,
+        seriesId: series?.id ?? null,
+        customerId: dto.customerId ?? null,
+        workshopId: dto.workshopId ?? null,
+        customerFabricOrderId: dto.customerFabricOrderId ?? null,
+        workOrderNo,
+        paperSerialNo: dto.paperSerialNo ?? null,
+        recipientDocNo: dto.recipientDocNo ?? null,
+        notes: dto.notes ?? null,
+        status: 'DRAFT',
+        year,
+        number,
+        createdById: userId,
       });
       for (let i = 0; i < dto.lines.length; i++) {
         const l = dto.lines[i];
-        const line = await this.tx.client.documentLine.create({
-          data: {
-            documentId: doc.id,
-            lineNo: i + 1,
-            itemId: l.itemId,
-            qtyActual: l.qty ?? l.length ?? null,
-          },
+        const line = await this.docLines.create({
+          documentId: doc.id,
+          lineNo: i + 1,
+          itemId: l.itemId,
+          qtyActual: l.qty ?? l.length ?? null,
         });
         if (l.rollId)
-          await this.tx.client.documentLineRoll.create({
-            data: { lineId: line.id, rollId: l.rollId, actualLength: l.length ?? null },
+          await this.docLines.addRoll({
+            lineId: line.id,
+            rollId: l.rollId,
+            actualLength: l.length ?? null,
           });
       }
 
@@ -268,10 +231,7 @@ export class FabricIssueService {
         factoryId: dto.factoryId,
       });
       if (approval) {
-        await this.tx.client.document.update({
-          where: { id: doc.id },
-          data: { status: 'PENDING_APPROVAL' },
-        });
+        await this.documents.setStatus(doc.id, 'PENDING_APPROVAL');
         await this.audit.record({
           action: 'fabric.issue',
           entityType: 'Document',
@@ -283,10 +243,7 @@ export class FabricIssueService {
         return this.full(doc.id);
       }
       await this.postLines(doc.id, dto.warehouseId, movementType, dto.customerId ?? null, userId);
-      const posted = await this.tx.client.document.update({
-        where: { id: doc.id },
-        data: { status: 'POSTED', postedAt: new Date(), postedById: userId },
-      });
+      const posted = await this.documents.markPosted(doc.id, userId, new Date());
       await this.audit.record({
         action: 'fabric.issue',
         entityType: 'Document',
@@ -321,10 +278,7 @@ export class FabricIssueService {
         reason: dto.reason ?? null,
       });
       if (dto.decision === 'REJECTED') {
-        const after = await this.tx.client.document.update({
-          where: { id },
-          data: { status: 'REJECTED' },
-        });
+        const after = await this.documents.setStatus(id, 'REJECTED');
         await this.audit.record({
           action: 'fabric.issue.approve',
           entityType: 'Document',
@@ -342,10 +296,7 @@ export class FabricIssueService {
         doc.customerId ?? null,
         userId,
       );
-      const after = await this.tx.client.document.update({
-        where: { id },
-        data: { status: 'POSTED', postedAt: new Date(), postedById: userId },
-      });
+      const after = await this.documents.markPosted(id, userId, new Date());
       await this.audit.record({
         action: 'fabric.issue.approve',
         entityType: 'Document',
@@ -365,10 +316,7 @@ export class FabricIssueService {
     ownerCustomerId: string | null,
     userId: string,
   ) {
-    const lines = await this.tx.client.documentLine.findMany({
-      where: { documentId },
-      include: { rolls: true },
-    });
+    const lines = await this.docLines.findWithRolls(documentId);
     for (const line of lines) {
       if (line.rolls.length > 0) {
         for (const r of line.rolls) {
@@ -384,10 +332,7 @@ export class FabricIssueService {
           // from the movement's result — persist it so downstream reconciliation (e.g. series
           // fabricOutstanding) sees the true amount instead of a null actualLength.
           if (!r.actualLength)
-            await this.tx.client.documentLineRoll.update({
-              where: { id: r.id },
-              data: { actualLength: new Decimal(movement.qty).abs().toFixed(3) },
-            });
+            await this.docLines.setRollLength(r.id, new Decimal(movement.qty).abs().toFixed(3));
         }
       } else {
         await this.stock.consumeQty({
@@ -405,10 +350,7 @@ export class FabricIssueService {
   }
 
   private async full(id: string) {
-    const doc = await this.tx.client.document.findUniqueOrThrow({
-      where: { id },
-      include: INCLUDE,
-    });
+    const doc = await this.fabricIssues.getDetail(id);
     return { ...doc, docNo: docNoOf(doc) };
   }
 
@@ -421,11 +363,7 @@ export class FabricIssueService {
     const settings = await this.settings.getAll();
     const destination =
       doc.fabricIssueKind === 'TO_CUTTING'
-        ? (
-            await this.tx.client.warehouse.findFirst({
-              where: { factoryId: doc.factoryId, kind: 'WIP' },
-            })
-          )?.nameAr
+        ? (await this.warehouses.findWipOfFactory(doc.factoryId))?.nameAr
         : doc.fabricIssueKind === 'OUTSIDE_MAKER'
           ? doc.workshop?.nameAr
           : doc.customer?.nameAr;
@@ -455,16 +393,13 @@ export class FabricIssueService {
       before: null,
       after: { pdf: true },
     });
-    const printer = await this.tx.client.user.findUnique({
-      where: { id: this.ctx.requireUserId() },
-      select: { fullNameAr: true },
-    });
+    const printedBy = await this.users.findArabicName(this.ctx.requireUserId());
     return this.documentPdf.renderFabricIssue({
       company: {
         legalNameAr: settings['company.legalNameAr'],
         addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
       },
-      printedBy: printer?.fullNameAr ?? '',
+      printedBy: printedBy ?? '',
       printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
       copies: parseCopies(settings['print.copies.ISSUE']),
       doc: {
@@ -501,26 +436,14 @@ export class FabricIssueService {
       );
     return this.tx.run(async () => {
       const { number, year } = await this.numbering.next(doc.factoryId, 'REVERSAL');
-      const rev = await this.tx.client.document.create({
-        data: {
-          type: 'REVERSAL',
-          factoryId: doc.factoryId,
-          warehouseId: doc.warehouseId,
-          reversesDocumentId: doc.id,
-          reason,
-          status: 'POSTED',
-          year,
-          number,
-          createdById: userId,
-          postedAt: new Date(),
-          postedById: userId,
-        },
+      const rev = await this.documents.createReversal(doc, {
+        year,
+        number,
+        reason,
+        byUserId: userId,
       });
       await this.stock.reverse({ originalDocumentId: doc.id, reversalDocumentId: rev.id, userId });
-      const after = await this.tx.client.document.update({
-        where: { id },
-        data: { status: 'REVERSED' },
-      });
+      const after = await this.documents.setStatus(id, 'REVERSED');
       await this.audit.record({
         action: 'fabric.issue',
         entityType: 'Document',
