@@ -14,11 +14,27 @@ const factorOf = (base: UnitConversion): Decimal => {
 const toDecimal = (v: Decimal.Value | { toString(): string }): Decimal => new Decimal(v.toString());
 
 /** 20 gross × 144 = 2,880 pieces. Never uses JS floats. */
-export function toStockUnits(base: UnitConversion, qtyInPurchaseUnits: Decimal.Value | { toString(): string }): Decimal {
+export function toStockUnits(
+  base: UnitConversion,
+  qtyInPurchaseUnits: Decimal.Value | { toString(): string },
+): Decimal {
   return toDecimal(qtyInPurchaseUnits).mul(factorOf(base));
 }
 
 /** 72 spools ÷ 24 = 3 cartons. */
-export function toPurchaseUnits(base: UnitConversion, qtyInStockUnits: Decimal.Value | { toString(): string }): Decimal {
+export function toPurchaseUnits(
+  base: UnitConversion,
+  qtyInStockUnits: Decimal.Value | { toString(): string },
+): Decimal {
   return toDecimal(qtyInStockUnits).div(factorOf(base));
+}
+
+/** Metres in one of each length unit (the international yard is exactly 0.9144 m). */
+const METRES: Record<string, string> = { M: '1', YD: '0.9144' };
+
+/** How many `to` units one `from` unit makes; null when the two cannot be converted. */
+export function unitFactor(from: string, to: string): Decimal | null {
+  if (from === to) return new Decimal(1);
+  if (!METRES[from] || !METRES[to]) return null;
+  return new Decimal(METRES[from]).div(METRES[to]);
 }

@@ -109,7 +109,7 @@ export class SeriesRepository extends BaseRepository {
   findFabricIssueLines(seriesId: string) {
     return this.db.documentLine.findMany({
       where: { document: issuedToCutting(seriesId) },
-      include: { rolls: true },
+      include: { rolls: { include: { roll: { select: { ownerCustomerId: true } } } } },
     });
   }
 

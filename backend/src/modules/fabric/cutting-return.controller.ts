@@ -1,7 +1,7 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Authenticated, MaskRawPrices, RequirePermission } from '../../common/decorators';
-import { CreateCuttingReturnDto } from './cutting-return.dto';
+import { CreateCuttingReturnDto, CuttingReturnListQuery } from './cutting-return.dto';
 import { CuttingReturnService } from './cutting-return.service';
 
 @ApiTags('cutting-returns')
@@ -9,6 +9,12 @@ import { CuttingReturnService } from './cutting-return.service';
 @Controller('cutting-returns')
 export class CuttingReturnController {
   constructor(private readonly returns: CuttingReturnService) {}
+
+  @Get()
+  @Authenticated()
+  list(@Query() q: CuttingReturnListQuery) {
+    return this.returns.list(q);
+  }
 
   @Get(':id')
   @Authenticated()

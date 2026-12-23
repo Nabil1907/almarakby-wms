@@ -265,7 +265,7 @@ export class ItemRepository extends BaseRepository {
   findByIdsWithCategory(ids: string[]) {
     return this.db.item.findMany({
       where: { id: { in: ids } },
-      include: { base: { include: { category: true } } },
+      include: { base: { include: { category: true, stockUnit: true } } },
     });
   }
 

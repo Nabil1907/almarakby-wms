@@ -15,7 +15,7 @@ const detailInclude = {
     include: {
       item: {
         include: {
-          base: { include: { category: true } },
+          base: { include: { category: true, stockUnit: true } },
           color: true,
           customer: true,
           design: true,
@@ -43,6 +43,7 @@ export class FabricIssueRepository extends BaseRepository {
       ...documentsIn(seen),
       ...(f.soldOnly ? { AND: { fabricIssueKind: 'SOLD' } } : {}),
       ...(f.kind ? { fabricIssueKind: f.kind } : {}),
+      ...(f.workshopId ? { workshopId: f.workshopId } : {}),
       ...(f.status ? { status: f.status } : {}),
     };
     const [items, total] = await Promise.all([

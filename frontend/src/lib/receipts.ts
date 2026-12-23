@@ -43,6 +43,7 @@ export interface ReceiptRow {
   supplierId: string | null;
   supplier: RefName | null;
   customerId: string | null;
+  customerFabricOrderId?: string | null;
   customer: RefName | null;
   supplierInvoiceNo: string | null;
   containerNo: string | null;
@@ -74,6 +75,8 @@ export interface ReceiptFormInput {
   warehouseId: string;
   supplierId?: string | null;
   customerId?: string | null;
+  /** Customer material: the fabric order it arrives for. */
+  customerFabricOrderId?: string | null;
   supplierInvoiceNo?: string | null;
   containerNo?: string | null;
   notes?: string | null;

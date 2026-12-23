@@ -22,6 +22,7 @@ export interface SeriesRow {
   factory: RefName;
   customerId: string | null;
   customer: RefName | null;
+  customerFabricOrderId?: string | null;
   no: number;
   displayNo: string;
   isClosed: boolean;
@@ -37,8 +38,18 @@ export interface SeriesReconciliationRow {
   unexplained: number;
   explained: { reason: VarianceReason; qty: number }[];
 }
+/** Fabric cut for a series; `outstanding` is still at cutting. */
+export interface SeriesFabricRow {
+  itemId: string;
+  item?: ItemRow;
+  issued: string;
+  returned: string;
+  consumed: string;
+  outstanding: string;
+}
 export interface SeriesDetail extends SeriesRow {
   reconciliation: SeriesReconciliationRow[];
+  fabric: SeriesFabricRow[];
 }
 
 export function useSeriesList(params: Params) {
@@ -57,6 +68,8 @@ export function useSeries(id: string | undefined) {
 export const openSeries = (dto: {
   factoryId: string;
   customerId?: string | null;
+  /** The series is cut from this order: it takes the order's customer and number. */
+  customerFabricOrderId?: string | null;
   notes?: string;
   plan?: { itemId: string; plannedQty: number }[];
 }) => api<SeriesRow>('/series', { method: 'POST', json: dto });
@@ -64,7 +77,12 @@ export const setSeriesPlan = (id: string, plan: { itemId: string; plannedQty: nu
   api<SeriesDetail>(`/series/${id}/plan`, { method: 'PUT', json: { plan } });
 export const recordSeriesVariance = (
   id: string,
-  dto: { itemId: string; reason: VarianceReason; qty: number; note?: string },
+  dto: {
+    itemId: string;
+    reason: VarianceReason | 'FABRIC_CONSUMED';
+    qty: number;
+    note?: string;
+  },
 ) => api(`/series/${id}/variances`, { method: 'POST', json: dto });
 export const closeSeries = (id: string) => api(`/series/${id}/close`, { method: 'POST' });
 

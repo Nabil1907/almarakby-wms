@@ -24,6 +24,12 @@ import { DocumentRepository } from '../documents/document.repository';
 import { DocumentLineRepository } from '../documents/document-line.repository';
 import { UserRepository } from '../users/user.repository';
 
+/** The length going back: what was typed, or the whole roll while it still waits for approval. */
+const rollLength = (r: {
+  actualLength: Decimal.Value | null;
+  roll: { remainingLength: Decimal.Value } | null;
+}) => new Decimal(r.actualLength ?? r.roll?.remainingLength ?? 0);
+
 /** مرتجع مورد: defective fabric going back to the supplier (Sprint 6, section 8). Each line
  *  carries its own reason; posting takes the stock out, after owner approval if the rule is on. */
 @Injectable()
@@ -201,7 +207,7 @@ export class SupplierReturnsService {
     for (const line of lines) {
       if (line.rolls.length > 0) {
         for (const r of line.rolls) {
-          await this.stock.consumeRoll({
+          const { movement } = await this.stock.consumeRoll({
             documentId,
             lineId: line.id,
             rollId: r.rollId!,
@@ -209,6 +215,9 @@ export class SupplierReturnsService {
             length: r.actualLength ? new Decimal(r.actualLength) : undefined,
             userId,
           });
+          // A whole roll has no typed length: keep what really left, for the paper and the screen.
+          if (!r.actualLength)
+            await this.docLines.setRollLength(r.id, new Decimal(movement.qty).abs().toFixed(3));
         }
       } else {
         await this.stock.consumeQty({
@@ -247,11 +256,9 @@ export class SupplierReturnsService {
           : (l.item.designNo ?? undefined),
         color: l.item.color?.nameAr ?? undefined,
         code: l.item.code,
-        rolls: isRoll ? l.rolls.map((r) => Number(r.actualLength ?? 0)) : [],
+        rolls: isRoll ? l.rolls.map((r) => rollLength(r).toNumber()) : [],
         totalMeters: isRoll
-          ? l.rolls
-              .reduce((s, r) => s.plus(new Decimal(r.actualLength ?? 0)), new Decimal(0))
-              .toNumber()
+          ? l.rolls.reduce((s, r) => s.plus(rollLength(r)), new Decimal(0)).toNumber()
           : Number(l.qtyActual ?? 0),
         reason: l.reason,
       };

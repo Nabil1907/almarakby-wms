@@ -82,6 +82,7 @@ export function FinishedReceiptsRoute() {
         }
       />
       <FilterToolbar
+        searchKey={null}
         filters={[
           {
             key: 'factoryId',

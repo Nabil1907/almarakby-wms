@@ -14,6 +14,25 @@ import { CustomerFabricOrderRepository } from './customer-fabric-order.repositor
 import { FactoryRepository } from '../structure/factory.repository';
 import { RollRepository } from '../stock/roll.repository';
 
+type Moved = {
+  lines: {
+    itemId: string;
+    qtyActual: Decimal.Value | null;
+    rolls: { actualLength: Decimal.Value | null }[];
+  }[];
+};
+/** Metres (or pieces) per item over these documents. */
+function sumByItem(docs: Moved[]): Map<string, Decimal> {
+  const out = new Map<string, Decimal>();
+  for (const l of docs.flatMap((d) => d.lines)) {
+    const total = l.rolls.length
+      ? l.rolls.reduce((s, r) => s.plus(r.actualLength ?? 0), new Decimal(0))
+      : new Decimal(l.qtyActual ?? 0);
+    out.set(l.itemId, (out.get(l.itemId) ?? new Decimal(0)).plus(total));
+  }
+  return out;
+}
+
 /** طلبية عميل: replaces the old lower-store order book. Numbered from the factory's own series
  *  counter (Sprint 6, section 2) — the series cut from it reuses the same number. */
 @Injectable()
@@ -98,63 +117,33 @@ export class CustomerFabricOrdersService {
     await this.access.require('fabric_orders.manage', { factoryId: order.factoryId });
 
     const itemIds = order.lines.map((l) => l.itemId);
-    const [receipts, issues] = await Promise.all([
+    const [receipts, issues, returns] = await Promise.all([
       this.orders.findPostedReceipts(id),
       this.orders.findPostedIssues(id),
+      this.orders.findPostedCuttingReturns(id),
     ]);
-    const received = new Map<string, Decimal>();
-    for (const r of receipts) {
-      for (const l of r.lines) {
-        if (!itemIds.includes(l.itemId)) continue;
-        const total =
-          l.rolls.length > 0
-            ? l.rolls.reduce(
-                (s, x) => s.plus(x.actualLength ? new Decimal(x.actualLength) : 0),
-                new Decimal(0),
-              )
-            : new Decimal(l.qtyActual ?? 0);
-        received.set(l.itemId, (received.get(l.itemId) ?? new Decimal(0)).plus(total));
-      }
-    }
-    const issuedByKind: Record<string, Map<string, Decimal>> = {
-      TO_CUTTING: new Map(),
-      SOLD: new Map(),
-      OUTSIDE_MAKER: new Map(),
-      BACK_TO_CUSTOMER: new Map(),
-    };
-    for (const doc of issues) {
-      const kind = doc.fabricIssueKind ?? 'TO_CUTTING';
-      for (const l of doc.lines) {
-        if (!itemIds.includes(l.itemId)) continue;
-        const total =
-          l.rolls.length > 0
-            ? l.rolls.reduce(
-                (s, x) => s.plus(x.actualLength ? new Decimal(x.actualLength) : 0),
-                new Decimal(0),
-              )
-            : new Decimal(l.qtyActual ?? 0);
-        const m = issuedByKind[kind];
-        m.set(l.itemId, (m.get(l.itemId) ?? new Decimal(0)).plus(total));
-      }
-    }
+    const received = sumByItem(receipts);
+    const returned = sumByItem(returns);
+    const cut = sumByItem(
+      issues.filter((d) => (d.fabricIssueKind ?? 'TO_CUTTING') === 'TO_CUTTING'),
+    );
+    const other = sumByItem(
+      issues.filter((d) => (d.fabricIssueKind ?? 'TO_CUTTING') !== 'TO_CUTTING'),
+    );
     const rolls = await this.rolls.findAvailableOfCustomer(itemIds, order.customerId);
 
     const lines = order.lines.map((l) => {
-      const rec = received.get(l.itemId) ?? new Decimal(0);
-      const toCutting = issuedByKind.TO_CUTTING.get(l.itemId) ?? new Decimal(0);
-      const otherwise = ['SOLD', 'OUTSIDE_MAKER', 'BACK_TO_CUSTOMER'].reduce(
-        (s, k) => s.plus(issuedByKind[k].get(l.itemId) ?? new Decimal(0)),
-        new Decimal(0),
-      );
+      const of = (m: Map<string, Decimal>) => m.get(l.itemId) ?? new Decimal(0);
       return {
         itemId: l.itemId,
         item: l.item,
         supplierColorNo: l.supplierColorNo,
         expectedMeters: l.expectedMeters,
-        received: rec.toFixed(3),
-        issuedToCutting: toCutting.toFixed(3),
-        issuedOtherwise: otherwise.toFixed(3),
-        remaining: rec.minus(toCutting).minus(otherwise).toFixed(3),
+        received: of(received).toFixed(3),
+        issuedToCutting: of(cut).toFixed(3),
+        returnedFromCutting: of(returned).toFixed(3),
+        issuedOtherwise: of(other).toFixed(3),
+        remaining: of(received).minus(of(cut)).plus(of(returned)).minus(of(other)).toFixed(3),
         remainingRolls: rolls
           .filter((r) => r.itemId === l.itemId)
           .map((r) => ({ id: r.id, code: r.code, remainingLength: r.remainingLength })),
@@ -167,6 +156,24 @@ export class CustomerFabricOrdersService {
   async close(id: string) {
     const order = await this.load(id);
     await this.access.require('fabric_orders.manage', { factoryId: order.factoryId });
-    return this.orders.close(id);
+    if (order.status === 'CLOSED')
+      throw badRequest(
+        'ALREADY_CLOSED',
+        'الطلبية مقفولة بالفعل',
+        undefined,
+        'This order is already closed',
+      );
+    return this.tx.run(async () => {
+      const after = await this.orders.close(id);
+      await this.audit.record({
+        action: 'fabric_orders.manage',
+        entityType: 'CustomerFabricOrder',
+        entityId: id,
+        factoryId: order.factoryId,
+        before: { status: order.status },
+        after: { status: after.status },
+      });
+      return after;
+    });
   }
 }

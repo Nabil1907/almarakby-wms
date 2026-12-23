@@ -87,6 +87,7 @@ export function OrdersRoute() {
         }
       />
       <FilterToolbar
+        searchKey={null}
         filters={[
           {
             key: 'customerId',

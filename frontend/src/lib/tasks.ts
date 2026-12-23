@@ -11,6 +11,9 @@ const ROUTE_FOR_TYPE: Record<string, string> = {
   'finished_issue.invoice': '/invoices?tab=waiting',
   'approval.finished_receipt': '/finished/receipts',
   'approval.finished_issue': '/orders',
+  'approval.fabric_issue': '/fabric/issues?status=PENDING_APPROVAL',
+  'approval.supplier_return': '/fabric/supplier-returns?status=PENDING_APPROVAL',
+  'approval.reclassification': '/fabric/unclassified?tab=papers',
 };
 export const taskRoute = (type: string) => ROUTE_FOR_TYPE[type] ?? '/approvals';
 export const taskKey = (t: MyTask) => `${t.type}:${t.documentId}`;
@@ -22,6 +25,9 @@ const NAV_KEY: Record<string, string> = {
   '/invoices': 'invoices',
   '/finished/receipts': 'finishedReceipts',
   '/orders': 'orders',
+  '/fabric/issues': 'fabricIssues',
+  '/fabric/supplier-returns': 'supplierReturns',
+  '/fabric/unclassified': 'unclassified',
 };
 
 /**

@@ -2,12 +2,13 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { CustomerFabricOrderListQuery } from './customer-fabric-orders.dto';
 import { BaseRepository } from '../../prisma/base.repository';
+import { itemInclude } from '../stock/stock-view';
 import { factoryRecordsIn, type VisibleScope } from '../rbac/visible-scope';
 
 const detailInclude = {
   factory: true,
   customer: true,
-  lines: { include: { item: { include: { base: true, color: true } } } },
+  lines: { include: { item: { include: { ...itemInclude, color: true } } } },
 } as const;
 
 @Injectable()
@@ -60,6 +61,14 @@ export class CustomerFabricOrderRepository extends BaseRepository {
         type: 'RECEIPT',
         status: { in: ['POSTED', 'SHORTAGE_PENDING', 'CLOSED'] },
       },
+      include: { lines: { include: { rolls: true } } },
+    });
+  }
+
+  /** Leftovers that came back from cutting, of the series cut from this order. */
+  findPostedCuttingReturns(id: string) {
+    return this.db.document.findMany({
+      where: { series: { customerFabricOrderId: id }, type: 'CUTTING_RETURN', status: 'POSTED' },
       include: { lines: { include: { rolls: true } } },
     });
   }

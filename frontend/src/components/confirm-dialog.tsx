@@ -11,6 +11,7 @@ export function ConfirmDialog({
   message,
   confirmLabel,
   danger = true,
+  ready = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -19,6 +20,8 @@ export function ConfirmDialog({
   message?: ReactNode;
   confirmLabel: string;
   danger?: boolean;
+  /** False while something the action needs (a reason) is still missing. */
+  ready?: boolean;
 }) {
   return (
     <Modal opened={open} onClose={onClose} title={title} centered zIndex={500}>
@@ -29,6 +32,7 @@ export function ConfirmDialog({
         </button>
         <button
           type="button"
+          disabled={!ready}
           className={`ds-btn ${danger ? 'danger' : 'primary'}`}
           onClick={async () => {
             onClose();

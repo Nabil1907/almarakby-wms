@@ -217,6 +217,8 @@ export const MOVE_TONE: Record<string, Tone> = {
   TRANSFER_OUT: 'tape',
   ISSUE_TO_WIP: 'tape',
   COUNT_ADJUSTMENT: 'navy',
+  RECLASSIFY_OUT: 'navy',
+  RECLASSIFY_IN: 'navy',
   SCRAP: 'warn',
   REVERSAL: 'warn',
 };

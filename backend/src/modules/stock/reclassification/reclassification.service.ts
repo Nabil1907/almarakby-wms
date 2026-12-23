@@ -1,6 +1,8 @@
+import type { PermissionKey } from '../../../common/permissions';
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { badRequest, notFound } from '../../../common/errors';
+import { unitFactor } from '../../../common/units';
 import { RequestContext } from '../../../common/request-context';
 import { TransactionManager } from '../../../prisma/transaction-manager';
 import { ApprovalService } from '../../approvals/approval.service';
@@ -9,11 +11,19 @@ import { NumberingService } from '../../documents/numbering/numbering.service';
 import { AccessService } from '../../rbac/access.service';
 import { StockEngine } from '../stock.engine';
 import { docNoOf } from '../stock-view';
-import type { CreateReclassificationDto, DecideReclassificationDto } from './reclassification.dto';
+import type {
+  CreateReclassificationDto,
+  DecideReclassificationDto,
+  ReclassificationListQuery,
+} from './reclassification.dto';
 import { ReclassificationRepository } from './reclassification.repository';
 import { DocumentRepository } from '../../documents/document.repository';
 import { DocumentLineRepository } from '../../documents/document-line.repository';
+import { ItemRepository } from '../../catalog/item.repository';
+import { WarehouseRepository } from '../../structure/warehouse.repository';
 import { RollRepository } from '../roll.repository';
+
+const READ_KEYS: PermissionKey[] = ['stock.reclassify', 'stock.opening_balance.post'];
 
 /**
  * إعادة تصنيف: moves a roll or a quantity from an unclassified (owner/origin unknown) item code
@@ -30,6 +40,8 @@ export class ReclassificationService {
     private readonly documents: DocumentRepository,
     private readonly lines: DocumentLineRepository,
     private readonly rolls: RollRepository,
+    private readonly items: ItemRepository,
+    private readonly warehouses: WarehouseRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -38,9 +50,16 @@ export class ReclassificationService {
     private readonly approvals: ApprovalService,
   ) {}
 
+  async list(q: ReclassificationListQuery) {
+    const seen = await this.access.visible(READ_KEYS, q.factoryId);
+    const page = Number(q.page ?? 1);
+    const { items, total } = await this.reclassifications.findPage(q, seen, page);
+    return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
+  }
+
   async get(id: string) {
     const doc = await this.load(id);
-    await this.access.requireAny(['stock.reclassify', 'stock.opening_balance.post'], {
+    await this.access.requireAny(READ_KEYS, {
       factoryId: doc.factoryId,
       warehouseId: doc.warehouseId ?? undefined,
     });
@@ -81,6 +100,7 @@ export class ReclassificationService {
           undefined,
           'Cannot reclassify to the same item',
         );
+      await this.factorBetween(l.fromItemId, l.toItemId);
     }
 
     return this.tx.run(async () => {
@@ -164,7 +184,7 @@ export class ReclassificationService {
         reason: dto.reason ?? null,
       });
       if (dto.decision === 'REJECTED') {
-        const after = await this.documents.setStatus(id, 'CANCELLED');
+        const after = await this.documents.setStatus(id, 'REJECTED');
         await this.audit.record({
           action: 'stock.opening_balance.post',
           entityType: 'Document',
@@ -189,9 +209,37 @@ export class ReclassificationService {
     });
   }
 
+  /** Correcting a code never changes how much cloth there is: metres become yards, not the same number. */
+  private async factorBetween(fromItemId: string, toItemId: string) {
+    const found = await this.items.findByIdsWithCategory([fromItemId, toItemId]);
+    const unitOf = (id: string) => found.find((i) => i.id === id)?.base.stockUnit;
+    const from = unitOf(fromItemId);
+    const to = unitOf(toItemId);
+    if (!from || !to) throw notFound('الصنف غير موجود', 'Item not found');
+    const factor = unitFactor(from.code, to.code);
+    if (!factor)
+      throw badRequest(
+        'DIFFERENT_UNIT',
+        `الصنفين وحدتهم مختلفة: ${from.nameAr} و${to.nameAr}`,
+        { from: from.code, to: to.code },
+        `The two items are counted in different units: ${from.nameEn} and ${to.nameEn}`,
+      );
+    return factor;
+  }
+
+  /** In a customer-material store the stock belongs to the customer whose fabric the new code is. */
+  private async ownerAfter(toItemId: string, warehouseId: string) {
+    const [warehouse, [item]] = await Promise.all([
+      this.warehouses.findById(warehouseId),
+      this.items.findByIdsWithCategory([toItemId]),
+    ]);
+    return warehouse?.kind === 'CUSTOMER_MATERIAL' ? (item?.customerId ?? null) : null;
+  }
+
   private async postLines(documentId: string, warehouseId: string, userId: string) {
     const lines = await this.lines.findWithRolls(documentId);
     for (const line of lines) {
+      const factor = await this.factorBetween(line.itemId, line.toItemId!);
       if (line.rolls.length > 0) {
         for (const r of line.rolls) {
           const peek = await this.rolls.getById(r.rollId!);
@@ -208,16 +256,21 @@ export class ReclassificationService {
             lineId: line.id,
             warehouseId,
             itemId: line.toItemId!,
+            ownerCustomerId: await this.ownerAfter(line.toItemId!, warehouseId),
             rolls: [
               {
                 lot: peek.lot,
-                actualLength: movedLength,
+                actualLength: factor.mul(movedLength).toFixed(3),
                 locationId: peek.locationId,
-                unitCostEgp: peek.unitCostEgp?.toString() ?? null,
+                unitCostEgp: peek.unitCostEgp
+                  ? new Decimal(peek.unitCostEgp).div(factor).toFixed(2)
+                  : null,
               },
             ],
           });
           await this.lines.linkRoll(r.id, created.id);
+          // The paper keeps what moved, in the old code's unit, whatever is cut from the roll later.
+          await this.lines.setRollLength(r.id, movedLength);
         }
       } else {
         await this.stock.consumeQty({
@@ -234,7 +287,8 @@ export class ReclassificationService {
           lineId: line.id,
           warehouseId,
           itemId: line.toItemId!,
-          qty: new Decimal(line.qtyActual!),
+          ownerCustomerId: await this.ownerAfter(line.toItemId!, warehouseId),
+          qty: factor.mul(line.qtyActual!).toDecimalPlaces(3),
           userId,
         });
       }

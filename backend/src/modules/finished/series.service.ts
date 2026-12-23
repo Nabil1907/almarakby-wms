@@ -160,29 +160,34 @@ export class SeriesService {
       this.seriesRows.findFinishedReceiptLines(seriesId),
       this.seriesRows.findVariances(seriesId),
     ]);
+    // Fabric written off is metres of fabric, not missing pieces.
+    const pieces = variances.filter((v) => v.reason !== 'FABRIC_CONSUMED');
     const itemIds = new Set<string>([
       ...plan.map((p) => p.itemId),
       ...lines.map((l) => l.itemId),
-      ...variances.map((v) => v.itemId),
+      ...pieces.map((v) => v.itemId),
     ]);
     return [...itemIds].map((itemId) => {
       const planned = plan.find((p) => p.itemId === itemId)?.plannedQty ?? 0;
       const received = lines
         .filter((l) => l.itemId === itemId)
         .reduce((s, l) => s + Number(l.qtyActual ?? 0), 0);
-      const itemVariances = variances.filter((v) => v.itemId === itemId);
-      const explainedTotal = itemVariances.reduce((s, v) => s + Number(v.qty), 0);
+      const sumOf = (reason: string) =>
+        pieces
+          .filter((v) => v.itemId === itemId && v.reason === reason)
+          .reduce((s, v) => s + Number(v.qty), 0);
       const diff = planned - received;
+      const settled = sumOf('CUTTING_WASTE') + sumOf('PRODUCTION_WASTE') + sumOf('OTHER');
+      // "Still in production" covers only what is still missing: it ends when the pieces arrive.
+      const still = Math.min(sumOf('STILL_IN_PRODUCTION'), Math.max(0, diff - settled));
       return {
         itemId,
         planned,
         received,
-        unexplained: diff - explainedTotal,
+        unexplained: diff - settled - still,
         explained: VARIANCE_REASONS.map((reason) => ({
           reason,
-          qty: itemVariances
-            .filter((v) => v.reason === reason)
-            .reduce((s, v) => s + Number(v.qty), 0),
+          qty: reason === 'STILL_IN_PRODUCTION' ? still : sumOf(reason),
         })).filter((r) => r.qty > 0),
       };
     });
@@ -191,15 +196,19 @@ export class SeriesService {
   async get(id: string) {
     const series = await this.load(id);
     await this.access.visible(VIEW_KEYS, series.factoryId);
-    const rows = await this.reconciliation(id);
+    const [rows, floor] = await Promise.all([this.reconciliation(id), this.fabricOutstanding(id)]);
     const items = new Map(
-      (await this.items.findByIdsWithCategory(rows.map((r) => r.itemId))).map((i) => [i.id, i]),
+      (await this.items.findByIdsWithCategory([...rows, ...floor].map((r) => r.itemId))).map(
+        (i) => [i.id, i],
+      ),
     );
     const reconciliation = rows.map((r) => ({ ...r, item: items.get(r.itemId) }));
     return {
       ...series,
       displayNo: formatSeriesNo(series.factory.seriesPrefix, series.no),
       reconciliation,
+      /** Fabric cut for this series: what is still on the cutting floor must be 0 to close it. */
+      fabric: floor.map((f) => ({ ...f, item: items.get(f.itemId) })),
     };
   }
 
@@ -209,6 +218,14 @@ export class SeriesService {
     await this.access.require('series.reconcile', { factoryId: series.factoryId });
     if (series.isClosed)
       throw badRequest('SERIES_CLOSED', 'السري مقفول', undefined, 'This series is closed');
+    if (dto.reason === 'FABRIC_CONSUMED') await this.assertOnFloor(id, dto.itemId, dto.qty);
+    else if (!Number.isInteger(dto.qty))
+      throw badRequest(
+        'WHOLE_PIECES',
+        'عدد القطع لازم يكون رقم صحيح',
+        undefined,
+        'Pieces must be a whole number',
+      );
     return this.tx.run(async () => {
       const row = await this.seriesRows.createVariance({
         seriesId: id,
@@ -228,6 +245,19 @@ export class SeriesService {
       });
       return row;
     });
+  }
+
+  /** Refuses to take more of a fabric off the cutting floor than is on it: the series could never close. */
+  async assertOnFloor(seriesId: string, itemId: string, qty: number) {
+    const row = (await this.fabricOutstanding(seriesId)).find((f) => f.itemId === itemId);
+    const left = Number(row?.outstanding ?? 0);
+    if (qty > left + 0.0005)
+      throw badRequest(
+        'MORE_THAN_ON_FLOOR',
+        `الموجود على القص من الصنف ده ${left} بس`,
+        { itemId, outstanding: left },
+        `Only ${left} of this fabric is on the cutting floor`,
+      );
   }
 
   /** Fabric issued to the cutting floor for this series, minus what came back (cutting returns)
@@ -289,8 +319,7 @@ export class SeriesService {
         { items: unexplainedItems.map((r) => r.itemId) },
         'There are still unexplained differences',
       );
-    const variances = await this.seriesRows.findVariances(id, 'STILL_IN_PRODUCTION');
-    if (variances.length > 0)
+    if (reconciliation.some((r) => r.explained.some((e) => e.reason === 'STILL_IN_PRODUCTION')))
       throw badRequest(
         'STILL_IN_PRODUCTION',
         'لسه في كمية في التشغيل',

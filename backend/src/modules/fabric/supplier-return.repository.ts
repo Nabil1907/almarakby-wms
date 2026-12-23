@@ -12,7 +12,14 @@ const detailInclude = {
   createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
   lines: {
     include: {
-      item: { include: { base: true, color: true, customer: true, design: true } },
+      item: {
+        include: {
+          base: { include: { category: true, stockUnit: true } },
+          color: true,
+          customer: true,
+          design: true,
+        },
+      },
       rolls: { include: { roll: true } },
     },
   },

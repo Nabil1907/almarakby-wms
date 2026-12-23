@@ -75,7 +75,6 @@ export function DataTable<T>({
             ? x - y
             : collator.compare(String(x), String(y));
         },
-        cell: (ctx) => c.cell(ctx.row.original),
       })),
     [columns],
   );
@@ -91,6 +90,7 @@ export function DataTable<T>({
   });
 
   const sorted = table.getRowModel().rows;
+  const cellById = new Map(columns.map((c) => [c.id, c.cell]));
   const numById = new Map(columns.map((c) => [c.id, !!c.num]));
 
   const body = (() => {
@@ -134,7 +134,8 @@ export function DataTable<T>({
       >
         {r.getVisibleCells().map((cell) => (
           <td key={cell.id} className={numById.get(cell.column.id) ? 'num' : undefined}>
-            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+            {/* Called, not mounted as a component: a new `columns` must not rebuild every checkbox. */}
+            {cellById.get(cell.column.id)?.(r.original)}
           </td>
         ))}
       </tr>

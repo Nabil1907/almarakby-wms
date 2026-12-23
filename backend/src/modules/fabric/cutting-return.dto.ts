@@ -1,9 +1,20 @@
 import { Transform, Type } from 'class-transformer';
-import { IsArray, IsOptional, IsString, IsUUID, Matches, MaxLength, ValidateNested } from 'class-validator';
+import {
+  IsArray,
+  IsNumberString,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 import { DECIMAL_3 } from '../catalog/catalog.dto';
 
-const emptyToNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
-const asString = ({ value }: { value: unknown }) => (typeof value === 'number' ? String(value) : value);
+const emptyToNull = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() || null : value;
+const asString = ({ value }: { value: unknown }) =>
+  typeof value === 'number' ? String(value) : value;
 
 export class CuttingReturnRollRowDto {
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(60) lot?: string | null;
@@ -12,8 +23,15 @@ export class CuttingReturnRollRowDto {
 
 export class CuttingReturnLineDto {
   @IsUUID() itemId!: string;
-  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => CuttingReturnRollRowDto) rolls?: CuttingReturnRollRowDto[];
-  @IsOptional() @Transform(asString) @Matches(DECIMAL_3, { message: 'الكمية غير صالحة' }) qty?: string;
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CuttingReturnRollRowDto)
+  rolls?: CuttingReturnRollRowDto[];
+  @IsOptional()
+  @Transform(asString)
+  @Matches(DECIMAL_3, { message: 'الكمية غير صالحة' })
+  qty?: string;
 }
 
 export class CreateCuttingReturnDto {
@@ -21,5 +39,14 @@ export class CreateCuttingReturnDto {
   @IsUUID() warehouseId!: string;
   @IsUUID() seriesId!: string;
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(2000) notes?: string | null;
-  @IsArray() @ValidateNested({ each: true }) @Type(() => CuttingReturnLineDto) lines!: CuttingReturnLineDto[];
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CuttingReturnLineDto)
+  lines!: CuttingReturnLineDto[];
+}
+
+export class CuttingReturnListQuery {
+  @IsOptional() @IsUUID() factoryId?: string;
+  @IsOptional() @IsUUID() seriesId?: string;
+  @IsOptional() @IsNumberString() page?: string;
 }

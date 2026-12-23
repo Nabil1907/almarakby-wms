@@ -185,4 +185,38 @@ describe('reclassification (e2e)', () => {
       })
       .expect(400);
   });
+
+  it('metres become yards when the right code is counted in yards; other units are refused', async () => {
+    const from = await world.item('fabric');
+    const wh = await fabricWarehouse('K9');
+    const unit = async (itemId: string, code: string) => {
+      const { id } = await h.prisma.unit.findUniqueOrThrow({ where: { code } });
+      const { baseId } = await h.prisma.item.findUniqueOrThrow({ where: { id: itemId } });
+      await h.prisma.itemBase.update({ where: { id: baseId }, data: { stockUnitId: id } });
+    };
+    const yards = await world.item('fabric');
+    const pieces = await world.item('fabric');
+    await unit(from.id, 'M');
+    await unit(yards.id, 'YD');
+    await unit(pieces.id, 'PC');
+    const roll = await receiveUnknownRoll(from.id, wh.id, '35');
+    await h.prisma.roll.update({ where: { id: roll.id }, data: { unitCostEgp: 100 } });
+    const send = (toItemId: string) =>
+      http(app)
+        .post('/reclassifications')
+        .set(owner.auth)
+        .send({
+          factoryId: world.f1.id,
+          warehouseId: wh.id,
+          lines: [{ fromItemId: from.id, toItemId, rollId: roll.id }],
+        });
+    const refused = await send(pieces.id).expect(400);
+    expect(refused.body.code).toBe('DIFFERENT_UNIT');
+
+    const posted = await decide((await send(yards.id).expect(201)).body.id);
+    const now = await h.prisma.roll.findFirstOrThrow({ where: { itemId: yards.id } });
+    expect(Number(now.remainingLength)).toBe(38.276);
+    expect(Number(now.unitCostEgp)).toBe(91.44);
+    expect(Number(posted.body.lines[0].rolls[0].actualLength)).toBe(35);
+  });
 });

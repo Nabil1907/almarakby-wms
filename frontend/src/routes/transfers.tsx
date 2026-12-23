@@ -112,6 +112,7 @@ export function TransfersRoute() {
         }
       />
       <FilterToolbar
+        searchKey={null}
         filters={[
           {
             key: 'warehouseId',

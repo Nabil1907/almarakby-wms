@@ -56,8 +56,8 @@ export class FabricIssueService {
     private readonly seriesRows: SeriesRepository,
     private readonly parties: PartyRepository,
     private readonly rolls: RollRepository,
-    private readonly warehouses: WarehouseRepository,
     private readonly users: UserRepository,
+    private readonly warehouses: WarehouseRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -118,6 +118,7 @@ export class FabricIssueService {
       factoryId: string;
       isClosed: boolean;
       customerId: string | null;
+      customerFabricOrderId: string | null;
       no: number;
       factory: { seriesPrefix: string };
     } | null = null;
@@ -159,7 +160,7 @@ export class FabricIssueService {
       const roll = line.rollId ? rollById.get(line.rollId) : null;
       if (line.rollId && !roll) throw notFound('التوب غير موجود', 'Roll not found');
       const owner = roll?.ownerCustomerId ?? null;
-      if (roll?.ownerCustomer?.isSystemUnknownOwner)
+      if (roll?.ownerUnknown || roll?.ownerCustomer?.isSystemUnknownOwner)
         throw badRequest(
           'UNKNOWN_OWNER',
           'القماش ده لسه مش متصنّف، لازم تُعاد تصنيفه الأول',
@@ -214,7 +215,8 @@ export class FabricIssueService {
         seriesId: series?.id ?? null,
         customerId: dto.customerId ?? null,
         workshopId: dto.workshopId ?? null,
-        customerFabricOrderId: dto.customerFabricOrderId ?? null,
+        // A series cut from a customer's order spends that order's fabric.
+        customerFabricOrderId: dto.customerFabricOrderId ?? series?.customerFabricOrderId ?? null,
         workOrderNo,
         paperSerialNo: dto.paperSerialNo ?? null,
         recipientDocNo: dto.recipientDocNo ?? null,
@@ -257,7 +259,13 @@ export class FabricIssueService {
         });
         return this.full(doc.id);
       }
-      await this.postLines(doc.id, dto.warehouseId, movementType, dto.customerId ?? null, userId);
+      await this.postLines(
+        doc.id,
+        dto.warehouseId,
+        movementType,
+        await this.qtyOwner(dto.warehouseId, dto.customerId ?? series?.customerId ?? null),
+        userId,
+      );
       const posted = await this.documents.markPosted(doc.id, userId, new Date());
       await this.audit.record({
         action: 'fabric.issue',
@@ -308,7 +316,7 @@ export class FabricIssueService {
         id,
         doc.warehouseId!,
         MOVEMENT_TYPE[doc.fabricIssueKind!],
-        doc.customerId ?? null,
+        await this.qtyOwner(doc.warehouseId!, doc.customerId ?? doc.series?.customerId ?? null),
         userId,
       );
       const after = await this.documents.markPosted(id, userId, new Date());
@@ -322,6 +330,12 @@ export class FabricIssueService {
       });
       return this.full(id);
     });
+  }
+
+  /** Whose quantity leaves: only a customer-material store holds customers' stock, so the buyer of company stock is not its owner. */
+  private async qtyOwner(warehouseId: string, customerId: string | null) {
+    const warehouse = await this.warehouses.findById(warehouseId);
+    return warehouse?.kind === 'CUSTOMER_MATERIAL' ? customerId : null;
   }
 
   private async postLines(

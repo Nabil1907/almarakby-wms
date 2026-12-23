@@ -113,6 +113,7 @@ export function InvoicesRoute() {
       <PageHeader title={S.fin.pages.invoices[0]} subtitle={S.fin.pages.invoices[1]} />
       {canInvoice && (
         <FilterToolbar
+          searchKey={null}
           filters={[
             {
               key: 'tab',

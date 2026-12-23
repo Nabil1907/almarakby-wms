@@ -11,7 +11,9 @@ import { QtyInput } from '../components/qty-input';
 import { RollInputTable, type RollRow } from '../components/roll-input-table';
 import { S } from '../i18n';
 import { formatNumber } from '../lib/format';
+import { useFabricOrders } from '../lib/fabric';
 import { useTree } from '../lib/master-data';
+import { useAnyPermission } from '../lib/permissions';
 import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
@@ -67,6 +69,7 @@ export function ReceiptFormRoute() {
 
   const [warehouseId, setWarehouseId] = useState(existing?.warehouseId ?? '');
   const [partyId, setPartyId] = useState(existing?.supplierId ?? existing?.customerId ?? '');
+  const [orderId, setOrderId] = useState(existing?.customerFabricOrderId ?? '');
   const [invoiceNo, setInvoiceNo] = useState(existing?.supplierInvoiceNo ?? '');
   const [containerNo, setContainerNo] = useState(existing?.containerNo ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
@@ -77,6 +80,7 @@ export function ReceiptFormRoute() {
   if (existing && !loaded) {
     setWarehouseId(existing.warehouseId);
     setPartyId(existing.supplierId ?? existing.customerId ?? '');
+    setOrderId(existing.customerFabricOrderId ?? '');
     setInvoiceNo(existing.supplierInvoiceNo ?? '');
     setContainerNo(existing.containerNo ?? '');
     setNotes(existing.notes ?? '');
@@ -88,6 +92,11 @@ export function ReceiptFormRoute() {
     .flatMap((f) => f.warehouses)
     .find((w) => w.id === warehouseId);
   const isCustomerMaterial = warehouse?.kind === 'CUSTOMER_MATERIAL';
+  const seesOrders = useAnyPermission(['fabric_orders.manage']);
+  const { data: orders } = useFabricOrders(
+    { factoryId: warehouse?.factoryId, customerId: partyId, status: 'OPEN' },
+    seesOrders && isCustomerMaterial && !!partyId,
+  );
   const { data: itemPage } = useReceiptPickerItems(warehouse?.kind);
   const pickerItems: PickerItem[] = useMemo(
     () =>
@@ -114,6 +123,7 @@ export function ReceiptFormRoute() {
     warehouseId,
     supplierId: isCustomerMaterial ? null : partyId || null,
     customerId: isCustomerMaterial ? partyId || null : null,
+    customerFabricOrderId: isCustomerMaterial ? orderId || null : null,
     supplierInvoiceNo: invoiceNo || null,
     containerNo: containerNo || null,
     notes: notes || null,
@@ -186,7 +196,10 @@ export function ReceiptFormRoute() {
                 type={isCustomerMaterial ? 'customer' : 'supplier'}
                 label={isCustomerMaterial ? m().customer : m().supplier}
                 value={partyId}
-                onChange={setPartyId}
+                onChange={(id) => {
+                  setPartyId(id);
+                  setOrderId('');
+                }}
               />
               <Field label={m().invoice}>
                 <input
@@ -197,6 +210,22 @@ export function ReceiptFormRoute() {
                 />
               </Field>
             </div>
+            {isCustomerMaterial && (orders?.items.length ?? 0) > 0 && (
+              <Field label={`${S.fab.m.order} (${S.fab.m.optional})`}>
+                <select
+                  className="ds-input"
+                  value={orderId}
+                  onChange={(e) => setOrderId(e.target.value)}
+                >
+                  <option value="" />
+                  {orders!.items.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {[o.displayNo, o.model].filter(Boolean).join(' · ')}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <div className="ds-two">
               <Field label={S.ds.m.containerNo}>
                 <input

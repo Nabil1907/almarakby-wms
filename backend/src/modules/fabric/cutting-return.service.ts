@@ -8,10 +8,12 @@ import { NumberingService } from '../documents/numbering/numbering.service';
 import { AccessService } from '../rbac/access.service';
 import { StockEngine } from '../stock/stock.engine';
 import { docNoOf } from '../stock/stock-view';
-import type { CreateCuttingReturnDto } from './cutting-return.dto';
+import type { CreateCuttingReturnDto, CuttingReturnListQuery } from './cutting-return.dto';
 import { CuttingReturnRepository } from './cutting-return.repository';
 import { DocumentRepository } from '../documents/document.repository';
 import { DocumentLineRepository } from '../documents/document-line.repository';
+import { SeriesService } from '../finished/series.service';
+import { WarehouseRepository } from '../structure/warehouse.repository';
 import { SeriesRepository } from '../finished/series.repository';
 
 /** رجوع بواقي من القص: fabric leftovers back from the cutting floor to the fabric store, against
@@ -24,12 +26,21 @@ export class CuttingReturnService {
     private readonly documents: DocumentRepository,
     private readonly docLines: DocumentLineRepository,
     private readonly seriesRows: SeriesRepository,
+    private readonly warehouses: WarehouseRepository,
+    private readonly series: SeriesService,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly numbering: NumberingService,
     private readonly stock: StockEngine,
   ) {}
+
+  async list(q: CuttingReturnListQuery) {
+    const seen = await this.access.visible(['fabric.return_from_cutting'], q.factoryId);
+    const page = Number(q.page ?? 1);
+    const { items, total } = await this.cuttingReturns.findPage(q, seen, page);
+    return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
+  }
 
   async get(id: string) {
     const doc = await this.load(id);
@@ -70,6 +81,14 @@ export class CuttingReturnService {
       );
     if (series.isClosed)
       throw badRequest('SERIES_CLOSED', 'السري مقفول', undefined, 'This series is closed');
+    for (const itemId of new Set(dto.lines.map((l) => l.itemId))) {
+      const back = dto.lines
+        .filter((l) => l.itemId === itemId)
+        .flatMap((l) => (l.rolls?.length ? l.rolls.map((r) => r.actualLength) : [l.qty ?? 0]))
+        .reduce<Decimal>((s, x) => s.plus(x), new Decimal(0));
+      await this.series.assertOnFloor(dto.seriesId, itemId, back.toNumber());
+    }
+    const ownerOf = await this.ownersOnFloor(dto.seriesId, dto.warehouseId, series.customerId);
 
     return this.tx.run(async () => {
       const { number, year } = await this.numbering.next(dto.factoryId, 'CUTTING_RETURN');
@@ -98,6 +117,7 @@ export class CuttingReturnService {
             lineId: line.id,
             warehouseId: dto.warehouseId,
             itemId: l.itemId,
+            ownerCustomerId: ownerOf(l.itemId),
             rolls: l.rolls.map((r) => ({ lot: r.lot, actualLength: new Decimal(r.actualLength) })),
             userId,
           });
@@ -111,6 +131,7 @@ export class CuttingReturnService {
             lineId: line.id,
             warehouseId: dto.warehouseId,
             itemId: l.itemId,
+            ownerCustomerId: ownerOf(l.itemId),
             qty: new Decimal(l.qty),
             userId,
           });
@@ -135,6 +156,27 @@ export class CuttingReturnService {
       const full = await this.cuttingReturns.getDetail(doc.id);
       return { ...full, docNo: docNoOf(full) };
     });
+  }
+
+  /**
+   * Leftovers belong to whoever owned the fabric that was cut. When both the company's and the
+   * customer's rolls of one item were cut, the store they come back to says whose these are.
+   */
+  private async ownersOnFloor(seriesId: string, warehouseId: string, customerId: string | null) {
+    const [issued, warehouse] = await Promise.all([
+      this.seriesRows.findFabricIssueLines(seriesId),
+      this.warehouses.findById(warehouseId),
+    ]);
+    const forCustomers = warehouse?.kind === 'CUSTOMER_MATERIAL';
+    return (itemId: string): string | null => {
+      const owners = issued
+        .filter((l) => l.itemId === itemId)
+        .flatMap((l) => l.rolls.map((r) => r.roll?.ownerCustomerId ?? null));
+      const customer = owners.find((o) => o !== null) ?? null;
+      // Quantities carry no owner of their own: a customer store holds the series customer's.
+      if (owners.length === 0) return forCustomers ? customerId : null;
+      return forCustomers || !owners.includes(null) ? customer : null;
+    };
   }
 
   async reverse(id: string, reason: string) {

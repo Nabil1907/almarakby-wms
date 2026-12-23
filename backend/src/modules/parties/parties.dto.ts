@@ -1,4 +1,4 @@
-import { CustomerType } from '@prisma/client';
+import { CustomerType, WorkshopKind } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { ListQuery } from '../../common/list-query';
@@ -50,6 +50,8 @@ export class UpdateSupplierDto extends Base {
 export class CreateWorkshopDto extends Base {
   @NameAr(2, 120) nameAr!: string;
   @NameEnOptional() nameEn?: string | null;
+  /** A workshop does one job on our pieces; an outside maker gets fabric and makes the pieces. */
+  @IsOptional() @IsEnum(WorkshopKind) kind?: WorkshopKind;
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(60) jobType?: string | null;
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(30) phone?: string | null;
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(500) notes?: string | null;
@@ -57,6 +59,8 @@ export class CreateWorkshopDto extends Base {
 export class UpdateWorkshopDto extends Base {
   @NameArOptional(2, 120) nameAr?: string;
   @NameEnOptional() nameEn?: string | null;
+  /** A workshop does one job on our pieces; an outside maker gets fabric and makes the pieces. */
+  @IsOptional() @IsEnum(WorkshopKind) kind?: WorkshopKind;
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(60) jobType?: string | null;
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(30) phone?: string | null;
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(500) notes?: string | null;
@@ -67,4 +71,7 @@ export class CustomerListQuery extends ListQuery {
 }
 export class SupplierListQuery extends ListQuery {
   @IsOptional() @IsString() currencyCode?: string;
+}
+export class WorkshopListQuery extends ListQuery {
+  @IsOptional() @IsEnum(WorkshopKind) kind?: WorkshopKind;
 }

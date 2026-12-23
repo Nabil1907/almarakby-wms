@@ -1,5 +1,12 @@
 import {
+  IconArrowBackUp,
   IconArrowsExchange,
+  IconClipboardList,
+  IconHelpCircle,
+  IconNeedleThread,
+  IconPalette,
+  IconScissors,
+  IconTruckReturn,
   IconBuildingFactory2,
   IconChecks,
   IconClipboardCheck,
@@ -94,6 +101,61 @@ export const OPS_NAV: NavEntry[] = [
     to: '/transfers',
     icon: IconArrowsExchange,
     perms: TRANSFER,
+  },
+  'sep',
+  {
+    key: 'fabricOrders',
+    get label() {
+      return S.fab.nav.orders;
+    },
+    to: '/fabric/orders',
+    icon: IconClipboardList,
+    perms: ['fabric_orders.manage'],
+  },
+  {
+    key: 'fabricIssues',
+    get label() {
+      return S.fab.nav.issues;
+    },
+    to: '/fabric/issues',
+    icon: IconScissors,
+    perms: ['fabric.issue', 'fabric_sales.view'],
+  },
+  {
+    key: 'cuttingReturns',
+    get label() {
+      return S.fab.nav.cuttingReturns;
+    },
+    to: '/fabric/cutting-returns',
+    icon: IconArrowBackUp,
+    perms: ['fabric.return_from_cutting'],
+  },
+  {
+    key: 'supplierReturns',
+    get label() {
+      return S.fab.nav.supplierReturns;
+    },
+    to: '/fabric/supplier-returns',
+    icon: IconTruckReturn,
+    perms: ['supplier_returns.create'],
+  },
+  {
+    key: 'makers',
+    get label() {
+      return S.fab.nav.makers;
+    },
+    to: '/fabric/makers',
+    icon: IconNeedleThread,
+    perms: ['fabric.issue'],
+  },
+  {
+    key: 'unclassified',
+    get label() {
+      return S.fab.nav.unclassified;
+    },
+    to: '/fabric/unclassified',
+    icon: IconHelpCircle,
+    perms: ['stock.reclassify', 'stock.opening_balance.post'],
   },
   'sep',
   {
@@ -236,6 +298,15 @@ export const ADMIN_NAV: NavEntry[] = [
     },
     to: '/admin/items',
     icon: IconTags,
+    perms: ['items.manage'],
+  },
+  {
+    key: 'designs',
+    get label() {
+      return S.fab.nav.designs;
+    },
+    to: '/admin/designs',
+    icon: IconPalette,
     perms: ['items.manage'],
   },
   {

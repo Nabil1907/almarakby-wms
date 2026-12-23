@@ -32,6 +32,13 @@ import { RollsRoute } from '../routes/rolls';
 import { MovesRoute } from '../routes/moves';
 import { OpeningBalanceRoute } from '../routes/admin/opening-balance';
 import { PricesRoute } from '../routes/admin/prices';
+import { FabricOrderNewRoute, FabricOrdersRoute } from '../routes/fabric-orders';
+import { FabricIssueNewRoute, FabricIssuesRoute } from '../routes/fabric-issues';
+import { CuttingReturnNewRoute, CuttingReturnsRoute } from '../routes/cutting-returns';
+import { SupplierReturnNewRoute, SupplierReturnsRoute } from '../routes/supplier-returns';
+import { OutsideMakersRoute } from '../routes/outside-makers';
+import { UnclassifiedRoute } from '../routes/unclassified';
+import { DesignsRoute } from '../routes/admin/designs';
 import { FinishedReceiptsRoute } from '../routes/finished-receipts';
 import { SeriesRoute } from '../routes/series';
 import { OrdersRoute } from '../routes/orders';
@@ -39,7 +46,7 @@ import { OrderIssueRoute } from '../routes/order-issue';
 import { InvoicesRoute } from '../routes/invoices';
 import type { ReactNode } from 'react';
 
-/** A mock-data route behind a permission: shown if the user holds ANY of the keys. */
+/** A route behind a permission: shown if the user holds ANY of the keys. */
 function Guarded({ perms, children }: { perms: string[]; children: ReactNode }) {
   return <RequireAnyPerm perms={perms}>{children}</RequireAnyPerm>;
 }
@@ -169,6 +176,86 @@ const router = createBrowserRouter([
             ),
           },
           {
+            path: 'fabric/orders',
+            element: (
+              <Guarded perms={['fabric_orders.manage']}>
+                <FabricOrdersRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'fabric/orders/new',
+            element: (
+              <Guarded perms={['fabric_orders.manage']}>
+                <FabricOrderNewRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'fabric/issues',
+            element: (
+              <Guarded perms={['fabric.issue', 'fabric_sales.view']}>
+                <FabricIssuesRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'fabric/issues/new',
+            element: (
+              <Guarded perms={['fabric.issue']}>
+                <FabricIssueNewRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'fabric/cutting-returns',
+            element: (
+              <Guarded perms={['fabric.return_from_cutting']}>
+                <CuttingReturnsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'fabric/cutting-returns/new',
+            element: (
+              <Guarded perms={['fabric.return_from_cutting']}>
+                <CuttingReturnNewRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'fabric/supplier-returns',
+            element: (
+              <Guarded perms={['supplier_returns.create']}>
+                <SupplierReturnsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'fabric/supplier-returns/new',
+            element: (
+              <Guarded perms={['supplier_returns.create']}>
+                <SupplierReturnNewRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'fabric/makers',
+            element: (
+              <Guarded perms={['fabric.issue']}>
+                <OutsideMakersRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'fabric/unclassified',
+            element: (
+              <Guarded perms={['stock.reclassify', 'stock.opening_balance.post']}>
+                <UnclassifiedRoute />
+              </Guarded>
+            ),
+          },
+          {
             path: 'finished/receipts',
             element: (
               <Guarded perms={['finished.receive']}>
@@ -268,6 +355,14 @@ const router = createBrowserRouter([
             element: (
               <Guarded perms={['items.manage']}>
                 <AdminItemsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'designs',
+            element: (
+              <Guarded perms={['items.manage']}>
+                <DesignsRoute />
               </Guarded>
             ),
           },
