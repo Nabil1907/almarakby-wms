@@ -5,22 +5,16 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { isPermissionKey } from '../../common/permissions';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
 import type { CloneRoleDto, CreateRoleDto, UpdateRoleDto } from './rbac.dto';
+import { isUniqueViolation } from '../../prisma/errors';
+import { RoleRepository, type RoleWithPermissions } from './role.repository';
 
-const roleInclude = {
-  rolePermissions: { select: { permissionKey: true } },
-  _count: { select: { userRoles: true } },
-} satisfies Prisma.RoleInclude;
-
-type RoleRow = Prisma.RoleGetPayload<{ include: typeof roleInclude }>;
-
-const present = (r: RoleRow) => ({
+const present = (r: RoleWithPermissions) => ({
   id: r.id,
   code: r.code,
   nameAr: r.nameAr,
@@ -32,7 +26,7 @@ const present = (r: RoleRow) => ({
   permissionKeys: r.rolePermissions.map((p) => p.permissionKey).sort(),
 });
 
-const snapshot = (r: RoleRow) => ({
+const snapshot = (r: RoleWithPermissions) => ({
   code: r.code,
   nameAr: r.nameAr,
   nameEn: r.nameEn,
@@ -44,26 +38,24 @@ const snapshot = (r: RoleRow) => ({
 export class RolesService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly roles: RoleRepository,
     private readonly audit: AuditService,
     private readonly perms: PermissionService,
     private readonly ctx: RequestContext,
   ) {}
 
   async list() {
-    const rows = await this.tx.client.role.findMany({
-      include: roleInclude,
-      orderBy: { code: 'asc' },
-    });
+    const rows = await this.roles.findAllWithPermissions();
     return rows.map(present);
   }
 
   async create(dto: CreateRoleDto) {
     try {
       return await this.tx.run(async () => {
-        const row = await this.tx.client.role.create({
-          data: { ...dto, createdById: this.ctx.userId ?? null },
-          include: roleInclude,
-        });
+        const row = await this.roles.createWithPermissions(
+          { ...dto, createdById: this.ctx.userId ?? null },
+          [],
+        );
         await this.audit.record({
           action: 'roles.create',
           entityType: 'Role',
@@ -86,11 +78,7 @@ export class RolesService {
           message: 'دور المالك مينفعش يتوقف',
         });
       }
-      const row = await this.tx.client.role.update({
-        where: { id },
-        data: dto,
-        include: roleInclude,
-      });
+      const row = await this.roles.update(id, dto);
       await this.audit.record({
         action: 'roles.update',
         entityType: 'Role',
@@ -110,17 +98,16 @@ export class RolesService {
         const source = await this.find(id);
         const keys = source.rolePermissions.map((p) => p.permissionKey);
         await this.assertActorHolds(keys);
-        const row = await this.tx.client.role.create({
-          data: {
+        const row = await this.roles.createWithPermissions(
+          {
             code: dto.code,
             nameAr: dto.nameAr,
             nameEn: dto.nameEn,
             description: source.description,
             createdById: this.ctx.userId ?? null,
-            rolePermissions: { create: keys.map((permissionKey) => ({ permissionKey })) },
           },
-          include: roleInclude,
-        });
+          keys,
+        );
         await this.audit.record({
           action: 'roles.clone',
           entityType: 'Role',
@@ -157,14 +144,8 @@ export class RolesService {
       const added = [...next].filter((k) => !current.has(k)).sort();
       const removed = [...current].filter((k) => !next.has(k)).sort();
       await this.assertActorHolds(added);
-      if (removed.length)
-        await this.tx.client.rolePermission.deleteMany({
-          where: { roleId: id, permissionKey: { in: removed } },
-        });
-      if (added.length)
-        await this.tx.client.rolePermission.createMany({
-          data: added.map((permissionKey) => ({ roleId: id, permissionKey })),
-        });
+      await this.roles.removePermissions(id, removed);
+      await this.roles.addPermissions(id, added);
       await this.audit.record({
         action: 'roles.permissions_update',
         entityType: 'Role',
@@ -194,8 +175,7 @@ export class RolesService {
           message: 'الدور مسند لمستخدمين، وقّفه بدل ما تمسحه',
         });
       }
-      await this.tx.client.rolePermission.deleteMany({ where: { roleId: id } });
-      await this.tx.client.role.delete({ where: { id } });
+      await this.roles.deleteWithPermissions(id);
       await this.audit.record({
         action: 'roles.delete',
         entityType: 'Role',
@@ -225,13 +205,13 @@ export class RolesService {
   }
 
   private async find(id: string) {
-    const row = await this.tx.client.role.findUnique({ where: { id }, include: roleInclude });
+    const row = await this.roles.findWithPermissions(id);
     if (!row) throw new NotFoundException();
     return row;
   }
 
   private rethrowDuplicate(e: unknown): never {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+    if (isUniqueViolation(e)) {
       throw new ConflictException({ code: 'ROLE_CODE_TAKEN', message: 'كود الدور مستخدم قبل كده' });
     }
     throw e;

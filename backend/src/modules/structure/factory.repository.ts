@@ -40,4 +40,13 @@ export class FactoryRepository extends BaseRepository {
   update(id: string, data: Prisma.FactoryUncheckedUpdateInput) {
     return this.db.factory.update({ where: { id }, data });
   }
+
+  /** Active ones for the scope pickers: names only. */
+  findActiveNames() {
+    return this.db.factory.findMany({
+      where: { isActive: true },
+      select: { id: true, code: true, nameAr: true, nameEn: true },
+      orderBy: { code: 'asc' },
+    });
+  }
 }

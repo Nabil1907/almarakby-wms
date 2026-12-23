@@ -1,17 +1,19 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { HealthController } from './health.controller';
+import { HealthRepository } from './health.repository';
+import { HealthService } from './health.service';
 
 async function build(dbOk: boolean, redisOk: boolean) {
   const moduleRef = await Test.createTestingModule({
     controllers: [HealthController],
     providers: [
+      HealthService,
       {
-        provide: PrismaService,
+        provide: HealthRepository,
         useValue: {
-          $queryRaw: jest.fn(() => (dbOk ? Promise.resolve([1]) : Promise.reject(new Error('db')))),
+          ping: jest.fn(() => (dbOk ? Promise.resolve() : Promise.reject(new Error('db')))),
         },
       },
       {

@@ -43,4 +43,13 @@ export class WarehouseRepository extends BaseRepository {
   update(id: string, data: Prisma.WarehouseUncheckedUpdateInput) {
     return this.db.warehouse.update({ where: { id }, data });
   }
+
+  /** Active ones for the scope pickers: names only. */
+  findActiveNames() {
+    return this.db.warehouse.findMany({
+      where: { isActive: true },
+      select: { id: true, code: true, nameAr: true, nameEn: true, factoryId: true },
+      orderBy: { code: 'asc' },
+    });
+  }
 }

@@ -1,11 +1,9 @@
 import {
-  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
@@ -19,45 +17,13 @@ import type {
   ResetPasswordDto,
   UpdateUserDto,
 } from './users.dto';
-
-const userView = {
-  id: true,
-  username: true,
-  fullNameAr: true,
-  fullNameEn: true,
-  preferredLanguage: true,
-  phone: true,
-  isActive: true,
-  isSuperAdmin: true,
-  mustChangePassword: true,
-  lastLoginAt: true,
-  lockedUntil: true,
-  createdAt: true,
-  userRoles: {
-    select: {
-      id: true,
-      scopeType: true,
-      factoryId: true,
-      warehouseId: true,
-      role: { select: { id: true, code: true, nameAr: true, nameEn: true } },
-      factory: { select: { id: true, code: true, nameAr: true, nameEn: true } },
-      warehouse: { select: { id: true, code: true, nameAr: true, nameEn: true } },
-    },
-  },
-} satisfies Prisma.UserSelect;
-
-/** What goes into audit before/after: the user without secrets (redaction is a second net). */
-const auditView = {
-  id: true,
-  username: true,
-  fullNameAr: true,
-  fullNameEn: true,
-  preferredLanguage: true,
-  phone: true,
-  isActive: true,
-  isSuperAdmin: true,
-  mustChangePassword: true,
-} satisfies Prisma.UserSelect;
+import { isUniqueViolation } from '../../prisma/errors';
+import { resolveScope } from '../rbac/scope.util';
+import { UserRepository } from './user.repository';
+import { UserRoleRepository } from './user-role.repository';
+import { RoleRepository } from '../rbac/role.repository';
+import { FactoryRepository } from '../structure/factory.repository';
+import { WarehouseRepository } from '../structure/warehouse.repository';
 
 const SELF = { code: 'CANNOT_EDIT_SELF', message: 'مينفعش تعدّل على نفسك' };
 
@@ -65,6 +31,11 @@ const SELF = { code: 'CANNOT_EDIT_SELF', message: 'مينفعش تعدّل عل�
 export class UsersService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly users: UserRepository,
+    private readonly userRoles: UserRoleRepository,
+    private readonly roles: RoleRepository,
+    private readonly factories: FactoryRepository,
+    private readonly warehouses: WarehouseRepository,
     private readonly audit: AuditService,
     private readonly auth: AuthService,
     private readonly perms: PermissionService,
@@ -74,46 +45,12 @@ export class UsersService {
   async list(q: ListUsersDto) {
     const page = q.page ?? 1;
     const pageSize = q.pageSize ?? 50;
-    const search = q.search?.trim();
-    const where: Prisma.UserWhereInput = {
-      isActive: q.active,
-      ...(search
-        ? {
-            OR: [
-              { fullNameAr: { contains: search, mode: 'insensitive' } },
-              { fullNameEn: { contains: search, mode: 'insensitive' } },
-              { username: { contains: search, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
-      ...(q.roleId || q.factoryId
-        ? {
-            userRoles: {
-              some: {
-                roleId: q.roleId,
-                ...(q.factoryId
-                  ? { OR: [{ factoryId: q.factoryId }, { scopeType: 'ALL' as const }] }
-                  : {}),
-              },
-            },
-          }
-        : {}),
-    };
-    const [items, total] = await Promise.all([
-      this.tx.client.user.findMany({
-        where,
-        select: userView,
-        orderBy: { fullNameAr: 'asc' },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
-      this.tx.client.user.count({ where }),
-    ]);
+    const { items, total } = await this.users.findPage(q, page, pageSize);
     return { items, total, page, pageSize };
   }
 
   async get(id: string) {
-    const user = await this.tx.client.user.findUnique({ where: { id }, select: userView });
+    const user = await this.users.findWithRoles(id);
     if (!user) throw new NotFoundException();
     return user;
   }
@@ -122,30 +59,23 @@ export class UsersService {
     const passwordHash = await hashPassword(dto.temporaryPassword);
     try {
       return await this.tx.run(async () => {
-        const user = await this.tx.client.user.create({
-          data: {
-            username: dto.username,
-            fullNameAr: dto.fullNameAr,
-            fullNameEn: dto.fullNameEn,
-            phone: dto.phone ?? null,
-            passwordHash,
-            mustChangePassword: true,
-          },
-          select: userView,
+        const user = await this.users.create({
+          username: dto.username,
+          fullNameAr: dto.fullNameAr,
+          fullNameEn: dto.fullNameEn,
+          phone: dto.phone ?? null,
+          passwordHash,
         });
         await this.audit.record({
           action: 'users.create',
           entityType: 'User',
           entityId: user.id,
-          after: await this.tx.client.user.findUnique({
-            where: { id: user.id },
-            select: auditView,
-          }),
+          after: await this.users.findForAudit(user.id),
         });
         return user;
       });
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      if (isUniqueViolation(e)) {
         throw new ConflictException({
           code: 'USERNAME_TAKEN',
           message: 'اسم المستخدم مستخدم قبل كده',
@@ -158,14 +88,12 @@ export class UsersService {
   async update(id: string, dto: UpdateUserDto) {
     return this.tx.run(async () => {
       const before = await this.mustFind(id);
-      await this.tx.client.user.update({
-        where: { id },
-        data: { fullNameAr: dto.fullNameAr, fullNameEn: dto.fullNameEn, phone: dto.phone },
+      await this.users.updateProfile(id, {
+        fullNameAr: dto.fullNameAr,
+        fullNameEn: dto.fullNameEn,
+        phone: dto.phone,
       });
-      const after = await this.tx.client.user.findUniqueOrThrow({
-        where: { id },
-        select: auditView,
-      });
+      const after = await this.users.getForAudit(id);
       await this.audit.record({
         action: 'users.update',
         entityType: 'User',
@@ -187,7 +115,7 @@ export class UsersService {
         });
       }
       if (!active && id === this.ctx.userId) throw new ForbiddenException(SELF);
-      await this.tx.client.user.update({ where: { id }, data: { isActive: active } });
+      await this.users.setActive(id, active);
       // A deactivated user loses every session immediately.
       if (!active) await this.auth.revokeAllSessions(id, 'user_deactivated');
       await this.audit.record({
@@ -207,10 +135,7 @@ export class UsersService {
     const passwordHash = await hashPassword(dto.temporaryPassword);
     await this.tx.run(async () => {
       const before = await this.mustFind(id);
-      await this.tx.client.user.update({
-        where: { id },
-        data: { passwordHash, mustChangePassword: true, failedLoginCount: 0, lockedUntil: null },
-      });
+      await this.users.setTemporaryPassword(id, passwordHash);
       await this.auth.revokeAllSessions(id, 'password_reset');
       await this.audit.record({
         action: 'users.reset_password',
@@ -241,22 +166,21 @@ export class UsersService {
     if (id === this.ctx.userId) throw new ForbiddenException(SELF);
     const row = await this.tx.run(async () => {
       await this.mustFind(id);
-      const role = await this.tx.client.role.findUnique({ where: { id: dto.roleId } });
+      const role = await this.roles.findById(dto.roleId);
       if (!role)
         throw new NotFoundException({ code: 'ROLE_NOT_FOUND', message: 'الدور غير موجود' });
-      const scope = await this.scopeColumns(dto);
-      const exists = await this.tx.client.userRole.findFirst({
-        where: { userId: id, roleId: dto.roleId, scopeType: dto.scopeType, ...scope },
-      });
+      const scope = await resolveScope(
+        { factories: this.factories, warehouses: this.warehouses },
+        dto,
+      );
+      const assignment = { userId: id, roleId: dto.roleId, scopeType: dto.scopeType, ...scope };
+      const exists = await this.userRoles.findSameAssignment(assignment);
       if (exists)
         throw new ConflictException({
           code: 'ROLE_ALREADY_ASSIGNED',
           message: 'الدور ده متسجل للمستخدم بنفس النطاق',
         });
-      const created = await this.tx.client.userRole.create({
-        data: { userId: id, roleId: dto.roleId, scopeType: dto.scopeType, ...scope },
-        include: { role: { select: { code: true, nameAr: true, nameEn: true } } },
-      });
+      const created = await this.userRoles.assign(assignment);
       await this.audit.record({
         action: 'users.role_assign',
         entityType: 'UserRole',
@@ -280,12 +204,9 @@ export class UsersService {
   async removeRole(id: string, userRoleId: string) {
     if (id === this.ctx.userId) throw new ForbiddenException(SELF);
     await this.tx.run(async () => {
-      const row = await this.tx.client.userRole.findFirst({
-        where: { id: userRoleId, userId: id },
-        include: { role: { select: { code: true } } },
-      });
+      const row = await this.userRoles.findOfUser(userRoleId, id);
       if (!row) throw new NotFoundException();
-      await this.tx.client.userRole.delete({ where: { id: userRoleId } });
+      await this.userRoles.delete(userRoleId);
       await this.audit.record({
         action: 'users.role_remove',
         entityType: 'UserRole',
@@ -304,27 +225,13 @@ export class UsersService {
     await this.perms.invalidate(id);
   }
 
-  private async scopeColumns(dto: AssignRoleDto) {
-    if (dto.scopeType === 'ALL') return { factoryId: null, warehouseId: null };
-    if (dto.scopeType === 'FACTORY') {
-      const f = await this.tx.client.factory.findUnique({ where: { id: dto.factoryId! } });
-      if (!f)
-        throw new BadRequestException({ code: 'FACTORY_NOT_FOUND', message: 'المصنع غير موجود' });
-      return { factoryId: f.id, warehouseId: null };
-    }
-    const w = await this.tx.client.warehouse.findUnique({ where: { id: dto.warehouseId! } });
-    if (!w)
-      throw new BadRequestException({ code: 'WAREHOUSE_NOT_FOUND', message: 'المخزن غير موجود' });
-    return { factoryId: w.factoryId, warehouseId: w.id };
-  }
-
   private async mustFind(id: string) {
-    const user = await this.tx.client.user.findUnique({ where: { id }, select: auditView });
+    const user = await this.users.findForAudit(id);
     if (!user) throw new NotFoundException();
     return user;
   }
 
   private getWith(id: string) {
-    return this.tx.client.user.findUniqueOrThrow({ where: { id }, select: userView });
+    return this.users.getWithRoles(id);
   }
 }

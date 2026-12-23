@@ -2,7 +2,6 @@ import { Controller, Get, Param, Req } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { PriceField, RequirePermission } from '../../common/decorators';
 import type { AppRequest } from '../../common/request-context';
-import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 
 export class DemoPriceDto {
@@ -23,10 +22,7 @@ export class DemoLine {
 @ApiExcludeController()
 @Controller('rbac')
 export class RbacDemoController {
-  constructor(
-    private readonly tx: TransactionManager,
-    private readonly audit: AuditService,
-  ) {}
+  constructor(private readonly audit: AuditService) {}
 
   @Get('_demo-price')
   @RequirePermission('stock.view')
@@ -46,13 +42,11 @@ export class RbacDemoController {
   @Get('_demo-approve')
   @RequirePermission('orders.close')
   async approve(@Req() req: AppRequest) {
-    await this.tx.run(() =>
-      this.audit.record({
-        action: 'orders.close',
-        entityType: 'demo',
-        entityId: 'demo-approve',
-      }),
-    );
+    await this.audit.recordStandalone({
+      action: 'orders.close',
+      entityType: 'demo',
+      entityId: 'demo-approve',
+    });
     return { ok: true, viaDelegation: req.grant?.viaDelegation ?? false };
   }
 }

@@ -22,6 +22,8 @@ import {
   safeEqualHex,
   signAccessToken,
 } from './tokens';
+import { UserRepository } from '../users/user.repository';
+import { SessionRepository } from './session.repository';
 
 export const MAX_FAILED_LOGINS = 5;
 export const LOCK_MINUTES = 15;
@@ -51,6 +53,8 @@ export interface AuthResult {
 export class AuthService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly users: UserRepository,
+    private readonly sessions: SessionRepository,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
     private readonly settings: SettingsService,
@@ -58,7 +62,7 @@ export class AuthService {
   ) {}
 
   async login(username: string, password: string): Promise<AuthResult> {
-    const user = await this.tx.client.user.findUnique({ where: { username } });
+    const user = await this.users.findByUsername(username);
     // Same work for known and unknown usernames: always one argon2 verification.
     const passwordOk = await verifyPassword(user?.passwordHash ?? (await getDummyHash()), password);
     const now = new Date();
@@ -105,10 +109,7 @@ export class AuthService {
     }
 
     return this.tx.run(async () => {
-      await this.tx.client.user.update({
-        where: { id: user.id },
-        data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: now },
-      });
+      await this.users.recordLogin(user.id, now);
       const result = await this.createSession(user, null);
       await this.audit.record({
         action: 'auth.login',
@@ -128,12 +129,8 @@ export class AuthService {
     const failures = previousFailures + 1;
     const lock = failures >= MAX_FAILED_LOGINS;
     await this.tx.run(async () => {
-      await this.tx.client.user.update({
-        where: { id: userId },
-        data: lock
-          ? { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) }
-          : { failedLoginCount: failures },
-      });
+      if (lock) await this.users.lockUntil(userId, new Date(Date.now() + LOCK_MINUTES * 60_000));
+      else await this.users.setFailedLogins(userId, failures);
       await this.audit.record({
         action: 'auth.login_failed',
         entityType: 'User',
@@ -158,22 +155,15 @@ export class AuthService {
   private async createSession(user: AuthUserView, replaces: string | null): Promise<AuthResult> {
     const sessionId = randomUUID();
     const refresh = newRefreshToken(sessionId);
-    await this.tx.client.session.create({
-      data: {
-        id: sessionId,
-        userId: user.id,
-        refreshTokenHash: refresh.hash,
-        userAgent: this.ctx.userAgent ?? null,
-        ip: this.ctx.ip ?? null,
-        expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
-      },
+    await this.sessions.create({
+      id: sessionId,
+      userId: user.id,
+      refreshTokenHash: refresh.hash,
+      userAgent: this.ctx.userAgent ?? null,
+      ip: this.ctx.ip ?? null,
+      expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
     });
-    if (replaces) {
-      await this.tx.client.session.update({
-        where: { id: replaces },
-        data: { replacedById: sessionId, revokedAt: new Date(), revokedReason: 'rotated' },
-      });
-    }
+    if (replaces) await this.sessions.markRotated(replaces, sessionId);
     return {
       accessToken: signAccessToken(this.env.JWT_ACCESS_SECRET, { sub: user.id, sid: sessionId }),
       expiresIn: ACCESS_TTL_SECONDS,
@@ -206,16 +196,7 @@ export class AuthService {
     // stand even when the request itself ends in 401. So the unauthorized paths return a sentinel
     // instead of throwing, the transaction always commits, and the throw happens after, outside it.
     const outcome = await this.tx.run(async (): Promise<AuthResult | 'unauthorized'> => {
-      // Locks the row so two concurrent refreshes of the SAME token serialize right here: the
-      // second one only proceeds once the first has committed its rotation.
-      const locked = await this.tx.client.$queryRaw<
-        { id: string }[]
-      >`SELECT id FROM sessions WHERE id = ${parsed.sessionId}::uuid FOR UPDATE`;
-      if (locked.length === 0) return 'unauthorized';
-      const session = await this.tx.client.session.findUnique({
-        where: { id: parsed.sessionId },
-        include: { user: true },
-      });
+      const session = await this.sessions.lockWithUser(parsed.sessionId);
       if (!session || !safeEqualHex(session.refreshTokenHash, hashToken(token as string)))
         return 'unauthorized';
 
@@ -227,10 +208,7 @@ export class AuthService {
         if (withinGrace) {
           let current = session;
           for (let hop = 0; hop < 3 && current.replacedById; hop++) {
-            current = await this.tx.client.session.findUniqueOrThrow({
-              where: { id: current.replacedById },
-              include: { user: true },
-            });
+            current = await this.sessions.getWithUser(current.replacedById);
           }
           if (current.replacedById || current.revokedAt) return 'unauthorized';
           await this.audit.record({
@@ -243,10 +221,7 @@ export class AuthService {
           return this.createSession(current.user, current.id);
         }
         // A rotated token came back outside the grace window: someone has a copy. Burn every session.
-        await this.tx.client.session.updateMany({
-          where: { userId: session.userId, revokedAt: null },
-          data: { revokedAt: new Date(), revokedReason: 'token_reuse' },
-        });
+        await this.sessions.revokeAllOfUser(session.userId, 'token_reuse');
         await this.audit.record({
           action: 'auth.token_reuse',
           entityType: 'Session',
@@ -272,7 +247,7 @@ export class AuthService {
   async logout(token: unknown): Promise<void> {
     const parsed = parseRefreshToken(token);
     if (!parsed) return;
-    const session = await this.tx.client.session.findUnique({ where: { id: parsed.sessionId } });
+    const session = await this.sessions.findById(parsed.sessionId);
     if (
       !session ||
       session.revokedAt ||
@@ -280,10 +255,7 @@ export class AuthService {
     )
       return;
     await this.tx.run(async () => {
-      await this.tx.client.session.update({
-        where: { id: session.id },
-        data: { revokedAt: new Date(), revokedReason: 'logout' },
-      });
+      await this.sessions.revoke(session.id, 'logout');
       await this.audit.record({
         action: 'auth.logout',
         entityType: 'User',
@@ -299,7 +271,7 @@ export class AuthService {
     current: string,
     next: string,
   ): Promise<void> {
-    const user = await this.tx.client.user.findUniqueOrThrow({ where: { id: userId } });
+    const user = await this.users.getById(userId);
     if (!(await verifyPassword(user.passwordHash, current))) {
       await this.audit.recordStandaloneSafe({
         action: 'auth.password_change',
@@ -321,14 +293,8 @@ export class AuthService {
     }
     const passwordHash = await hashPassword(next);
     await this.tx.run(async () => {
-      await this.tx.client.user.update({
-        where: { id: userId },
-        data: { passwordHash, mustChangePassword: false },
-      });
-      await this.tx.client.session.updateMany({
-        where: { userId, revokedAt: null, id: { not: sessionId } },
-        data: { revokedAt: new Date(), revokedReason: 'password_changed' },
-      });
+      await this.users.setOwnPassword(userId, passwordHash);
+      await this.sessions.revokeAllOfUser(userId, 'password_changed', sessionId);
       await this.audit.record({
         action: 'auth.password_change',
         entityType: 'User',
@@ -339,11 +305,7 @@ export class AuthService {
     });
   }
 
-  async revokeAllSessions(userId: string, reason: string): Promise<number> {
-    const { count } = await this.tx.client.session.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date(), revokedReason: reason },
-    });
-    return count;
+  revokeAllSessions(userId: string, reason: string): Promise<number> {
+    return this.sessions.revokeAllOfUser(userId, reason);
   }
 }

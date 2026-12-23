@@ -5,52 +5,35 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
 import { isPermissionKey } from '../../common/permissions';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
 import type { CreateDelegationDto } from './rbac.dto';
-
-const view = {
-  id: true,
-  validFrom: true,
-  validTo: true,
-  reason: true,
-  createdAt: true,
-  revokedAt: true,
-  fromUser: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  toUser: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  overrides: {
-    select: { permissionKey: true, scopeType: true, factoryId: true, warehouseId: true },
-  },
-} satisfies Prisma.DelegationSelect;
+import { DelegationRepository } from './delegation.repository';
+import { OverrideRepository } from './override.repository';
+import { UserRepository } from '../users/user.repository';
 
 @Injectable()
 export class DelegationsService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly delegations: DelegationRepository,
+    private readonly overrides: OverrideRepository,
+    private readonly users: UserRepository,
     private readonly audit: AuditService,
     private readonly perms: PermissionService,
     private readonly ctx: RequestContext,
   ) {}
 
   candidates(selfId: string) {
-    return this.tx.client.user.findMany({
-      where: { isActive: true, isSuperAdmin: false, id: { not: selfId } },
-      select: { id: true, fullNameAr: true, fullNameEn: true, username: true },
-      orderBy: { fullNameAr: 'asc' },
-    });
+    return this.users.findDelegationCandidates(selfId);
   }
 
   /** Active and upcoming (not revoked, not yet ended). */
   list() {
-    return this.tx.client.delegation.findMany({
-      where: { revokedAt: null, validTo: { gt: new Date() } },
-      select: view,
-      orderBy: { validFrom: 'desc' },
-    });
+    return this.delegations.findOpen();
   }
 
   /**
@@ -105,7 +88,7 @@ export class DelegationsService {
     }
 
     const created = await this.tx.run(async () => {
-      const to = await this.tx.client.user.findUnique({ where: { id: dto.toUserId } });
+      const to = await this.users.findById(dto.toUserId);
       if (!to || !to.isActive)
         throw new BadRequestException({
           code: 'USER_NOT_FOUND',
@@ -116,18 +99,16 @@ export class DelegationsService {
           code: 'SUPER_ADMIN_PROTECTED',
           message: 'المالك عنده كل الصلاحيات أصلًا',
         });
-      const delegation = await this.tx.client.delegation.create({
-        data: {
-          fromUserId,
-          toUserId: dto.toUserId,
-          validFrom: dto.validFrom,
-          validTo: dto.validTo,
-          reason: dto.reason,
-          createdById: fromUserId,
-        },
+      const delegation = await this.delegations.create({
+        fromUserId,
+        toUserId: dto.toUserId,
+        validFrom: dto.validFrom,
+        validTo: dto.validTo,
+        reason: dto.reason,
+        createdById: fromUserId,
       });
-      await this.tx.client.userPermissionOverride.createMany({
-        data: rows.map((r) => ({
+      await this.overrides.createMany(
+        rows.map((r) => ({
           userId: dto.toUserId,
           permissionKey: r.key,
           effect: 'ALLOW' as const,
@@ -140,7 +121,7 @@ export class DelegationsService {
           createdById: fromUserId,
           delegationId: delegation.id,
         })),
-      });
+      );
       await this.audit.record({
         action: 'permissions.delegate',
         entityType: 'Delegation',
@@ -155,10 +136,7 @@ export class DelegationsService {
           reason: dto.reason,
         },
       });
-      return this.tx.client.delegation.findUniqueOrThrow({
-        where: { id: delegation.id },
-        select: view,
-      });
+      return this.delegations.getView(delegation.id);
     });
     await this.perms.invalidate(dto.toUserId);
     return created;
@@ -168,23 +146,14 @@ export class DelegationsService {
     const actorId = this.ctx.requireUserId();
     let toUserId = '';
     const result = await this.tx.run(async () => {
-      const d = await this.tx.client.delegation.findUnique({
-        where: { id },
-        include: { overrides: { select: { id: true, permissionKey: true } } },
-      });
+      const d = await this.delegations.findWithKeys(id);
       if (!d) throw new NotFoundException();
       if (d.revokedAt)
         throw new ConflictException({ code: 'ALREADY_REVOKED', message: 'التفويض ملغي قبل كده' });
       toUserId = d.toUserId;
       const now = new Date();
-      await this.tx.client.delegation.update({
-        where: { id },
-        data: { revokedAt: now, revokedById: actorId },
-      });
-      await this.tx.client.userPermissionOverride.updateMany({
-        where: { delegationId: id, revokedAt: null },
-        data: { revokedAt: now, revokedById: actorId, validTo: now },
-      });
+      await this.delegations.revoke(id, actorId, now);
+      await this.overrides.revokeByDelegation(id, actorId, now);
       await this.audit.record({
         action: 'permissions.delegation_revoke',
         entityType: 'Delegation',
@@ -192,7 +161,7 @@ export class DelegationsService {
         before: { revokedAt: null, permissionKeys: d.overrides.map((o) => o.permissionKey).sort() },
         after: { revokedAt: now },
       });
-      return this.tx.client.delegation.findUniqueOrThrow({ where: { id }, select: view });
+      return this.delegations.getView(id);
     });
     await this.perms.invalidate(toUserId);
     return result;
