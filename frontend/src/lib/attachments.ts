@@ -14,17 +14,22 @@ export interface Attachment {
 /** What the server takes: photos and scans. */
 export const ATTACHABLE = 'image/jpeg,image/png,application/pdf';
 
-export const useAttachments = (documentId: string) =>
+/** What the photos belong to: a stock document, an item, a line of a customer's fabric order, or an invoice. */
+export type AttachmentOwner = 'documents' | 'items' | 'fabric-order-lines' | 'invoices';
+const pathOf = (id: string, owner: AttachmentOwner) =>
+  `${owner === 'documents' ? '/documents' : `/files/${owner}`}/${id}/attachments`;
+
+export const useAttachments = (id: string, owner: AttachmentOwner = 'documents') =>
   useQuery({
-    queryKey: ['attachments', documentId],
-    queryFn: () => api<Attachment[]>(`/documents/${documentId}/attachments`),
+    queryKey: ['attachments', id],
+    queryFn: () => api<Attachment[]>(pathOf(id, owner)),
   });
 
-export const addAttachment = (documentId: string, file: File) =>
-  uploadFile<Attachment>(`/documents/${documentId}/attachments`, file);
+export const addAttachment = (id: string, file: File, owner: AttachmentOwner = 'documents') =>
+  uploadFile<Attachment>(pathOf(id, owner), file);
 
-export const attachmentPath = (documentId: string, a: Attachment) =>
-  `/documents/${documentId}/attachments/${a.id}/file`;
+export const attachmentPath = (id: string, a: Attachment, owner: AttachmentOwner = 'documents') =>
+  `${pathOf(id, owner)}/${a.id}/file`;
 
 /**
  * Saves a new document, then its photos. A photo that fails does not lose the document: it stays saved, and

@@ -139,6 +139,7 @@ export class CustomerFabricOrdersService {
     const lines = order.lines.map((l) => {
       const of = (m: Map<string, Decimal>) => m.get(l.itemId) ?? new Decimal(0);
       return {
+        id: l.id,
         itemId: l.itemId,
         item: l.item,
         supplierColorNo: l.supplierColorNo,

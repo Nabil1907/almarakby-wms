@@ -2,6 +2,7 @@ import { IconX } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Attachments } from '../components/attachments';
 import { ConfirmDialog } from '../components/confirm-dialog';
 import { DataTable, type Col } from '../components/data-table';
 import { Ltr } from '../components/doc-no';
@@ -260,6 +261,13 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                         {m.supplierColor}: <Ltr>{l.supplierColorNo}</Ltr>
                       </small>
                     )}
+                    <Attachments
+                      owner="fabric-order-lines"
+                      documentId={l.id}
+                      title={m.samplePhoto}
+                      addKeys={['fabric_orders.manage']}
+                      scope={{ factoryId: o.factoryId }}
+                    />
                     <div className="ds-small">
                       {l.remainingRolls.length > 0
                         ? `${m.remainingRolls}: `

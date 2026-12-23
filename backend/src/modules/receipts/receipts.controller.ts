@@ -120,12 +120,12 @@ export class ReceiptsController {
     @UploadedFile() file?: Express.Multer.File,
   ) {
     if (!file) throw badRequest('NO_FILE', 'لم يتم رفع ملف', undefined, 'No file was uploaded');
-    return this.attachments.add(id, file);
+    return this.attachments.add('documents', id, file);
   }
 
   @Get(':id/attachments')
   @Authenticated()
   listAttachments(@Param('id', ParseUUIDPipe) id: string) {
-    return this.attachments.list(id);
+    return this.attachments.list('documents', id);
   }
 }

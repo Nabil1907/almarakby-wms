@@ -187,6 +187,7 @@ export interface FabricOrderRow {
 }
 export interface FabricOrderDetail extends Omit<FabricOrderRow, 'lines'> {
   lines: {
+    id: string;
     itemId: string;
     item: ItemRow;
     supplierColorNo: string | null;
