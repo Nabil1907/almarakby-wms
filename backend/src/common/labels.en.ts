@@ -12,6 +12,7 @@ export const PERMISSION_MODULE_LABELS_EN: Record<PermissionModule, string> = {
   counts: 'Counts',
   outwork: 'Outwork',
   master_data: 'Master data',
+  accounts: 'Accounts',
   reports: 'Reports',
   admin: 'Administration',
 };

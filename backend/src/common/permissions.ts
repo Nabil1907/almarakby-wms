@@ -15,6 +15,7 @@ export const PERMISSION_MODULES = [
   'counts',
   'outwork',
   'master_data',
+  'accounts',
   'reports',
   'admin',
 ] as const;
@@ -288,6 +289,18 @@ export const PERMISSIONS = {
     module: 'master_data',
     nameAr: 'إدارة المخازن',
     nameEn: 'Manage warehouses',
+  },
+
+  // accounts
+  'supplier_accounts.view': {
+    module: 'accounts',
+    nameAr: 'عرض حسابات الموردين',
+    nameEn: 'View supplier accounts',
+  },
+  'supplier_accounts.pay': {
+    module: 'accounts',
+    nameAr: 'تسجيل وإلغاء دفعات الموردين',
+    nameEn: 'Record and cancel supplier payments',
   },
 
   // reports

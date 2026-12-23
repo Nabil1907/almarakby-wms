@@ -28,6 +28,7 @@ import { PartiesModule } from './modules/parties/parties.module';
 import { RbacModule } from './modules/rbac/rbac.module';
 import { ReclassificationModule } from './modules/stock/reclassification/reclassification.module';
 import { ReceiptsModule } from './modules/receipts/receipts.module';
+import { AccountsModule } from './modules/accounts/accounts.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SalesModule } from './modules/sales/sales.module';
 import { SettingsModule } from './modules/settings/settings.module';
@@ -84,6 +85,7 @@ import { RedisModule } from './redis/redis.module';
     CostingModule,
     OutworkModule,
     ApprovalsModule,
+    AccountsModule,
     ReportsModule,
     NotificationsModule,
     SettingsModule,

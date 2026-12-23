@@ -22,6 +22,7 @@ import {
   IconPackageImport,
   IconReceipt,
   IconReportAnalytics,
+  IconWallet,
   IconRuler,
   IconSettings,
   IconShirt,
@@ -244,6 +245,15 @@ export const OPS_NAV: NavEntry[] = [
     to: '/moves',
     icon: IconHistory,
     perms: ['reports.view', 'stock.view'],
+  },
+  {
+    key: 'supplierAccounts',
+    get label() {
+      return S.acc.suppliers.title;
+    },
+    to: '/accounts/suppliers',
+    icon: IconWallet,
+    perms: ['supplier_accounts.view'],
   },
   {
     key: 'reports',

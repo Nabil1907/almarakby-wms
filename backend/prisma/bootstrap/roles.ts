@@ -143,6 +143,8 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'scrap.create',
     'scrap.approve',
     'scrap.view',
+    'supplier_accounts.view',
+    'supplier_accounts.pay',
   ],
   purchasing_sales: ['imports.run'],
   warehouse_manager: [
@@ -176,8 +178,21 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'customer_returns.create',
     'scrap.create',
   ],
-  accountant: ['invoices.view', 'price_list.view', 'customer_returns.view', 'scrap.view'],
-  invoicing: ['finished.view', 'fabric_sales.view', 'customer_returns.view'],
+  accountant: [
+    'invoices.view',
+    'price_list.view',
+    'customer_returns.view',
+    'scrap.view',
+    'supplier_accounts.view',
+    'supplier_accounts.pay',
+  ],
+  invoicing: [
+    'finished.view',
+    'fabric_sales.view',
+    'customer_returns.view',
+    'supplier_accounts.view',
+    'supplier_accounts.pay',
+  ],
 };
 
 /**
