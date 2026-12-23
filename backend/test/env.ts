@@ -21,7 +21,7 @@ export function assertTestDatabase(url: string | undefined = process.env.DATABAS
 }
 
 /** How many test files run at once (`--maxWorkers` in package.json). Each worker has its own database. */
-export const WORKERS = 4;
+export const WORKERS = 7;
 
 /** `almarakby_test` → `almarakby_w2_test` for the second worker. */
 export const workerDatabase = (name: string, worker: number) =>
@@ -44,6 +44,9 @@ export function testEnv(worker?: number) {
     );
   }
   const database = new URL(file.DATABASE_URL);
+  // Seven files side by side, each with an app and a raw client: stay well below Postgres's 100 connections.
+  if (!database.searchParams.has('connection_limit'))
+    database.searchParams.set('connection_limit', '6');
   if (worker) {
     database.pathname = `/${workerDatabase(testName, worker)}`;
     redis.pathname = `/${Number(redis.pathname.slice(1)) + worker - 1}`;

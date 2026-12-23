@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import ExcelJS from 'exceljs';
-import { ImportType, Prisma } from '@prisma/client';
+import type { ImportType } from '@prisma/client';
 import { badRequest, conflict, notFound } from '../../common/errors';
 import { ENUM_LABELS } from '../../common/labels.ar';
 import type { PermissionKey } from '../../common/permissions';
@@ -26,6 +26,11 @@ import {
   type Importer,
   type RawRow,
 } from './import.types';
+import { ImportJobRepository } from './import-job.repository';
+import { CategoryRepository } from '../catalog/category.repository';
+import { UnitRepository } from '../catalog/unit.repository';
+import { CurrencyRepository } from '../settings/currency.repository';
+import { WarehouseRepository } from '../structure/warehouse.repository';
 
 const SHEET = 'البيانات';
 const GUIDE = 'تعليمات';
@@ -53,6 +58,11 @@ export class ImportsService {
 
   constructor(
     private readonly tx: TransactionManager,
+    private readonly jobs: ImportJobRepository,
+    private readonly categories: CategoryRepository,
+    private readonly units: UnitRepository,
+    private readonly currencies: CurrencyRepository,
+    private readonly warehouses: WarehouseRepository,
     private readonly audit: AuditService,
     private readonly access: AccessService,
     private readonly perms: PermissionService,
@@ -157,18 +167,15 @@ export class ImportsService {
 
   private async listValues(type: ImportType) {
     const [categories, units, currencies] = await Promise.all([
-      this.tx.client.category.findMany({ where: { isActive: true }, orderBy: { code: 'asc' } }),
-      this.tx.client.unit.findMany({ where: { isActive: true }, orderBy: { code: 'asc' } }),
-      this.tx.client.currency.findMany({ where: { isActive: true }, orderBy: { code: 'asc' } }),
+      this.categories.findAll('true'),
+      this.units.findAll('true'),
+      this.currencies.findAll(),
     ]);
     let warehouses: string[] = [];
     if (type === 'ITEM_WAREHOUSE_SETTINGS' && this.ctx.userId) {
       const snap = await this.perms.snapshot(this.ctx.userId);
       const vis = visibilityOfKeys(snap, IMPORT_PERMISSION.ITEM_WAREHOUSE_SETTINGS);
-      const all = await this.tx.client.warehouse.findMany({
-        where: { isActive: true },
-        orderBy: { code: 'asc' },
-      });
+      const all = await this.warehouses.findActive();
       warehouses = all.filter((w) => canSeeWarehouse(vis, w)).map((w) => w.code);
     }
     return {
@@ -186,21 +193,17 @@ export class ImportsService {
     await this.access.requireAny(IMPORT_PERMISSION[type]);
     const importer = this.importers[type];
     const rows = await this.readRows(buffer, importer.columns);
-    const { valid, errors } = await importer.validate(rows, this.tx.client, this.userCtx());
+    const { valid, errors } = await importer.validate(rows, this.userCtx());
 
     return this.tx.run(async () => {
-      const job = await this.tx.client.importJob.create({
-        data: {
-          type,
-          fileName,
-          status: 'VALIDATED',
-          totalRows: rows.length,
-          validRows: valid.length,
-          errors: errors as unknown as Prisma.InputJsonValue,
-          payload: valid as unknown as Prisma.InputJsonValue,
-          createdById: this.ctx.userId!,
-        },
-        omit: { payload: true },
+      const job = await this.jobs.create({
+        type,
+        fileName,
+        totalRows: rows.length,
+        validRows: valid.length,
+        errors,
+        payload: valid,
+        createdById: this.ctx.userId!,
       });
       await this.audit.record({
         action: IMPORT_PERMISSION[type][0],
@@ -267,19 +270,14 @@ export class ImportsService {
   // ───────────────────────────── commit ─────────────────────────────
 
   async commit(jobId: string) {
-    const peek = await this.tx.client.importJob.findUnique({
-      where: { id: jobId },
-      select: { type: true },
-    });
+    const peek = await this.jobs.findType(jobId);
     if (!peek) throw notFound('عملية الاستيراد غير موجودة');
     await this.access.requireAny(IMPORT_PERMISSION[peek.type]);
 
     try {
       return await this.tx.run(async () => {
         // The job row is the lock: two commits of the same job cannot both run.
-        await this.tx.client
-          .$queryRaw`SELECT id FROM import_jobs WHERE id = ${jobId}::uuid FOR UPDATE`;
-        const job = await this.tx.client.importJob.findUniqueOrThrow({ where: { id: jobId } });
+        const job = await this.jobs.lockForCommit(jobId);
         if (job.status !== 'VALIDATED')
           throw conflict(
             'ALREADY_PROCESSED',
@@ -289,16 +287,11 @@ export class ImportsService {
         if (rows.length === 0)
           throw badRequest('NOTHING_TO_IMPORT', 'لا توجد صفوف صالحة للاستيراد');
         const summary = await this.importers[job.type].commit(
-          this.tx.client,
           rows,
           this.ctx.userId,
           this.userCtx(),
         );
-        const after = await this.tx.client.importJob.update({
-          where: { id: jobId },
-          data: { status: 'COMMITTED', committedAt: new Date() },
-          omit: { payload: true },
-        });
+        const after = await this.jobs.markCommitted(jobId);
         await this.audit.record({
           action: IMPORT_PERMISSION[job.type][0],
           entityType: 'ImportJob',
@@ -315,12 +308,7 @@ export class ImportsService {
           ? [e.detail]
           : [{ row: 0, column: '', message: 'تعذر الاستيراد. لم يُكتب شيء' }];
       if (!(e instanceof Error && 'getStatus' in e)) {
-        await this.tx.client.importJob
-          .updateMany({
-            where: { id: jobId, status: 'VALIDATED' },
-            data: { status: 'FAILED', errors: detail as unknown as Prisma.InputJsonValue },
-          })
-          .catch(() => undefined);
+        await this.jobs.markFailed(jobId, detail).catch(() => undefined);
       }
       if (e instanceof ImportCommitError)
         throw conflict(
@@ -346,12 +334,6 @@ export class ImportsService {
         }
       }
     }
-    return this.tx.client.importJob.findMany({
-      where: { type: { in: allowed } },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-      omit: { payload: true },
-      include: { createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } } },
-    });
+    return this.jobs.findRecent(allowed);
   }
 }

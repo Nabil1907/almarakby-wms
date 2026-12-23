@@ -1,70 +1,35 @@
 import { Injectable } from '@nestjs/common';
-import { buildSearchText, normalizeSearch, searchWhere } from '../../common/arabic-search';
+import { buildSearchText, normalizeSearch } from '../../common/arabic-search';
 import { badRequest, conflict, notFound } from '../../common/errors';
-import {
-  activeWhere,
-  orderBy,
-  pageArgs,
-  pageResult,
-  type ListQuery,
-} from '../../common/list-query';
+import { type ListQuery } from '../../common/list-query';
 import { normalizePhone } from '../../common/phone';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
+import { PartyRepository, type PartyKind } from './party.repository';
+import { CurrencyRepository } from '../settings/currency.repository';
 
-export type PartyKind = 'customer' | 'supplier' | 'workshop';
+export type { PartyKind } from './party.repository';
 const ENTITY = { customer: 'Customer', supplier: 'Supplier', workshop: 'Workshop' } as const;
 const MSG_EN = { customer: 'customer', supplier: 'supplier', workshop: 'workshop' } as const;
 const MSG = { customer: 'العميل', supplier: 'المورد', workshop: 'الورشة' } as const;
-const SORTS = ['nameAr', 'phone', 'createdAt', 'type', 'country', 'currencyCode', 'jobType'];
-
-interface Row {
-  id: string;
-  nameAr: string;
-  phone: string | null;
-  isActive: boolean;
-  [k: string]: unknown;
-}
-/** Prisma's three delegates share this shape for what we do here. */
-interface Delegate {
-  findMany(args: object): Promise<Row[]>;
-  findUnique(args: object): Promise<Row | null>;
-  count(args: object): Promise<number>;
-  create(args: object): Promise<Row>;
-  update(args: object): Promise<Row>;
-}
 
 @Injectable()
 export class PartiesService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly parties: PartyRepository,
+    private readonly currencies: CurrencyRepository,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
   ) {}
 
-  private d(kind: PartyKind): Delegate {
-    return this.tx.client[kind] as unknown as Delegate;
-  }
-
-  async list(kind: PartyKind, q: ListQuery, extra: Record<string, unknown> = {}) {
-    const where = { ...activeWhere(q.active), ...searchWhere(q.q), ...extra };
-    const { skip, take, page } = pageArgs(q);
-    const [items, total] = await Promise.all([
-      this.d(kind).findMany({
-        where,
-        skip,
-        take,
-        orderBy: orderBy(q, SORTS, 'nameAr'),
-        omit: { searchText: true },
-      }),
-      this.d(kind).count({ where }),
-    ]);
-    return pageResult(items, total, page, take);
+  list(kind: PartyKind, q: ListQuery, filter: Record<string, unknown> = {}) {
+    return this.parties.findPage(kind, q, filter);
   }
 
   async get(kind: PartyKind, id: string) {
-    const row = await this.d(kind).findUnique({ where: { id }, omit: { searchText: true } });
+    const row = await this.parties.findById(kind, id);
     if (!row) throw notFound(`${MSG[kind]} غير موجود`);
     return row;
   }
@@ -85,13 +50,10 @@ export class PartiesService {
       if (kind !== 'workshop' && !force)
         await this.assertNoDuplicates(kind, dto.nameAr, data.phone as string | null);
       if (kind === 'customer' && hasCustomerFabric) data.code = await this.nextFabricCode();
-      const after = await this.d(kind).create({
-        data: {
-          ...data,
-          searchText: buildSearchText(dto.nameAr, dto.nameEn as string | null | undefined),
-          createdById: this.ctx.userId,
-        },
-        omit: { searchText: true },
+      const after = await this.parties.create(kind, {
+        ...data,
+        searchText: buildSearchText(dto.nameAr, dto.nameEn as string | null | undefined),
+        createdById: this.ctx.userId,
       });
       await this.audit.record({
         action: 'parties.manage',
@@ -125,16 +87,12 @@ export class PartiesService {
           (data.phone ?? before.phone) as string | null,
           id,
         );
-      const after = await this.d(kind).update({
-        where: { id },
-        data: {
-          ...data,
-          searchText: buildSearchText(
-            dto.nameAr ?? before.nameAr,
-            ('nameEn' in dto ? dto.nameEn : before.nameEn) as string | null,
-          ),
-        },
-        omit: { searchText: true },
+      const after = await this.parties.update(kind, id, {
+        ...data,
+        searchText: buildSearchText(
+          dto.nameAr ?? before.nameAr,
+          ('nameEn' in dto ? dto.nameEn : before.nameEn) as string | null,
+        ),
       });
       await this.audit.record({
         action: 'parties.manage',
@@ -149,11 +107,8 @@ export class PartiesService {
 
   /** Next free 2+-digit customer fabric code (01, 02, … growing past 99 like `buildFabricCode`'s parts). */
   private async nextFabricCode(): Promise<string> {
-    const rows = await this.tx.client.customer.findMany({
-      where: { code: { not: null } },
-      select: { code: true },
-    });
-    const max = rows.reduce((m, r) => Math.max(m, Number(r.code)), 0);
+    const codes = await this.parties.findCustomerCodes();
+    const max = codes.reduce((m, c) => Math.max(m, Number(c)), 0);
     const next = max + 1;
     return String(next).padStart(2, '0');
   }
@@ -170,11 +125,7 @@ export class PartiesService {
           'This customer already has a fabric code.',
         );
       const code = await this.nextFabricCode();
-      const after = await this.tx.client.customer.update({
-        where: { id },
-        data: { code },
-        omit: { searchText: true },
-      });
+      const after = await this.parties.setCustomerCode(id, code);
       await this.audit.record({
         action: 'parties.manage',
         entityType: 'Customer',
@@ -189,11 +140,7 @@ export class PartiesService {
   setActive(kind: PartyKind, id: string, isActive: boolean) {
     return this.tx.run(async () => {
       const before = await this.row(kind, id);
-      const after = await this.d(kind).update({
-        where: { id },
-        data: { isActive },
-        omit: { searchText: true },
-      });
+      const after = await this.parties.update(kind, id, { isActive });
       await this.audit.record({
         action: 'parties.manage',
         entityType: ENTITY[kind],
@@ -214,13 +161,8 @@ export class PartiesService {
   ) {
     // searchText is "<normalised Arabic> <english>", so match on its prefix and compare the Arabic part exactly.
     const n = normalizeSearch(nameAr);
-    const or: object[] = [{ searchText: { startsWith: n } }];
-    if (phone) or.push({ phone });
-    const rows = await this.d(kind).findMany({
-      where: { OR: or, ...(exceptId ? { id: { not: exceptId } } : {}) },
-      take: 50,
-      omit: { searchText: true },
-    });
+
+    const rows = await this.parties.findSimilar(kind, n, phone, exceptId);
     return rows
       .filter((r) => r.phone === phone || normalizeSearch(r.nameAr) === n)
       .slice(0, 10)
@@ -257,12 +199,12 @@ export class PartiesService {
   }
 
   private async assertCurrency(code: string) {
-    const c = await this.tx.client.currency.findUnique({ where: { code } });
+    const c = await this.currencies.findByCode(code);
     if (!c?.isActive) throw badRequest('CURRENCY_NOT_FOUND', 'العملة غير موجودة أو موقوفة');
   }
 
   private async row(kind: PartyKind, id: string) {
-    const r = await this.d(kind).findUnique({ where: { id }, omit: { searchText: true } });
+    const r = await this.parties.findById(kind, id);
     if (!r) throw notFound(`${MSG[kind]} غير موجود`);
     return r;
   }

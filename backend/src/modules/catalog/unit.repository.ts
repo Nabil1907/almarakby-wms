@@ -16,6 +16,10 @@ export class UnitRepository extends BaseRepository {
     return this.db.unit.findUnique({ where: { id } });
   }
 
+  findByIds(ids: string[]) {
+    return this.db.unit.findMany({ where: { id: { in: ids } } });
+  }
+
   findByCode(code: string) {
     return this.db.unit.findUnique({ where: { code } });
   }

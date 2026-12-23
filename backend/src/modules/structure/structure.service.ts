@@ -16,6 +16,9 @@ import type {
   UpdateWarehouseDto,
 } from './structure.dto';
 import { canSeeWarehouse, visibilityOf } from './visibility';
+import { FactoryRepository } from './factory.repository';
+import { WarehouseRepository } from './warehouse.repository';
+import { LocationRepository } from './location.repository';
 
 const ACTION = 'warehouses.manage' as const;
 
@@ -23,6 +26,9 @@ const ACTION = 'warehouses.manage' as const;
 export class StructureService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly factories: FactoryRepository,
+    private readonly warehouses: WarehouseRepository,
+    private readonly locations: LocationRepository,
     private readonly audit: AuditService,
     private readonly access: AccessService,
     private readonly perms: PermissionService,
@@ -34,18 +40,8 @@ export class StructureService {
   async tree(active: 'true' | 'false' | 'all' = 'true') {
     const userId = this.ctx.userId!;
     const vis = visibilityOf(await this.perms.snapshot(userId));
-    const act = active === 'all' ? {} : { isActive: active !== 'false' };
-    const factories = await this.tx.client.factory.findMany({
-      where: act,
-      orderBy: { code: 'asc' },
-      include: {
-        warehouses: {
-          where: act,
-          orderBy: { code: 'asc' },
-          include: { locations: { where: act, orderBy: { code: 'asc' } } },
-        },
-      },
-    });
+
+    const factories = await this.factories.findTree(active);
     return {
       factories: factories
         .map((f) => ({
@@ -63,11 +59,9 @@ export class StructureService {
   createFactory(dto: CreateFactoryDto) {
     return this.tx
       .run(async () => {
-        if (await this.tx.client.factory.findUnique({ where: { code: dto.code } }))
+        if (await this.factories.findByCode(dto.code))
           throw conflict('CODE_EXISTS', 'كود المصنع مستخدم من قبل');
-        const after = await this.tx.client.factory.create({
-          data: { ...dto, createdById: this.ctx.userId },
-        });
+        const after = await this.factories.create({ ...dto, createdById: this.ctx.userId });
         await this.audit.record({
           action: ACTION,
           entityType: 'Factory',
@@ -94,7 +88,7 @@ export class StructureService {
           undefined,
           'Cannot move the next series number backward — it may already be printed on a form',
         );
-      const after = await this.tx.client.factory.update({ where: { id }, data: dto });
+      const after = await this.factories.update(id, dto);
       await this.audit.record({
         action: ACTION,
         entityType: 'Factory',
@@ -112,9 +106,7 @@ export class StructureService {
       .run(async () => {
         const before = await this.factoryOrThrow(id);
         if (!isActive) {
-          const n = await this.tx.client.warehouse.count({
-            where: { factoryId: id, isActive: true },
-          });
+          const n = await this.warehouses.countActiveInFactory(id);
           if (n > 0)
             throw conflict(
               'FACTORY_HAS_ACTIVE_WAREHOUSES',
@@ -122,7 +114,7 @@ export class StructureService {
               { activeWarehouses: n },
             );
         }
-        const after = await this.tx.client.factory.update({ where: { id }, data: { isActive } });
+        const after = await this.factories.update(id, { isActive });
         await this.audit.record({
           action: ACTION,
           entityType: 'Factory',
@@ -145,21 +137,19 @@ export class StructureService {
     return this.tx
       .run(async () => {
         await this.access.require(ACTION, { factoryId: dto.factoryId });
-        const factory = await this.tx.client.factory.findUnique({ where: { id: dto.factoryId } });
+        const factory = await this.factories.findById(dto.factoryId!);
         if (!factory || !factory.isActive)
           throw badRequest('FACTORY_NOT_FOUND', 'المصنع غير موجود أو موقوف');
-        if (await this.tx.client.warehouse.findUnique({ where: { code: dto.code } }))
+        if (await this.warehouses.findByCode(dto.code))
           throw conflict('CODE_EXISTS', 'كود المخزن مستخدم من قبل');
-        const after = await this.tx.client.warehouse.create({
-          data: {
-            factoryId: dto.factoryId,
-            code: dto.code,
-            nameAr: dto.nameAr,
-            nameEn: dto.nameEn,
-            kind: dto.kind,
-            searchText: buildSearchText(dto.nameAr, dto.nameEn, dto.code),
-            createdById: this.ctx.userId,
-          },
+        const after = await this.warehouses.create({
+          factoryId: dto.factoryId,
+          code: dto.code,
+          nameAr: dto.nameAr,
+          nameEn: dto.nameEn,
+          kind: dto.kind,
+          searchText: buildSearchText(dto.nameAr, dto.nameEn, dto.code),
+          createdById: this.ctx.userId,
         });
         await this.audit.record({
           action: ACTION,
@@ -194,20 +184,17 @@ export class StructureService {
         }
         if (factoryChanged) {
           await this.access.require(ACTION, { factoryId: dto.factoryId });
-          const f = await this.tx.client.factory.findUnique({ where: { id: dto.factoryId } });
+          const f = await this.factories.findById(dto.factoryId!);
           if (!f?.isActive) throw badRequest('FACTORY_NOT_FOUND', 'المصنع غير موجود أو موقوف');
         }
         const nameAr = dto.nameAr ?? before.nameAr;
         const nameEn = dto.nameEn ?? before.nameEn;
-        const after = await this.tx.client.warehouse.update({
-          where: { id },
-          data: {
-            nameAr,
-            nameEn,
-            kind: dto.kind,
-            factoryId: dto.factoryId,
-            searchText: buildSearchText(nameAr, nameEn, before.code),
-          },
+        const after = await this.warehouses.update(id, {
+          nameAr,
+          nameEn,
+          kind: dto.kind,
+          factoryId: dto.factoryId,
+          searchText: buildSearchText(nameAr, nameEn, before.code),
         });
         await this.audit.record({
           action: ACTION,
@@ -231,12 +218,10 @@ export class StructureService {
         const before = await this.warehouseOrThrow(id);
         await this.access.require(ACTION, { factoryId: before.factoryId });
         if (isActive) {
-          const f = await this.tx.client.factory.findUniqueOrThrow({
-            where: { id: before.factoryId },
-          });
+          const f = await this.factories.getById(before.factoryId);
           if (!f.isActive) throw conflict('FACTORY_INACTIVE', 'المصنع موقوف، فعّل المصنع أولًا');
         }
-        const after = await this.tx.client.warehouse.update({ where: { id }, data: { isActive } });
+        const after = await this.warehouses.update(id, { isActive });
         await this.audit.record({
           action: ACTION,
           entityType: 'Warehouse',
@@ -268,20 +253,14 @@ export class StructureService {
       const w = await this.warehouseOrThrow(dto.warehouseId);
       const key = await this.requireLocationAccess(w);
       if (!w.isActive) throw conflict('WAREHOUSE_INACTIVE', 'المخزن موقوف');
-      if (
-        await this.tx.client.location.findUnique({
-          where: { warehouseId_code: { warehouseId: w.id, code: dto.code } },
-        })
-      )
+      if (await this.locations.findByCode(w.id, dto.code))
         throw conflict('CODE_EXISTS', 'كود المكان مستخدم في هذا المخزن');
-      const after = await this.tx.client.location.create({
-        data: {
-          warehouseId: w.id,
-          code: dto.code,
-          nameAr: dto.nameAr,
-          nameEn: dto.nameEn,
-          createdById: this.ctx.userId,
-        },
+      const after = await this.locations.create({
+        warehouseId: w.id,
+        code: dto.code,
+        nameAr: dto.nameAr,
+        nameEn: dto.nameEn,
+        createdById: this.ctx.userId,
       });
       await this.audit.record({
         action: key,
@@ -299,10 +278,7 @@ export class StructureService {
     return this.tx.run(async () => {
       const { warehouse, ...before } = await this.locationOrThrow(id);
       const key = await this.requireLocationAccess(warehouse);
-      const after = await this.tx.client.location.update({
-        where: { id },
-        data: { nameAr: dto.nameAr, nameEn: dto.nameEn },
-      });
+      const after = await this.locations.update(id, { nameAr: dto.nameAr, nameEn: dto.nameEn });
       await this.audit.record({
         action: key,
         entityType: 'Location',
@@ -319,7 +295,7 @@ export class StructureService {
     return this.tx.run(async () => {
       const { warehouse, ...before } = await this.locationOrThrow(id);
       const key = await this.requireLocationAccess(warehouse);
-      const after = await this.tx.client.location.update({ where: { id }, data: { isActive } });
+      const after = await this.locations.update(id, { isActive });
       await this.audit.record({
         action: key,
         entityType: 'Location',
@@ -335,22 +311,19 @@ export class StructureService {
   // ───────────────────────────── helpers ─────────────────────────────
 
   private async factoryOrThrow(id: string) {
-    const f = await this.tx.client.factory.findUnique({ where: { id } });
+    const f = await this.factories.findById(id);
     if (!f) throw notFound('المصنع غير موجود');
     return f;
   }
 
   private async warehouseOrThrow(id: string) {
-    const w = await this.tx.client.warehouse.findUnique({ where: { id } });
+    const w = await this.warehouses.findById(id);
     if (!w) throw notFound('المخزن غير موجود');
     return w;
   }
 
   private async locationOrThrow(id: string) {
-    const l = await this.tx.client.location.findUnique({
-      where: { id },
-      include: { warehouse: true },
-    });
+    const l = await this.locations.findWithWarehouse(id);
     if (!l) throw notFound('المكان غير موجود');
     return l;
   }

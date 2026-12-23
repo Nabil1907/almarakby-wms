@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
-import { buildSearchText, itemSearchConditions, itemSearchRank } from '../../common/arabic-search';
+import { buildSearchText } from '../../common/arabic-search';
 import { parseCustomerMaterialCode } from '../../common/customer-material-code';
 import { badRequest, conflict, notFound } from '../../common/errors';
-import { activeWhere, orderBy, pageArgs, pageResult } from '../../common/list-query';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
@@ -11,111 +9,40 @@ import { AccessService } from '../rbac/access.service';
 import { PermissionService } from '../rbac/permission.service';
 import { canSeeWarehouse, visibilityOf } from '../structure/visibility';
 import type { CreateItemDto, ItemListQuery, MinLevelDto, UpdateItemDto } from './catalog.dto';
-import { formatVariantCode, lockBase, maxVariantNumber } from './item-codes';
+import { formatVariantCode, maxVariantNumber } from './item-codes';
+import { ItemRepository } from './item.repository';
+import { ItemBaseRepository } from './item-base.repository';
+import { WarehouseRepository } from '../structure/warehouse.repository';
+import { LocationRepository } from '../structure/location.repository';
+import { ColorRepository } from './color.repository';
+import { PartyRepository } from '../parties/party.repository';
 
 const ACTION = 'items.manage' as const;
-const baseInclude = { category: true, stockUnit: true, purchaseUnit: true } as const;
 
 @Injectable()
 export class ItemsService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly items: ItemRepository,
+    private readonly bases: ItemBaseRepository,
+    private readonly warehouses: WarehouseRepository,
+    private readonly locations: LocationRepository,
+    private readonly colors: ColorRepository,
+    private readonly parties: PartyRepository,
     private readonly audit: AuditService,
     private readonly access: AccessService,
     private readonly perms: PermissionService,
     private readonly ctx: RequestContext,
   ) {}
 
-  async list(q: ItemListQuery) {
-    const baseWhere: Prisma.ItemBaseWhereInput = {
-      ...(q.active === 'true' || q.active === undefined ? { isActive: true } : {}),
-      categoryId: q.categoryId,
-      origin: q.origin || undefined,
-      category: q.trackingMode ? { trackingMode: q.trackingMode } : undefined,
-    };
-    const searchConditions = itemSearchConditions(q.q);
-    const where: Prisma.ItemWhereInput = {
-      ...activeWhere(q.active),
-      baseId: q.baseId,
-      base: baseWhere,
-      ...(searchConditions ? { AND: searchConditions } : {}),
-    };
-    const { skip, take, page } = pageArgs(q);
-    const sort =
-      q.sort === 'baseName'
-        ? [{ base: { nameAr: q.dir ?? 'asc' } }, { code: 'asc' as const }]
-        : orderBy(q, ['code', 'variantNameAr', 'createdAt'], 'code');
-
-    if (q.q) {
-      // Ranking needs the match reason (own text vs base-only), so fetch a bounded candidate set
-      // ordered by relevance in app memory, then paginate. The item's own searchText never leaves this function.
-      const [candidates, total] = await Promise.all([
-        this.tx.client.item.findMany({
-          where,
-          take: 500,
-          orderBy: sort,
-          include: { base: { include: baseInclude, omit: { searchText: true } } },
-        }),
-        this.tx.client.item.count({ where }),
-      ]);
-      const ranked = candidates
-        .map((item) => ({ item, rank: itemSearchRank(q.q!, item.code, item.searchText) }))
-        .sort((a, b) => a.rank - b.rank);
-      const page_ = ranked
-        .slice(skip, skip + take)
-        .map(({ item: { searchText: _s, ...rest } }) => rest);
-      return pageResult(page_, total, page, take);
-    }
-
-    const [items, total] = await Promise.all([
-      this.tx.client.item.findMany({
-        where,
-        skip,
-        take,
-        orderBy: sort,
-        include: { base: { include: baseInclude, omit: { searchText: true } } },
-        omit: { searchText: true },
-      }),
-      this.tx.client.item.count({ where }),
-    ]);
-    return pageResult(items, total, page, take);
+  list(q: ItemListQuery) {
+    return this.items.findPage(q);
   }
 
   /** Item with its base, min levels and locations. Warehouses outside the caller's scopes stay hidden. */
   async get(id: string) {
     const vis = visibilityOf(await this.perms.snapshot(this.ctx.userId!));
-    const item = await this.tx.client.item.findUnique({
-      where: { id },
-      include: {
-        base: { include: baseInclude, omit: { searchText: true } },
-        minLevels: {
-          include: {
-            warehouse: {
-              select: { id: true, code: true, nameAr: true, nameEn: true, factoryId: true },
-            },
-          },
-        },
-        locations: {
-          include: {
-            location: {
-              include: {
-                warehouse: {
-                  select: {
-                    id: true,
-                    code: true,
-                    nameAr: true,
-                    nameEn: true,
-                    factoryId: true,
-                    kind: true,
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-      omit: { searchText: true },
-    });
+    const item = await this.items.findDetail(id);
     if (!item) throw notFound('الصنف غير موجود');
     return {
       ...item,
@@ -127,39 +54,34 @@ export class ItemsService {
   /** A new variant under a base, with a generated code `{base}-{NN}`. */
   create(baseId: string, dto: CreateItemDto) {
     return this.tx.run(async () => {
-      await lockBase(this.tx.client, baseId);
-      const base = await this.tx.client.itemBase.findUnique({ where: { id: baseId } });
+      await this.bases.lock(baseId);
+      const base = await this.bases.findById(baseId);
       if (!base) throw notFound('الصنف الأساسي غير موجود');
       if (!base.isActive) throw badRequest('BASE_INACTIVE', 'الصنف الأساسي موقوف');
-      const dup = await this.tx.client.item.findFirst({
-        where: { baseId, variantNameAr: dto.variantNameAr, isActive: true },
-      });
+      const dup = await this.items.findActiveVariant(baseId, dto.variantNameAr);
       if (dup)
         throw badRequest('VARIANT_EXISTS', 'يوجد صنف بنفس اللون أو المقاس في هذا الصنف الأساسي');
       let code = dto.code;
       if (code) {
-        if (await this.tx.client.item.findUnique({ where: { code } }))
+        if (await this.items.findByCode(code))
           throw conflict('CODE_EXISTS', 'كود الصنف مستخدم من قبل');
       } else {
         code = formatVariantCode(
           base.code,
-          (await maxVariantNumber(this.tx.client, baseId, base.code)) + 1,
+          maxVariantNumber(base.code, await this.items.findCodesInBase(baseId)) + 1,
         );
       }
-      const after = await this.tx.client.item.create({
-        data: {
-          code,
-          baseId,
-          variantNameAr: dto.variantNameAr,
-          variantNameEn: dto.variantNameEn,
-          colorHex: dto.colorHex ?? null,
-          designNo: dto.designNo ?? null,
-          colorId: dto.colorId ?? null,
-          customerId: dto.customerId ?? null,
-          searchText: buildSearchText(dto.variantNameAr, dto.variantNameEn, code, dto.designNo),
-          createdById: this.ctx.userId,
-        },
-        omit: { searchText: true },
+      const after = await this.items.create({
+        code,
+        baseId,
+        variantNameAr: dto.variantNameAr,
+        variantNameEn: dto.variantNameEn,
+        colorHex: dto.colorHex ?? null,
+        designNo: dto.designNo ?? null,
+        colorId: dto.colorId ?? null,
+        customerId: dto.customerId ?? null,
+        searchText: buildSearchText(dto.variantNameAr, dto.variantNameEn, code, dto.designNo),
+        createdById: this.ctx.userId,
       });
       await this.audit.record({
         action: ACTION,
@@ -178,13 +100,9 @@ export class ItemsService {
       const variantNameAr = dto.variantNameAr ?? before.variantNameAr;
       const variantNameEn = dto.variantNameEn ?? before.variantNameEn;
       const designNo = dto.designNo !== undefined ? dto.designNo : before.designNo;
-      const after = await this.tx.client.item.update({
-        where: { id },
-        data: {
-          ...dto,
-          searchText: buildSearchText(variantNameAr, variantNameEn, before.code, designNo),
-        },
-        omit: { searchText: true },
+      const after = await this.items.update(id, {
+        ...dto,
+        searchText: buildSearchText(variantNameAr, variantNameEn, before.code, designNo),
       });
       const { base: _b, ...beforeRow } = before;
       await this.audit.record({
@@ -201,11 +119,7 @@ export class ItemsService {
   setActive(id: string, isActive: boolean) {
     return this.tx.run(async () => {
       const { base: _b, ...before } = await this.row(id);
-      const after = await this.tx.client.item.update({
-        where: { id },
-        data: { isActive },
-        omit: { searchText: true },
-      });
+      const after = await this.items.update(id, { isActive });
       await this.audit.record({ action: ACTION, entityType: 'Item', entityId: id, before, after });
       return after;
     });
@@ -226,9 +140,7 @@ export class ItemsService {
           throw badRequest('DUPLICATE_LEVEL', 'مخزن مكرر في الحدود الدنيا');
         wanted.set(l.warehouseId, l.minQty);
       }
-      const warehouses = await this.tx.client.warehouse.findMany({
-        select: { id: true, code: true, factoryId: true },
-      });
+      const warehouses = await this.warehouses.findAllForScope();
       const wh = new Map(warehouses.map((w) => [w.id, w]));
       const allowedCache = new Map<string | null, boolean>();
       const allowed = async (warehouseId: string | null) => {
@@ -255,7 +167,7 @@ export class ItemsService {
           else await this.access.requireAllScope('items.edit_min');
         }
       }
-      const existing = await this.tx.client.itemMinLevel.findMany({ where: { itemId } });
+      const existing = await this.items.findMinLevels(itemId);
       const label = (wid: string | null) => (wid ? (wh.get(wid)?.code ?? wid) : 'ALL');
       const mine = new Map<string, string>();
       for (const e of existing)
@@ -263,15 +175,17 @@ export class ItemsService {
 
       for (const e of existing) {
         if ((await allowed(e.warehouseId)) && !wanted.has(e.warehouseId))
-          await this.tx.client.itemMinLevel.delete({ where: { id: e.id } });
+          await this.items.deleteMinLevel(e.id);
       }
       for (const [wid, minQty] of wanted) {
         const row = existing.find((e) => e.warehouseId === wid);
-        if (row)
-          await this.tx.client.itemMinLevel.update({ where: { id: row.id }, data: { minQty } });
+        if (row) await this.items.updateMinLevel(row.id, minQty);
         else
-          await this.tx.client.itemMinLevel.create({
-            data: { itemId, warehouseId: wid, minQty, createdById: this.ctx.userId },
+          await this.items.createMinLevel({
+            itemId,
+            warehouseId: wid,
+            minQty,
+            createdById: this.ctx.userId,
           });
       }
       const after = Object.fromEntries([...wanted].map(([wid, q]) => [label(wid), q]));
@@ -282,10 +196,7 @@ export class ItemsService {
         before: { minLevels: Object.fromEntries(mine) },
         after: { minLevels: after },
       });
-      return this.tx.client.itemMinLevel.findMany({
-        where: { itemId },
-        orderBy: { createdAt: 'asc' },
-      });
+      return this.items.findMinLevels(itemId);
     });
   }
 
@@ -296,12 +207,7 @@ export class ItemsService {
     return this.tx.run(async () => {
       await this.row(itemId);
       const unique = [...new Set(locationIds)];
-      const wanted = await this.tx.client.location.findMany({
-        where: { id: { in: unique } },
-        include: {
-          warehouse: { select: { id: true, code: true, factoryId: true, isActive: true } },
-        },
-      });
+      const wanted = await this.locations.findByIdsWithWarehouse(unique);
       if (wanted.length !== unique.length) throw badRequest('LOCATION_NOT_FOUND', 'مكان غير موجود');
       for (const l of wanted) {
         await this.access.require('items.edit_location', {
@@ -311,12 +217,7 @@ export class ItemsService {
         if (!l.isActive || !l.warehouse.isActive)
           throw badRequest('LOCATION_INACTIVE', 'مكان أو مخزن موقوف');
       }
-      const existing = await this.tx.client.itemLocation.findMany({
-        where: { itemId },
-        include: {
-          location: { include: { warehouse: { select: { id: true, factoryId: true } } } },
-        },
-      });
+      const existing = await this.items.findLocations(itemId);
       const mine = [];
       for (const e of existing) {
         if (
@@ -328,21 +229,12 @@ export class ItemsService {
           mine.push(e);
       }
       for (const e of mine)
-        if (!unique.includes(e.locationId))
-          await this.tx.client.itemLocation.delete({ where: { id: e.id } });
+        if (!unique.includes(e.locationId)) await this.items.removeLocation(e.id);
       const have = new Set(existing.map((e) => e.locationId));
-      for (const id of unique)
-        if (!have.has(id))
-          await this.tx.client.itemLocation.create({ data: { itemId, locationId: id } });
+      for (const id of unique) if (!have.has(id)) await this.items.addLocation(itemId, id);
 
       const names = async (ids: string[]) =>
-        (
-          await this.tx.client.location.findMany({
-            where: { id: { in: ids } },
-            include: { warehouse: { select: { code: true } } },
-            orderBy: { code: 'asc' },
-          })
-        )
+        (await this.locations.findByIdsWithWarehouse(ids))
           .map((l) => `${l.warehouse.code}/${l.code}`)
           .sort();
       await this.audit.record({
@@ -352,9 +244,7 @@ export class ItemsService {
         before: { locations: await names(mine.map((e) => e.locationId)) },
         after: { locations: await names(unique) },
       });
-      return this.tx.client.itemLocation.findMany({
-        where: { itemId, locationId: { in: unique } },
-      });
+      return this.items.findLocationLinks(itemId, unique);
     });
   }
 
@@ -364,8 +254,8 @@ export class ItemsService {
     const parsed = parseCustomerMaterialCode(code);
     if (!parsed) return { matched: false as const };
     const [color, customer] = await Promise.all([
-      this.tx.client.color.findUnique({ where: { code: parsed.colorCode } }),
-      this.tx.client.customer.findUnique({ where: { code: parsed.customerCode } }),
+      this.colors.findByCode(parsed.colorCode),
+      this.parties.findCustomerByCode(parsed.customerCode),
     ]);
     return {
       matched: true as const,
@@ -382,7 +272,7 @@ export class ItemsService {
   }
 
   private async row(id: string) {
-    const i = await this.tx.client.item.findUnique({ where: { id }, include: { base: true } });
+    const i = await this.items.findWithBase(id);
     if (!i) throw notFound('الصنف غير موجود');
     return i;
   }

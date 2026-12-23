@@ -1,18 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
-import type { Prisma } from '@prisma/client';
-import { buildSearchText, searchWhere } from '../../common/arabic-search';
+import { buildSearchText } from '../../common/arabic-search';
 import { badRequest, conflict, fieldLocked, notFound } from '../../common/errors';
-import { activeWhere, orderBy, pageArgs, pageResult } from '../../common/list-query';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { UsageService } from '../usage/usage.service';
 import type { BaseListQuery, CreateItemBaseDto, UpdateItemBaseDto } from './catalog.dto';
-import { previewVariantCode } from './item-codes';
+import { formatVariantCode, maxVariantNumber } from './item-codes';
+import { ItemBaseRepository } from './item-base.repository';
+import { CategoryRepository } from './category.repository';
+import { UnitRepository } from './unit.repository';
 
 const ACTION = 'items.manage' as const;
-const include = { category: true, stockUnit: true, purchaseUnit: true } as const;
 
 /** When the purchase unit is the stock unit the factor must be 1. */
 export function checkFactor(stockUnitId: string, purchaseUnitId: string, factor: string): void {
@@ -29,60 +29,45 @@ export function checkFactor(stockUnitId: string, purchaseUnitId: string, factor:
 export class ItemBasesService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly bases: ItemBaseRepository,
+    private readonly categories: CategoryRepository,
+    private readonly units: UnitRepository,
     private readonly audit: AuditService,
     private readonly usage: UsageService,
     private readonly ctx: RequestContext,
   ) {}
 
-  async list(q: BaseListQuery) {
-    const where: Prisma.ItemBaseWhereInput = {
-      ...activeWhere(q.active),
-      ...searchWhere(q.q),
-      categoryId: q.categoryId,
-      origin: q.origin || undefined,
-    };
-    const { skip, take, page } = pageArgs(q);
-    const [items, total] = await Promise.all([
-      this.tx.client.itemBase.findMany({
-        where,
-        skip,
-        take,
-        orderBy: orderBy(q, ['code', 'nameAr', 'origin', 'createdAt'], 'code'),
-        include: { ...include, _count: { select: { items: true } } },
-        omit: { searchText: true },
-      }),
-      this.tx.client.itemBase.count({ where }),
-    ]);
-    return pageResult(items, total, page, take);
+  list(q: BaseListQuery) {
+    return this.bases.findPage(q);
   }
 
   /** The base with all its variants, whether the locked fields are locked, and the next variant code. */
   async get(id: string) {
-    const base = await this.tx.client.itemBase.findUnique({
-      where: { id },
-      include: { ...include, items: { orderBy: { code: 'asc' }, omit: { searchText: true } } },
-      omit: { searchText: true },
-    });
+    const base = await this.bases.findWithItems(id);
     if (!base) throw notFound('الصنف الأساسي غير موجود');
     return {
       ...base,
       locked: await this.usage.isUsed('itemBase', id),
-      nextVariantCode: await previewVariantCode(this.tx.client, id, base.code),
+      nextVariantCode: formatVariantCode(
+        base.code,
+        maxVariantNumber(
+          base.code,
+          base.items.map((i) => i.code),
+        ) + 1,
+      ),
     };
   }
 
   create(dto: CreateItemBaseDto) {
     return this.tx.run(async () => {
-      if (await this.tx.client.itemBase.findUnique({ where: { code: dto.code } }))
+      if (await this.bases.findByCode(dto.code))
         throw conflict('CODE_EXISTS', 'كود الصنف الأساسي مستخدم من قبل');
       await this.assertRefs(dto.categoryId, dto.stockUnitId, dto.purchaseUnitId);
       checkFactor(dto.stockUnitId, dto.purchaseUnitId, dto.purchaseFactor);
-      const after = await this.tx.client.itemBase.create({
-        data: {
-          ...dto,
-          searchText: buildSearchText(dto.nameAr, dto.nameEn, dto.code),
-          createdById: this.ctx.userId,
-        },
+      const after = await this.bases.create({
+        ...dto,
+        searchText: buildSearchText(dto.nameAr, dto.nameEn, dto.code),
+        createdById: this.ctx.userId,
       });
       await this.audit.record({
         action: ACTION,
@@ -134,9 +119,9 @@ export class ItemBasesService {
 
       const nameAr = dto.nameAr ?? before.nameAr;
       const nameEn = dto.nameEn ?? before.nameEn;
-      const after = await this.tx.client.itemBase.update({
-        where: { id },
-        data: { ...dto, searchText: buildSearchText(nameAr, nameEn, before.code) },
+      const after = await this.bases.update(id, {
+        ...dto,
+        searchText: buildSearchText(nameAr, nameEn, before.code),
       });
       // Items are never re-synced here: item search matches the base's own searchText directly
       // (see common/arabic-search.ts#itemSearchConditions), so a base rename can never drift out of
@@ -155,7 +140,7 @@ export class ItemBasesService {
   setActive(id: string, isActive: boolean) {
     return this.tx.run(async () => {
       const before = await this.row(id);
-      const after = await this.tx.client.itemBase.update({ where: { id }, data: { isActive } });
+      const after = await this.bases.update(id, { isActive });
       await this.audit.record({
         action: ACTION,
         entityType: 'ItemBase',
@@ -168,15 +153,15 @@ export class ItemBasesService {
   }
 
   private async row(id: string) {
-    const b = await this.tx.client.itemBase.findUnique({ where: { id } });
+    const b = await this.bases.findById(id);
     if (!b) throw notFound('الصنف الأساسي غير موجود');
     return b;
   }
 
   private async assertRefs(categoryId: string, stockUnitId: string, purchaseUnitId: string) {
     const [cat, units] = await Promise.all([
-      this.tx.client.category.findUnique({ where: { id: categoryId } }),
-      this.tx.client.unit.findMany({ where: { id: { in: [stockUnitId, purchaseUnitId] } } }),
+      this.categories.findById(categoryId),
+      this.units.findByIds([stockUnitId, purchaseUnitId]),
     ]);
     if (!cat?.isActive) throw badRequest('CATEGORY_NOT_FOUND', 'النوع غير موجود أو موقوف');
     const need = new Set([stockUnitId, purchaseUnitId]);
