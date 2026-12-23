@@ -15,6 +15,7 @@ import { DrawerPending } from '../components/load-error';
 import { PageHeader } from '../components/page-header';
 import { ItemPicker, PartyPicker } from '../components/pickers';
 import { QtyInput } from '../components/qty-input';
+import { PrintButton } from '../components/print-button';
 import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
@@ -174,34 +175,41 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         subtitle={name(o.customer)}
         chip={<OrderChip status={o.status} />}
         footer={
-          o.status === 'OPEN' && (
-            <>
-              {maySeries && (
-                <button
-                  type="button"
-                  className="ds-btn primary"
-                  disabled={cut.isPending}
-                  onClick={() => cut.mutate()}
-                >
-                  {m.openSeries}
+          <>
+            <PrintButton
+              path={`/customer-fabric-orders/${id}/pdf`}
+              fileName={o.displayNo}
+              perms={['fabric_orders.manage']}
+            />
+            {o.status === 'OPEN' && (
+              <>
+                {maySeries && (
+                  <button
+                    type="button"
+                    className="ds-btn primary"
+                    disabled={cut.isPending}
+                    onClick={() => cut.mutate()}
+                  >
+                    {m.openSeries}
+                  </button>
+                )}
+                {mayIssue && (
+                  <button
+                    type="button"
+                    className="ds-btn"
+                    onClick={() =>
+                      issue({ kind: 'BACK_TO_CUSTOMER', customerId: o.customerId, orderId: id })
+                    }
+                  >
+                    {m.giveBack}
+                  </button>
+                )}
+                <button type="button" className="ds-btn ghost" onClick={() => setClosing(true)}>
+                  {m.closeOrder}
                 </button>
-              )}
-              {mayIssue && (
-                <button
-                  type="button"
-                  className="ds-btn"
-                  onClick={() =>
-                    issue({ kind: 'BACK_TO_CUSTOMER', customerId: o.customerId, orderId: id })
-                  }
-                >
-                  {m.giveBack}
-                </button>
-              )}
-              <button type="button" className="ds-btn ghost" onClick={() => setClosing(true)}>
-                {m.closeOrder}
-              </button>
-            </>
-          )
+              </>
+            )}
+          </>
         }
       >
         <InfoGrid

@@ -277,6 +277,7 @@ function Requests() {
           type="RECLASSIFICATION"
           id={open}
           onClose={() => setOpen(null)}
+          pdfKey={['stock.reclassify', 'stock.opening_balance.post']}
           approveKey="stock.opening_balance.post"
         />
       )}

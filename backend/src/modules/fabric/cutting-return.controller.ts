@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Authenticated, MaskRawPrices, RequirePermission } from '../../common/decorators';
 import { CreateCuttingReturnDto, CuttingReturnListQuery } from './cutting-return.dto';
@@ -20,6 +30,15 @@ export class CuttingReturnController {
   @Authenticated()
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.returns.get(id);
+  }
+
+  @Get(':id/pdf')
+  @Authenticated()
+  async pdf(@Param('id', ParseUUIDPipe) id: string) {
+    return new StreamableFile(await this.returns.pdf(id), {
+      type: 'application/pdf',
+      disposition: 'inline; filename="cutting-return.pdf"',
+    });
   }
 
   @Post()

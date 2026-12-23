@@ -87,6 +87,7 @@ export function CuttingReturnsRoute() {
           type="CUTTING_RETURN"
           id={open}
           onClose={() => setOpen(null)}
+          pdfKey="fabric.return_from_cutting"
           reverseKey="fabric.return_from_cutting"
           facts={(d) =>
             d.series ? [{ label: m.series, value: <Ltr>{seriesNo(d.series)}</Ltr> }] : []

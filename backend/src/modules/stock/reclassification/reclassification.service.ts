@@ -1,6 +1,7 @@
 import type { PermissionKey } from '../../../common/permissions';
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
+import { cairoDate } from '../../../common/cairo-time';
 import { badRequest, notFound } from '../../../common/errors';
 import { unitFactor } from '../../../common/units';
 import { RequestContext } from '../../../common/request-context';
@@ -18,10 +19,23 @@ import type {
 } from './reclassification.dto';
 import { ReclassificationRepository } from './reclassification.repository';
 import { DocumentRepository } from '../../documents/document.repository';
+import {
+  itemCell,
+  movedQty,
+  qtyCell,
+  rollsCell,
+  SimplePaperService,
+} from '../../documents/simple-paper.service';
 import { DocumentLineRepository } from '../../documents/document-line.repository';
 import { ItemRepository } from '../../catalog/item.repository';
 import { WarehouseRepository } from '../../structure/warehouse.repository';
 import { RollRepository } from '../roll.repository';
+
+const STATUS_AR: Partial<Record<string, string>> = {
+  PENDING_APPROVAL: 'في انتظار الاعتماد',
+  POSTED: 'مرحّل',
+  REJECTED: 'مرفوض',
+};
 
 const READ_KEYS: PermissionKey[] = ['stock.reclassify', 'stock.opening_balance.post'];
 
@@ -48,6 +62,7 @@ export class ReclassificationService {
     private readonly numbering: NumberingService,
     private readonly stock: StockEngine,
     private readonly approvals: ApprovalService,
+    private readonly papers: SimplePaperService,
   ) {}
 
   async list(q: ReclassificationListQuery) {
@@ -64,6 +79,45 @@ export class ReclassificationService {
       warehouseId: doc.warehouseId ?? undefined,
     });
     return { ...doc, docNo: docNoOf(doc) };
+  }
+
+  async pdf(id: string) {
+    const doc = await this.get(id);
+    return this.papers.print({
+      audit: { action: 'reclassifications.print', entityType: 'Document', entityId: id },
+      factory: doc.factory,
+      copies: 'print.copies.FABRIC_ISSUE',
+      doc: {
+        titleAr: 'إذن إعادة تصنيف',
+        titleEn: 'Reclassification Note',
+        number: doc.docNo ?? '—',
+        facts: [
+          { label: 'التاريخ', value: cairoDate(doc.createdAt) },
+          { label: 'المخزن', value: doc.warehouse!.nameAr },
+          { label: 'الحالة', value: STATUS_AR[doc.status] ?? doc.status },
+        ],
+        signs: [
+          { who: 'مقدّم الطلب', name: doc.createdBy.fullNameAr },
+          { who: 'مدير المخازن' },
+          { who: 'اعتماد' },
+        ],
+        notes: doc.notes,
+      },
+      columns: [
+        { ar: 'من', en: 'From' },
+        { ar: 'إلى', en: 'To' },
+        { ar: 'الأتواب', en: 'Rolls' },
+        { ar: 'الكمية', en: 'Quantity' },
+        { ar: 'السبب', en: 'Reason' },
+      ],
+      rows: doc.lines.map((l) => [
+        itemCell(l.item),
+        l.toItem ? itemCell(l.toItem) : { text: '—' },
+        rollsCell(l),
+        qtyCell(movedQty(l), l.item.base.stockUnit.nameAr),
+        { text: l.reason ?? '' },
+      ]),
+    });
   }
 
   private async load(id: string) {

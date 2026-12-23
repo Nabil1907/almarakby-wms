@@ -1,4 +1,14 @@
-import { Controller, Get, Param, ParseUUIDPipe, Post, Query, Body, HttpCode } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Body,
+  HttpCode,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Authenticated, MaskRawPrices, RequirePermission } from '../../common/decorators';
 import { CustomerFabricOrdersService } from './customer-fabric-orders.service';
@@ -23,6 +33,15 @@ export class CustomerFabricOrdersController {
   @Authenticated()
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.orders.get(id);
+  }
+
+  @Get(':id/pdf')
+  @Authenticated()
+  async pdf(@Param('id', ParseUUIDPipe) id: string) {
+    return new StreamableFile(await this.orders.pdf(id), {
+      type: 'application/pdf',
+      disposition: 'inline; filename="customer-fabric-order.pdf"',
+    });
   }
 
   @Post()

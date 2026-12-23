@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
+import { cairoDate } from '../../common/cairo-time';
+import { formatSeriesNo } from '../../common/document-number';
 import { badRequest, notFound } from '../../common/errors';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
@@ -11,6 +13,7 @@ import { docNoOf } from '../stock/stock-view';
 import type { CreateCuttingReturnDto, CuttingReturnListQuery } from './cutting-return.dto';
 import { CuttingReturnRepository } from './cutting-return.repository';
 import { DocumentRepository } from '../documents/document.repository';
+import { itemCell, movedQty, qtyCell, SimplePaperService } from '../documents/simple-paper.service';
 import { lockUnchanged } from '../documents/lock-unchanged';
 import { DocumentLineRepository } from '../documents/document-line.repository';
 import { SeriesService } from '../finished/series.service';
@@ -34,6 +37,7 @@ export class CuttingReturnService {
     private readonly audit: AuditService,
     private readonly numbering: NumberingService,
     private readonly stock: StockEngine,
+    private readonly papers: SimplePaperService,
   ) {}
 
   async list(q: CuttingReturnListQuery) {
@@ -50,6 +54,52 @@ export class CuttingReturnService {
       warehouseId: doc.warehouseId ?? undefined,
     });
     return { ...doc, docNo: docNoOf(doc) };
+  }
+
+  async pdf(id: string) {
+    const doc = await this.get(id);
+    const { series } = doc;
+    const rolls = await this.cuttingReturns.findNewRolls(id);
+    return this.papers.print({
+      audit: { action: 'cutting_returns.print', entityType: 'Document', entityId: id },
+      factory: doc.factory,
+      copies: 'print.copies.FABRIC_ISSUE',
+      doc: {
+        titleAr: 'إذن رجوع من القص',
+        titleEn: 'Cutting Return Note',
+        number: doc.docNo ?? '—',
+        facts: [
+          { label: 'التاريخ', value: cairoDate(doc.createdAt) },
+          { label: 'المخزن', value: doc.warehouse!.nameAr },
+          ...(series
+            ? [{ label: 'السري', value: formatSeriesNo(series.factory.seriesPrefix, series.no) }]
+            : []),
+          ...(doc.status === 'REVERSED' ? [{ label: 'الحالة', value: 'معكوس' }] : []),
+        ],
+        signs: [
+          { who: 'مسؤول القص' },
+          { who: 'أمين المخزن', name: doc.createdBy.fullNameAr },
+          { who: 'اعتماد' },
+        ],
+        notes: doc.notes,
+      },
+      columns: [
+        { ar: 'الصنف', en: 'Item' },
+        { ar: 'الأتواب', en: 'Rolls' },
+        { ar: 'الكمية', en: 'Quantity' },
+      ],
+      rows: doc.lines.map((l) => [
+        itemCell(l.item),
+        {
+          text:
+            rolls
+              .filter((r) => r.lineId === l.id)
+              .map((r) => r.code)
+              .join(' / ') || '—',
+        },
+        qtyCell(movedQty(l), l.item.base.stockUnit.nameAr),
+      ]),
+    });
   }
 
   private async load(id: string) {
