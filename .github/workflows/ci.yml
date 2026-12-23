@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: Africa/Cairo
+
+jobs:
+  check:
+    name: Lint, types, build, frontend tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      # The PDF browser is only needed by the server's tests.
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm -r build
+      - run: pnpm --filter frontend test
+
+  server:
+    name: Server tests (unit and e2e)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # A throwaway database inside this run only.
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/puppeteer
+          key: puppeteer-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
+      # With the store already cached, install scripts may be skipped: make sure the PDF browser is there.
+      - run: pnpm --filter backend exec puppeteer browsers install chrome
+      - name: Point the tests at the services above
+        run: |
+          {
+            echo 'DATABASE_URL=postgresql://ci:ci@localhost:5432/almarakby_test?schema=public'
+            echo 'REDIS_URL=redis://localhost:6379/1'
+          } > backend/.env.test
+      - run: pnpm --filter backend exec jest --maxWorkers=3
