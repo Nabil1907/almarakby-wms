@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PagePending } from '../components/load-error';
@@ -15,6 +16,7 @@ const m = () => S.fin.m;
 export function OrderIssueRoute() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const name = useName();
   const itemName = useItemName();
   const { data: order, error } = useOrder(id);
@@ -104,6 +106,10 @@ export function OrderIssueRoute() {
           },
         ],
       });
+      // Otherwise the order still looks open, and could be issued twice.
+      await Promise.all(
+        ['orders', 'finished-issues', 'tasks'].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+      );
       notifyOk(m().newIssue);
       navigate(`/orders`);
     } catch (e) {

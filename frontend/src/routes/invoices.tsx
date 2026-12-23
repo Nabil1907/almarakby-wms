@@ -334,7 +334,9 @@ function NewInvoice({
   const labelOf = (id: string) => {
     const lines = issue.lines.filter((l) => l.item.parentItemId === id);
     const pieces = lines.reduce((s, l) => s + Number(l.qtyActual), 0);
-    return `${lines[0] ? itemName(lines[0].item) : ''} · ${formatQty(String(pieces))} ${m().pieces}`;
+    // The style as it was ordered; the issue's own lines are single sizes.
+    const style = order?.lines.find((l) => l.itemId === id)?.item ?? lines[0]?.item;
+    return `${style ? itemName(style) : ''} · ${formatQty(String(pieces))} ${m().pieces}`;
   };
 
   return (

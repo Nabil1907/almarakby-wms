@@ -4,6 +4,8 @@ import { Ltr } from './doc-no';
 
 export interface RollCard {
   id: string;
+  /** The number printed on the roll. */
+  code: string;
   lot: string;
   location?: string;
   remaining: number;
@@ -27,9 +29,15 @@ export function RollPicker({
     <div>
       <div className="ds-rollpick">
         {rolls.map((r) => (
-          <button key={r.id} type="button" className={`ds-rp${selected.includes(r.id) ? ' on' : ''}`} aria-pressed={selected.includes(r.id)} onClick={() => onToggle(r.id)}>
+          <button
+            key={r.id}
+            type="button"
+            className={`ds-rp${selected.includes(r.id) ? ' on' : ''}`}
+            aria-pressed={selected.includes(r.id)}
+            onClick={() => onToggle(r.id)}
+          >
             <b>
-              <Ltr>{r.id}</Ltr>
+              <Ltr>{r.code}</Ltr>
             </b>
             <small>
               {S.ds.lot} <Ltr>{r.lot}</Ltr>

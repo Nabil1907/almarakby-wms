@@ -10,7 +10,7 @@ import { FinishedReceiptsRoute } from './finished-receipts';
 import { InvoicesRoute } from './invoices';
 import { OrderIssueRoute } from './order-issue';
 import { SeriesRoute } from './series';
-import { TransferReceiveRoute } from './transfer-form';
+import { TransferNewRoute, TransferReceiveRoute } from './transfer-form';
 import { TransfersRoute } from './transfers';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -18,7 +18,7 @@ const refused = { code: 'FORBIDDEN', message: 'مش مسموح لك تعمل ا�
 const NOT_ALLOWED = /مش مسموح لك تشوف البيانات دي/;
 const NOT_FOUND = 'اللي بتدور عليه مش موجود.';
 
-function show(ui: ReactNode, keys: string[], at = '/', path = '*') {
+function show(ui: ReactNode, keys: string[], at = '/', path = '*', tree: unknown[] = []) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const perms: MyPermission[] = keys.map((key) => ({
     key,
@@ -26,6 +26,7 @@ function show(ui: ReactNode, keys: string[], at = '/', path = '*') {
     viaDelegation: false,
   }));
   qc.setQueryData(PERMISSIONS_QUERY_KEY, perms);
+  qc.setQueryData(['md', 'tree', 'true'], { factories: tree });
   qc.setQueryData(SCOPES_QUERY_KEY, { factories: [], warehouses: [] });
   return render(
     <QueryClientProvider client={qc}>
@@ -177,6 +178,45 @@ describe('a refused or missing record says so', () => {
   });
 });
 
+it('after an issue the order is read again, so it does not look open any more', async () => {
+  const size = { '50': 5 };
+  const order = {
+    id: 'o1',
+    status: 'OPEN',
+    customer: ref('c1', 'عميل'),
+    lines: [
+      {
+        id: 'ol1',
+        itemId: 'i1',
+        unit: 'PIECES',
+        qtyPiecesBySize: size,
+        piecesIssued: 0,
+        item: transfer().lines[0].item,
+      },
+    ],
+  };
+  const fin = { ...ref('w1', 'تام'), kind: 'FINISHED' };
+  const posted = server([
+    ['/orders/o1', 200, order],
+    ['/finished/issues', 201, { id: 'd1' }],
+  ]);
+  show(<OrderIssueRoute />, ['finished.issue'], '/orders/o1/issue', '/orders/:id/issue', [
+    { ...ref('f1', 'الوراق'), warehouses: [fin] },
+  ]);
+  await screen.findByRole('option', { name: 'صوف كحلي' });
+  const [factory, store, item] = screen.getAllByRole('combobox');
+  fireEvent.change(factory, { target: { value: 'f1' } });
+  fireEvent.change(store, { target: { value: 'w1' } });
+  fireEvent.change(item, { target: { value: 'ol1' } });
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '5' } });
+  const reads = () =>
+    vi.mocked(fetch).mock.calls.filter(([u]) => String(u).endsWith('/orders/o1')).length;
+  expect(reads()).toBe(1);
+  fireEvent.click(screen.getByText('حفظ'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+  await waitFor(() => expect(reads()).toBe(2));
+});
+
 describe('a transfer that arrives short', () => {
   it('receives 46 of 48', async () => {
     const posted = server([['/transfers/t1', 200, transfer()]]);
@@ -241,4 +281,11 @@ describe('a transfer that arrives short', () => {
     expect(screen.queryByText(/لسه في الطريق/)).toBeNull();
     expect(screen.queryByText('تأكيد الاستلام')).toBeNull();
   });
+});
+
+it('the item suggestions do not use the class of the phone menu button, hidden on wide screens', async () => {
+  server([['/items', 200, { items: [transfer().lines[0].item], total: 1 }]]);
+  show(<TransferNewRoute />, ['transfers.create']);
+  fireEvent.focus(screen.getByRole('combobox', { name: 'دوّر على الصنف بالاسم أو الكود' }));
+  expect(await screen.findByRole('listbox')).not.toHaveClass('ds-menu');
 });

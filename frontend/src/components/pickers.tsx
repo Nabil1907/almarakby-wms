@@ -78,7 +78,8 @@ export function ItemPicker({
       />
       {open && (
         <ul
-          className="ds-menu"
+          // not "ds-menu": that is the phone menu button, hidden on wide screens
+          className="ds-options"
           role="listbox"
           style={{
             position: 'absolute',

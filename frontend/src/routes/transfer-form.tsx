@@ -48,6 +48,7 @@ function RollLinePicker({
   const { data } = useRolls({ itemId, warehouseId, status: 'AVAILABLE', pageSize: 100 });
   const cards = (data?.items ?? []).map((r) => ({
     id: r.id,
+    code: r.code,
     lot: r.lot ?? '',
     remaining: Number(r.remainingLength),
     partial: r.isPartial,
@@ -57,6 +58,7 @@ function RollLinePicker({
 
 export function TransferNewRoute() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const itemName = useItemName();
   const name = useName();
   const { data: tree } = useTree('true');
@@ -98,6 +100,7 @@ export function TransferNewRoute() {
         vehicle: vehicle || undefined,
         lines: dtoLines,
       });
+      await qc.invalidateQueries({ queryKey: ['transfers'] });
       notifyOk(m().sendTransfer);
       navigate('/transfers');
     } catch (e) {
