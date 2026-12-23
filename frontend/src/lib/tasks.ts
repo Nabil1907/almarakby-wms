@@ -1,0 +1,40 @@
+import { getLang } from './lang';
+import type { MyTask } from './receipts';
+
+/** Where "review" sends you for each task type — the real screen that can decide it. */
+const ROUTE_FOR_TYPE: Record<string, string> = {
+  'receipt.confirm': '/receipts',
+  'receipt.returned': '/receipts',
+  'receipt.shortage': '/receipts',
+  'approval.transfer': '/transfers',
+  'transfer.difference': '/transfers',
+  'finished_issue.invoice': '/invoices?tab=waiting',
+  'approval.finished_receipt': '/finished/receipts',
+  'approval.finished_issue': '/orders',
+};
+export const taskRoute = (type: string) => ROUTE_FOR_TYPE[type] ?? '/approvals';
+export const taskKey = (t: MyTask) => `${t.type}:${t.documentId}`;
+export const taskTitle = (t: MyTask, lang = getLang()) => (lang === 'en' ? t.titleEn : t.titleAr);
+
+const NAV_KEY: Record<string, string> = {
+  '/receipts': 'receipts',
+  '/transfers': 'transfers',
+  '/invoices': 'invoices',
+  '/finished/receipts': 'finishedReceipts',
+  '/orders': 'orders',
+};
+
+/**
+ * Sidebar numbers. The dashboard and the approvals page both show every task, so both carry the full
+ * count; a section carries only its own.
+ */
+export function taskBadges(tasks: MyTask[] | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!tasks?.length) return out;
+  out.dash = out.approvals = tasks.length;
+  for (const t of tasks) {
+    const key = NAV_KEY[taskRoute(t.type).split('?')[0]];
+    if (key) out[key] = (out[key] ?? 0) + 1;
+  }
+  return out;
+}

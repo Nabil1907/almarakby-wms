@@ -12,9 +12,8 @@ import { RolesRoute } from '../routes/admin/roles';
 import { DelegationsRoute } from '../routes/admin/delegations';
 import { AuditRoute } from '../routes/admin/audit';
 import { DevUiRoute } from '../routes/dev-ui';
-import { DashboardRoute } from '../routes/mock/dashboard';
-import { CountsRoute, OutworkRoute, PricingRoute } from '../routes/mock/lists';
-import { CountNewRoute } from '../routes/mock/forms';
+import { DashboardRoute } from '../routes/dashboard';
+import { PricingRoute } from '../routes/mock/lists';
 import { ReceiptsRoute } from '../routes/receipts';
 import { AdminPartiesRoute } from '../routes/admin/md/parties';
 import { ApprovalsRoute } from '../routes/approvals';
@@ -70,19 +69,8 @@ const router = createBrowserRouter([
           { index: true, element: <DashboardRoute /> },
           {
             path: 'approvals',
-            element: (
-              <Guarded
-                perms={[
-                  'series.reconcile',
-                  'transfers.approve',
-                  'transfers.decide_diff',
-                  'counts.approve',
-                  'receipts.decide_shortage',
-                ]}
-              >
-                <ApprovalsRoute />
-              </Guarded>
-            ),
+            // Everybody has a page for what waits for them: a returned receipt goes back to its storekeeper.
+            element: <ApprovalsRoute />,
           },
           {
             path: 'receipts',
@@ -141,22 +129,6 @@ const router = createBrowserRouter([
             ),
           },
           {
-            path: 'counts',
-            element: (
-              <Guarded perms={['counts.create', 'counts.approve']}>
-                <CountsRoute />
-              </Guarded>
-            ),
-          },
-          {
-            path: 'counts/new',
-            element: (
-              <Guarded perms={['counts.create']}>
-                <CountNewRoute />
-              </Guarded>
-            ),
-          },
-          {
             path: 'stock',
             element: (
               <Guarded perms={['stock.view']}>
@@ -177,14 +149,6 @@ const router = createBrowserRouter([
             element: (
               <Guarded perms={['reports.view', 'stock.view']}>
                 <MovesRoute />
-              </Guarded>
-            ),
-          },
-          {
-            path: 'outwork',
-            element: (
-              <Guarded perms={['outwork.dispatch', 'reports.view']}>
-                <OutworkRoute />
               </Guarded>
             ),
           },

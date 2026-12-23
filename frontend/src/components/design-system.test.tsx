@@ -20,20 +20,28 @@ describe('QtyInput conversion', () => {
   });
 
   it('shows the unit and the live conversion with Latin digits', () => {
-    render(<QtyInput value="20" onChange={() => undefined} unit="جروس" stockUnit="قطعة" factor={144} />);
+    render(
+      <QtyInput value="20" onChange={() => undefined} unit="جروس" stockUnit="قطعة" factor={144} />,
+    );
     expect(screen.getByText('جروس')).toBeInTheDocument();
     expect(screen.getByText('20 جروس = 2,880 قطعة')).toBeInTheDocument();
   });
 
   it('shows no conversion when the factor is 1', () => {
-    render(<QtyInput value="20" onChange={() => undefined} unit="متر" stockUnit="متر" factor={1} />);
+    render(
+      <QtyInput value="20" onChange={() => undefined} unit="متر" stockUnit="متر" factor={1} />,
+    );
     expect(document.querySelector('[data-conversion]')).toBeNull();
   });
 });
 
 describe('DocNo', () => {
   it('is an LTR isolate, so F1-R-26/4 never comes out reversed', () => {
-    render(<p>إذن <DocNo no="F1-R-26/4" /></p>);
+    render(
+      <p>
+        إذن <DocNo no="F1-R-26/4" />
+      </p>,
+    );
     const el = screen.getByText('F1-R-26/4');
     expect(el.tagName).toBe('BDI');
     expect(el).toHaveAttribute('dir', 'ltr');
@@ -42,7 +50,9 @@ describe('DocNo', () => {
 
 describe('status map', () => {
   it('takes labels from /meta/enums and falls back to the built-ins', () => {
-    const map = buildStatusMap({ documentStatuses: { SALE: [{ value: 'APPROVED', labelAr: 'معتمد (من الخادم)' }] } });
+    const map = buildStatusMap({
+      documentStatuses: { SALE: [{ value: 'APPROVED', labelAr: 'معتمد (من الخادم)' }] },
+    });
     expect(map('SALE', 'APPROVED')).toEqual({ label: 'معتمد (من الخادم)', tone: 'navy' });
     expect(map('SALE', 'PENDING_APPROVAL').tone).toBe('tape');
     expect(map('RECEIPT', 'POSTED')).toEqual({ label: 'اتسجل', tone: 'ok' });
@@ -53,24 +63,39 @@ describe('status map', () => {
 });
 
 describe('navigation by permission', () => {
-  const grant = (...keys: string[]): MyPermission[] => keys.map((key) => ({ key, scopes: [{ type: 'ALL' }], viaDelegation: false }));
+  const grant = (...keys: string[]): MyPermission[] =>
+    keys.map((key) => ({ key, scopes: [{ type: 'ALL' }], viaDelegation: false }));
   const labels = (perms: MyPermission[]) =>
     visibleNav(OPS_NAV, perms)
       .filter((e): e is NavItem => e !== 'sep')
       .map((e) => e.key);
 
   it('a keeper sees only what their permissions allow', () => {
-    expect(labels(grant('stock.view', 'rolls.view', 'receipts.create', 'counts.create'))).toEqual(['dash', 'receipts', 'counts', 'stock', 'rolls', 'moves', 'items']);
+    expect(labels(grant('stock.view', 'rolls.view', 'receipts.create', 'counts.create'))).toEqual([
+      'dash',
+      'approvals',
+      'receipts',
+      'stock',
+      'rolls',
+      'moves',
+      'items',
+    ]);
   });
 
-  it('an approver sees approvals; nobody sees pricing without receipts.price', () => {
+  it('everybody has the page of what waits for them; nobody sees pricing without receipts.price', () => {
     expect(labels(grant('series.reconcile'))).toContain('approvals');
+    expect(labels(grant('stock.view'))).toContain('approvals');
     expect(labels(grant('series.reconcile', 'stock.view'))).not.toContain('pricing');
     expect(labels(grant('receipts.price'))).toContain('pricing');
   });
 
   it('separators never lead, trail or double', () => {
-    for (const perms of [grant(), grant('stock.view'), grant('parties.manage'), grant('series.reconcile', 'parties.manage')]) {
+    for (const perms of [
+      grant(),
+      grant('stock.view'),
+      grant('parties.manage'),
+      grant('series.reconcile', 'parties.manage'),
+    ]) {
       const out = visibleNav(OPS_NAV, perms);
       expect(out[0]).not.toBe('sep');
       expect(out[out.length - 1]).not.toBe('sep');
@@ -80,7 +105,11 @@ describe('navigation by permission', () => {
 });
 
 describe('DataTable', () => {
-  interface Row { id: string; name: string; qty: number }
+  interface Row {
+    id: string;
+    name: string;
+    qty: number;
+  }
   const rows: Row[] = [
     { id: 'a', name: 'ب', qty: 30 },
     { id: 'b', name: 'أ', qty: 5 },
@@ -90,7 +119,10 @@ describe('DataTable', () => {
     { id: 'name', header: 'الاسم', cell: (r) => r.name, sortValue: (r) => r.name },
     { id: 'qty', header: 'الكمية', num: true, cell: (r) => String(r.qty), sortValue: (r) => r.qty },
   ];
-  const order = () => within(screen.getAllByRole('rowgroup')[1]).getAllByRole('row').map((r) => r.querySelectorAll('td')[1]?.textContent);
+  const order = () =>
+    within(screen.getAllByRole('rowgroup')[1])
+      .getAllByRole('row')
+      .map((r) => r.querySelectorAll('td')[1]?.textContent);
 
   it('sorts numerically when a header is clicked, then reverses, and opens rows with Enter', () => {
     const onOpen = vi.fn();
@@ -107,7 +139,9 @@ describe('DataTable', () => {
   });
 
   it('shows skeleton rows while loading and a total row', () => {
-    const { container, rerender } = render(<DataTable columns={cols} rows={[]} rowKey={(r) => r.id} loading />);
+    const { container, rerender } = render(
+      <DataTable columns={cols} rows={[]} rowKey={(r) => r.id} loading />,
+    );
     expect(container.querySelectorAll('.ds-skel').length).toBeGreaterThan(0);
     rerender(<DataTable columns={cols} rows={rows} rowKey={(r) => r.id} totals={{ name: 'Σ' }} />);
     expect(container.querySelector('tr.sumr')).not.toBeNull();

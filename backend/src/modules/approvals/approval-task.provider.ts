@@ -47,6 +47,8 @@ export class ApprovalTaskProvider implements TaskProvider {
 
     const items: TaskItem[] = [];
     for (const a of pending) {
+      // A receipt's approval is its shortage, which ReceiptsTaskProvider already lists.
+      if (a.document.type === 'RECEIPT') continue;
       if (!canActOn(a.rule.requiredPermission, a.document.factoryId)) continue;
       const label = DOC_TYPE_LABELS[a.document.type] ?? {
         ar: a.document.type,

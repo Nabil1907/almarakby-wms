@@ -3,7 +3,6 @@ import {
   IconBuildingFactory2,
   IconChecks,
   IconClipboardCheck,
-  IconClipboardList,
   IconCoin,
   IconCurrencyDollar,
   IconFileImport,
@@ -12,7 +11,6 @@ import {
   IconHistory,
   IconHome,
   IconLock,
-  IconNeedleThread,
   IconPackage,
   IconPackageImport,
   IconReceipt,
@@ -68,13 +66,6 @@ export const OPS_NAV: NavEntry[] = [
     },
     to: '/approvals',
     icon: IconChecks,
-    perms: [
-      'series.reconcile',
-      'transfers.approve',
-      'transfers.decide_diff',
-      'counts.approve',
-      'receipts.decide_shortage',
-    ],
   },
   'sep',
   {
@@ -103,15 +94,6 @@ export const OPS_NAV: NavEntry[] = [
     to: '/transfers',
     icon: IconArrowsExchange,
     perms: TRANSFER,
-  },
-  {
-    key: 'counts',
-    get label() {
-      return S.nav.counts;
-    },
-    to: '/counts',
-    icon: IconClipboardList,
-    perms: ['counts.create', 'counts.approve'],
   },
   'sep',
   {
@@ -149,15 +131,6 @@ export const OPS_NAV: NavEntry[] = [
     to: '/invoices',
     icon: IconReceipt,
     perms: ['sales.invoice', 'invoices.view'],
-  },
-  {
-    key: 'outwork',
-    get label() {
-      return S.nav.outwork;
-    },
-    to: '/outwork',
-    icon: IconNeedleThread,
-    perms: ['outwork.dispatch', 'reports.view'],
   },
   'sep',
   {

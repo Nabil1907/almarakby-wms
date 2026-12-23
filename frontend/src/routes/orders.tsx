@@ -37,7 +37,8 @@ export function OrdersRoute() {
   const name = useName();
   const navigate = useNavigate();
   const { data: customers } = useCustomers();
-  const [open, setOpen] = useState<string | null>(null);
+  // `/orders?new=1`: the dashboard's button opens the form right away.
+  const [open, setOpen] = useState<string | null>(f.get('new') ? 'new' : null);
   const page = Number(f.get('page') || 1);
   const { data, isLoading, error } = useOrders({
     customerId: f.get('customerId'),
@@ -114,7 +115,14 @@ export function OrdersRoute() {
         error={error}
         onOpen={(r) => setOpen(r.id)}
       />
-      {open === 'new' && <NewOrder onClose={() => setOpen(null)} />}
+      {open === 'new' && (
+        <NewOrder
+          onClose={() => {
+            setOpen(null);
+            if (f.get('new')) navigate('/orders', { replace: true });
+          }}
+        />
+      )}
       {open && open !== 'new' && (
         <OrderDrawer
           id={open}

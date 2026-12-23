@@ -317,7 +317,7 @@ export const ar = {
       lowStock: 'أصناف تحت الحد',
       stockValue1: 'قيمة مخزون المصنع الأول',
       stockValue2: 'قيمة مخزون المصنع الثاني',
-      waitingDecision: 'مستنني قرارك',
+      waitingDecision: 'مستني قرارك',
       myTasks: 'مهام مستنياك',
       rollsInStock: 'أتواب في مخازنك',
       receipts7: 'استلامات آخر 7 أيام',

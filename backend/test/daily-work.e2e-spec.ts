@@ -365,6 +365,52 @@ describe('daily work by role (e2e)', () => {
       expect((await send('keeper1').expect(200)).body.status).toBe('SENT');
     });
 
+    it('a storekeeper of one warehouse sends from that warehouse, not from its neighbour', async () => {
+      const [mine, other, to] = [
+        await warehouse('ACCESSORY', world.f1.id),
+        await warehouse('ACCESSORY', world.f1.id),
+        await warehouse('ACCESSORY', f2.id),
+      ];
+      const u = await makeUser(h.prisma);
+      const role = await h.prisma.role.findUniqueOrThrow({ where: { code: 'storekeeper' } });
+      await h.prisma.userRole.create({
+        data: {
+          userId: u.id,
+          roleId: role.id,
+          scopeType: 'WAREHOUSE',
+          factoryId: world.f1.id,
+          warehouseId: mine.id,
+        },
+      });
+      const me = await login(app, u.username);
+      const item = await world.item('accessory');
+      const approvedFrom = async (warehouseId: string) => {
+        const doc = await world.doc();
+        await h.tx(() =>
+          h.engine.receiveQty({
+            documentId: doc.id,
+            warehouseId,
+            itemId: item.id,
+            qty: 5,
+            userId: world.userId,
+          }),
+        );
+        const t = await post('gamal', '/transfers', {
+          factoryId: world.f1.id,
+          warehouseId,
+          toWarehouseId: to.id,
+          lines: [{ itemId: item.id, qty: '5' }],
+        }).expect(201);
+        await post('approver', `/transfers/${t.body.id}/decide`, { decision: 'APPROVED' }).expect(
+          200,
+        );
+        return t.body.id as string;
+      };
+      const [fromMine, fromOther] = [await approvedFrom(mine.id), await approvedFrom(other.id)];
+      await http(app).post(`/transfers/${fromOther}/send`).set(me.auth).expect(403);
+      await http(app).post(`/transfers/${fromMine}/send`).set(me.auth).expect(200);
+    });
+
     it('48 sent, 46 received: 2 stay in transit, the owner gets one task, and LOST writes them off', async () => {
       const t = await sent('roll', 48);
       await get('keeper2', `/transfers/${t.id}`).expect(200);
@@ -534,6 +580,28 @@ describe('daily work by role (e2e)', () => {
       const series = await http(app).get('/series').set(me.auth).expect(200);
       expect(series.body.length).toBeGreaterThan(0);
     });
+  });
+
+  it('a receipt shortage is one task, not one for the shortage and one for its approval', async () => {
+    const doc = await h.prisma.document.create({
+      data: {
+        type: 'RECEIPT',
+        factoryId: world.f1.id,
+        year: 2000 + Math.floor(Math.random() * 90000),
+        number: Math.floor(Math.random() * 1e6),
+        status: 'SHORTAGE_PENDING',
+        createdById: world.userId,
+      },
+    });
+    const rule = await h.prisma.approvalRule.findFirstOrThrow({ where: { docType: 'RECEIPT' } });
+    await h.prisma.approval.create({ data: { documentId: doc.id, ruleId: rule.id } });
+    const tasks = (await get('owner', '/me/tasks').expect(200)).body as {
+      type: string;
+      documentId: string;
+    }[];
+    expect(tasks.filter((t) => t.documentId === doc.id).map((t) => t.type)).toEqual([
+      'receipt.shortage',
+    ]);
   });
 
   it('a priced finished issue reaches store staff without its prices', async () => {
