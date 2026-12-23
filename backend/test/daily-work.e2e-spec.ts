@@ -418,6 +418,38 @@ describe('daily work by role (e2e)', () => {
       await http(app).post(`/transfers/${fromMine}/send`).set(me.auth).expect(200);
     });
 
+    it('asks for no more than the store has, and an approved one can still be refused', async () => {
+      const [from, to] = [
+        await warehouse('ACCESSORY', world.f1.id),
+        await warehouse('ACCESSORY', f2.id),
+      ];
+      const item = await world.item('accessory');
+      const opening = await world.doc();
+      await h.tx(() =>
+        h.engine.receiveQty({
+          documentId: opening.id,
+          warehouseId: from.id,
+          itemId: item.id,
+          userId: world.userId,
+          qty: 10,
+        }),
+      );
+      const ask = (...qty: string[]) =>
+        post('keeper1', '/transfers', {
+          factoryId: world.f1.id,
+          warehouseId: from.id,
+          toWarehouseId: to.id,
+          lines: qty.map((q) => ({ itemId: item.id, qty: q })),
+        });
+      expect((await ask('6', '5').expect(409)).body.code).toBe('INSUFFICIENT_STOCK');
+      const { id } = (await ask('6', '4').expect(201)).body;
+      const decision = (d: string) => post('approver', `/transfers/${id}/decide`, { decision: d });
+      await decision('APPROVED').expect(200);
+      await post('keeper1', `/transfers/${id}/decide`, { decision: 'REJECTED' }).expect(403);
+      expect((await decision('REJECTED').expect(200)).body.status).toBe('REJECTED');
+      await post('keeper1', `/transfers/${id}/send`).expect(400);
+    });
+
     it('48 sent, 46 received: 2 stay in transit, the owner gets one task, and LOST writes them off', async () => {
       const t = await sent('roll', 48);
       expect(await tasks(t, 'keeper2')).toEqual(['transfer.receive']);

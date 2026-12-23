@@ -209,21 +209,23 @@ function TransferDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               {m().printTransfer}
             </button>
             {doc.status === 'PENDING_APPROVAL' && pendingApproval && canApprove && (
-              <>
-                <button
-                  type="button"
-                  className="ds-btn ok"
-                  onClick={() =>
-                    run(() => decideTransfer(doc.id, { decision: 'APPROVED' }), S.ds.approve)
-                  }
-                >
-                  {S.ds.approve}
-                </button>
+              <button
+                type="button"
+                className="ds-btn ok"
+                onClick={() =>
+                  run(() => decideTransfer(doc.id, { decision: 'APPROVED' }), S.ds.approve)
+                }
+              >
+                {S.ds.approve}
+              </button>
+            )}
+            {((doc.status === 'PENDING_APPROVAL' && pendingApproval) ||
+              doc.status === 'APPROVED') &&
+              canApprove && (
                 <button type="button" className="ds-btn danger" onClick={() => setRejecting(true)}>
                   {S.ds.reject}
                 </button>
-              </>
-            )}
+              )}
             {(doc.status === 'APPROVED' || (doc.status === 'DRAFT' && canApprove)) && canSend && (
               <button
                 type="button"

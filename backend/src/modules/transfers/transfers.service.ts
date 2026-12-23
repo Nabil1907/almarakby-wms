@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { cairoDate, cairoDateTime } from '../../common/cairo-time';
-import { badRequest, notFound } from '../../common/errors';
+import { badRequest, conflict, notFound } from '../../common/errors';
 import type { PermissionKey } from '../../common/permissions';
 import { formatSeriesNo } from '../../common/document-number';
 import { fabricOwnerLabel } from '../../common/fabric-code';
@@ -15,6 +15,8 @@ import { NumberingService } from '../documents/numbering/numbering.service';
 import { parseCopies } from '../documents/print-copies';
 import { AccessService } from '../rbac/access.service';
 import { SettingsService } from '../settings/settings.service';
+import { BalanceRepository } from '../stock/balance.repository';
+import { RollRepository } from '../stock/roll.repository';
 import { StockEngine } from '../stock/stock.engine';
 import { docNoOf } from '../stock/stock-view';
 import type {
@@ -65,6 +67,8 @@ export class TransfersService {
     private readonly approvals: ApprovalService,
     private readonly documentPdf: DocumentPdfService,
     private readonly settings: SettingsService,
+    private readonly rolls: RollRepository,
+    private readonly balances: BalanceRepository,
   ) {}
 
   async list(q: { factoryId?: string; warehouseId?: string; status?: string }) {
@@ -121,6 +125,7 @@ export class TransfersService {
         undefined,
         'The source and destination warehouses must differ',
       );
+    await this.requireInStock(dto);
 
     const extra = [
       dto.driver ? `السائق: ${dto.driver}` : null,
@@ -174,8 +179,71 @@ export class TransfersService {
     });
   }
 
+  /** So nobody approves what cannot leave. The stock may still change before the sending, which checks again. */
+  private async requireInStock(dto: CreateTransferDto) {
+    const rollIds = dto.lines.map((l) => l.rollId).filter((x): x is string => !!x);
+    const rolls = await this.rolls.findByIds(rollIds);
+    const gone = rollIds.find(
+      (id) =>
+        !rolls.some(
+          (r) => r.id === id && r.status === 'AVAILABLE' && r.warehouseId === dto.warehouseId,
+        ),
+    );
+    if (gone) {
+      const code = rolls.find((r) => r.id === gone)?.code ?? '';
+      throw conflict(
+        'ROLL_NOT_AVAILABLE',
+        `التوب ${code} مش موجود في المخزن اللي هيتحوّل منه`,
+        { rollId: gone },
+        `Roll ${code} is not in the source store`,
+      );
+    }
+    const asked = new Map<string, Decimal>();
+    for (const l of dto.lines)
+      if (!l.rollId && l.qty)
+        asked.set(l.itemId, (asked.get(l.itemId) ?? new Decimal(0)).plus(l.qty));
+    const onHand = await this.balances.sumOnHandByItem([...asked.keys()], dto.warehouseId);
+    for (const [itemId, qty] of asked) {
+      const available = onHand.get(itemId) ?? 0;
+      if (qty.gt(available))
+        throw conflict(
+          'INSUFFICIENT_STOCK',
+          `الرصيد مش كفاية: المطلوب ${qty.toString()} والموجود ${available}`,
+          { itemId, requested: qty.toString(), available: String(available) },
+          `Not enough stock: ${qty.toString()} asked for, ${available} on hand`,
+        );
+    }
+  }
+
+  /** An approved transfer that was not sent can still be refused: its goods may be gone by then. */
+  private async withdraw(doc: TransferDetail, reason?: string) {
+    await this.access.require('transfers.approve', { factoryId: doc.factoryId });
+    return this.tx.run(async () => {
+      await this.documents.lockById(doc.id);
+      if ((await this.transfers.getDetail(doc.id)).status !== 'APPROVED')
+        throw badRequest(
+          'NOT_PENDING',
+          'التحويل اتبعت خلاص',
+          undefined,
+          'The transfer was already sent',
+        );
+      const after = await this.documents.setStatus(doc.id, 'REJECTED');
+      await this.audit.record({
+        action: 'transfers.approve',
+        entityType: 'Document',
+        entityId: doc.id,
+        factoryId: doc.factoryId,
+        before: { status: doc.status },
+        after: { status: after.status, reason: reason ?? null },
+      });
+      return this.full(doc.id);
+    });
+  }
+
   async decide(id: string, dto: DecideTransferDto) {
     const doc = await this.load(id);
+    if (doc.status === 'APPROVED' && dto.decision === 'REJECTED')
+      return this.withdraw(doc, dto.reason);
     if (doc.status !== 'PENDING_APPROVAL')
       throw badRequest(
         'NOT_PENDING',
