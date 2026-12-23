@@ -880,7 +880,7 @@ model Roll {
   weightKg          Decimal?   @map("weight_kg") @db.Decimal(14, 3)
   /// Weighed, and its length is not known yet: a roll and a weight, but no metres and no value.
   lengthPending     Boolean    @default(false) @map("length_pending")
-  /// Came back from a customer: the roll it was cut from, whose cost it follows.
+  /// Came back from a customer or from cutting: the roll it was cut from, whose cost it follows.
   originRollId      String?    @map("origin_roll_id") @db.Uuid
   /// Set by hand; excludes the roll from sale.
   isRemnant         Boolean    @default(false) @map("is_remnant")

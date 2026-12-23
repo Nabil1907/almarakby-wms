@@ -91,6 +91,7 @@ export class CuttingReturnService {
     const ownerOf = await this.ownersOnFloor(dto.seriesId, dto.warehouseId, series.customerId);
 
     return this.tx.run(async () => {
+      const costOf = await this.costOnFloor(dto.seriesId);
       const { number, year } = await this.numbering.next(dto.factoryId, 'CUTTING_RETURN');
       const doc = await this.documents.createPosted(
         {
@@ -111,6 +112,7 @@ export class CuttingReturnService {
           lineNo: i + 1,
           itemId: l.itemId,
         });
+        const cost = ownerOf(l.itemId) ? null : costOf(l.itemId);
         if (l.rolls?.length) {
           const rolls = await this.stock.receiveRolls({
             documentId: doc.id,
@@ -118,7 +120,11 @@ export class CuttingReturnService {
             warehouseId: dto.warehouseId,
             itemId: l.itemId,
             ownerCustomerId: ownerOf(l.itemId),
-            rolls: l.rolls.map((r) => ({ lot: r.lot, actualLength: new Decimal(r.actualLength) })),
+            rolls: l.rolls.map((r) => ({
+              lot: r.lot,
+              actualLength: new Decimal(r.actualLength),
+              ...cost,
+            })),
             userId,
           });
           await this.docLines.setActualQty(
@@ -133,6 +139,7 @@ export class CuttingReturnService {
             itemId: l.itemId,
             ownerCustomerId: ownerOf(l.itemId),
             qty: new Decimal(l.qty),
+            unitCostEgp: cost?.unitCostEgp,
             userId,
           });
           await this.docLines.setActualQty(line.id, l.qty);
@@ -176,6 +183,28 @@ export class CuttingReturnService {
       // Quantities carry no owner of their own: a customer store holds the series customer's.
       if (owners.length === 0) return forCustomers ? customerId : null;
       return forCustomers || !owners.includes(null) ? customer : null;
+    };
+  }
+
+  /**
+   * Leftovers come back at what they cost when they left. Cut from one roll, they follow that roll, also when its
+   * receipt is priced later. From several, they take the average, unknown while one of them has no cost yet.
+   */
+  private async costOnFloor(seriesId: string) {
+    const cut = await this.cuttingReturns.findCutCosts(seriesId);
+    return (itemId: string): { unitCostEgp: Decimal | null; originRollId?: string } | null => {
+      const parts = cut.filter((m) => m.itemId === itemId);
+      if (parts.length === 0) return null;
+      const [first] = parts;
+      if (first.rollId && parts.every((m) => m.rollId === first.rollId))
+        return {
+          unitCostEgp: first.unitCostEgp && new Decimal(first.unitCostEgp),
+          originRollId: first.rollId,
+        };
+      if (parts.some((m) => !m.unitCostEgp)) return { unitCostEgp: null };
+      const qty = parts.reduce((s, m) => s.plus(m.qty), new Decimal(0));
+      const value = parts.reduce((s, m) => s.plus(m.qty.mul(m.unitCostEgp!)), new Decimal(0));
+      return { unitCostEgp: value.div(qty) };
     };
   }
 

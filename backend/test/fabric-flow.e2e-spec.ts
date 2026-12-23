@@ -252,6 +252,60 @@ describe('fabric flow (e2e)', () => {
     });
   });
 
+  describe('leftovers from cutting', () => {
+    it('come back at the cost of the fabric that was cut', async () => {
+      const wh = await fabricWarehouse('CBC');
+      const cutAndReturn = async (rolls: { length: string; cost: string }[]) => {
+        const item = await world.item('fabric');
+        const series = await http(app)
+          .post('/series')
+          .set(owner.auth)
+          .send({ factoryId: world.f1.id })
+          .expect(201);
+        for (const r of rolls) {
+          const [roll] = await receiveRoll(item.id, wh.id, r.length);
+          await h.prisma.roll.update({ where: { id: roll.id }, data: { unitCostEgp: r.cost } });
+          const issue = await http(app)
+            .post('/fabric-issues')
+            .set(owner.auth)
+            .send({
+              factoryId: world.f1.id,
+              warehouseId: wh.id,
+              kind: 'TO_CUTTING',
+              seriesId: series.body.id,
+              lines: [{ itemId: item.id, rollId: roll.id }],
+            })
+            .expect(201);
+          await decide('fabric-issues', issue.body.id);
+        }
+        const back = await http(app)
+          .post('/cutting-returns')
+          .set(owner.auth)
+          .send({
+            factoryId: world.f1.id,
+            warehouseId: wh.id,
+            seriesId: series.body.id,
+            lines: [{ itemId: item.id, rolls: [{ actualLength: '5' }] }],
+          })
+          .expect(201);
+        const made = await h.prisma.stockMovement.findFirstOrThrow({
+          where: { documentId: back.body.id },
+          include: { roll: true },
+        });
+        return made.roll!;
+      };
+      const one = await cutAndReturn([{ length: '60', cost: '120' }]);
+      expect(Number(one.unitCostEgp)).toBe(120);
+      expect(one.originRollId).not.toBeNull();
+      const two = await cutAndReturn([
+        { length: '10', cost: '100' },
+        { length: '30', cost: '140' },
+      ]);
+      expect(Number(two.unitCostEgp)).toBe(130);
+      expect(two.originRollId).toBeNull();
+    });
+  });
+
   describe('supplier returns', () => {
     it('creates a supplier return and posts it once the owner approves', async () => {
       const item = await world.item('fabric');

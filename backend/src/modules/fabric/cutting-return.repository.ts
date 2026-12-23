@@ -34,6 +34,28 @@ export class CuttingReturnRepository extends BaseRepository {
     return { items, total };
   }
 
+  /** The company's fabric that went to be cut for this series, at the cost of its roll or layer now. */
+  async findCutCosts(seriesId: string) {
+    const cost = { select: { unitCostEgp: true } } as const;
+    const rows = await this.db.stockMovement.findMany({
+      where: {
+        ownerCustomerId: null,
+        document: {
+          type: 'FABRIC_ISSUE',
+          fabricIssueKind: 'TO_CUTTING',
+          status: 'POSTED',
+          seriesId,
+        },
+      },
+      select: { itemId: true, rollId: true, qty: true, roll: cost, costLayer: cost },
+    });
+    return rows.map(({ roll, costLayer, ...m }) => ({
+      ...m,
+      qty: m.qty.abs(),
+      unitCostEgp: (roll ?? costLayer)?.unitCostEgp ?? null,
+    }));
+  }
+
   findDetail(id: string) {
     return this.db.document.findFirst({
       where: { id, type: 'CUTTING_RETURN' },
