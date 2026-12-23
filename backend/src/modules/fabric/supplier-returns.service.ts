@@ -19,6 +19,7 @@ import type {
   DecideSupplierReturnDto,
   SupplierReturnListQuery,
 } from './supplier-returns.dto';
+import { rollLength } from './roll-length';
 import { SupplierReturnRepository } from './supplier-return.repository';
 import { DocumentRepository } from '../documents/document.repository';
 import { DocumentLineRepository } from '../documents/document-line.repository';
@@ -31,12 +32,6 @@ const REASON_AR: Record<string, string> = {
   SHORT_LENGTH: 'طول ناقص',
   OTHER: 'سبب تاني',
 };
-
-/** The length going back: what was typed, or the whole roll while it still waits for approval. */
-const rollLength = (r: {
-  actualLength: Decimal.Value | null;
-  roll: { remainingLength: Decimal.Value } | null;
-}) => new Decimal(r.actualLength ?? r.roll?.remainingLength ?? 0);
 
 /** مرتجع مورد: defective fabric going back to the supplier (Sprint 6, section 8). Each line
  *  carries its own reason; posting takes the stock out, after owner approval if the rule is on. */
@@ -269,11 +264,12 @@ export class SupplierReturnsService {
         totalMeters: isRoll
           ? l.rolls.reduce((s, r) => s.plus(rollLength(r)), new Decimal(0)).toNumber()
           : Number(l.qtyActual ?? 0),
+        unit: l.item.base.stockUnit,
         reason: l.reason ? (REASON_AR[l.reason] ?? l.reason) : null,
       };
     });
     await this.audit.recordStandalone({
-      action: 'supplier_returns.create',
+      action: 'supplier_returns.print',
       entityType: 'Document',
       entityId: id,
       factoryId: doc.factoryId,
@@ -287,7 +283,7 @@ export class SupplierReturnsService {
       },
       printedBy: printedBy ?? '',
       printedAt: cairoDateTime(new Date()),
-      copies: parseCopies(settings['print.copies.ISSUE']),
+      copies: parseCopies(settings['print.copies.FABRIC_ISSUE']),
       doc: {
         number: docNoOf(doc) ?? '—',
         date: cairoDate(doc.createdAt),

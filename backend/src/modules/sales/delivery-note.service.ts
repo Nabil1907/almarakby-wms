@@ -21,8 +21,8 @@ import { UserRepository } from '../users/user.repository';
 const ALLOWED_TYPES = ['image/jpeg', 'image/png'];
 const MAX_BYTES = 10 * 1024 * 1024;
 
-/** إذن تسليم بضاعة: printed from a posted invoice, no prices on it (just quantities and the
- *  trust clause in words), then marked signed once the customer actually signs the paper, with a
+/** إذن تسليم بضاعة: printed from a posted invoice with its prices, total and the trust
+ *  clause, as the approved template has them, then marked signed once the customer actually signs the paper, with a
  *  photo of the signed copy attached as proof. */
 @Injectable()
 export class DeliveryNoteService {

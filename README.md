@@ -647,7 +647,7 @@ unchanged in the UI (sidebar/title) — only the printed-document and seeded-dem
 **The paper forms.** `DocumentPdfService`'s table gained الدسان and اللون columns (`PdfLine.designNo`/`colorAr`),
 in the paper form's own order: الصنف، الدسان، اللون، الكود الداخلي، المتراج، إجمالي المتراج، عدد الأتواب، ملاحظات.
 `paperSerialNo` prints under the system document number; copies are read from the new `print.copies.RECEIPT` /
-`print.copies.ISSUE` settings (JSON-encoded `{labelAr,labelEn}[]`, defaulting to "الأصل - المخزن" and "صورة - أ.
+`print.copies.ISSUE` settings (fabric issues and supplier returns: `print.copies.FABRIC_ISSUE`; JSON-encoded `{labelAr,labelEn}[]`, defaulting to "الأصل - المخزن" and "صورة - أ.
 محمد جمال" per section 3.1), and `pilot.requirePaperSerial` (default **true**) makes the field required on submit
 — turn it off once the paper book stops. `GET /dev/documents/receipt` and `/issue` (hidden outside
 `NODE_ENV=production`, same convention as `RbacDemoController`) render both templates with fixture data for
@@ -740,7 +740,7 @@ the service for routes marked `@Authenticated()` only):
 | `GET /invoices`, `GET /invoices/:id`, `GET /invoices/:id/pdf` | `sales.invoice`                               |                                                                                                                                   |
 | `POST /invoices/:id/cancel`                                   | `invoices.cancel`                             |                                                                                                                                   |
 | `GET /admin/prices`, `POST /admin/prices`                     | `prices.set`                                  | append-only price list, latest `effectiveFrom ≤ now` wins                                                                         |
-| `GET /invoices/:id/delivery-note/pdf`                         | `delivery_note.print`                         | no price column                                                                                                                   |
+| `GET /invoices/:id/delivery-note/pdf`                         | `delivery_note.print`                         | shows unit prices and the total                                                                                                   |
 | `POST /invoices/:id/delivery-note/sign`, `/photo`             | `delivery_note.print`                         | sign is idempotent-refusing (`ALREADY_SIGNED`); photo is JPEG/PNG ≤10MB                                                           |
 
 **Seed** (idempotent, through the real services where the action has one — same convention as

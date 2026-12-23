@@ -22,6 +22,7 @@ import type {
   DecideFabricIssueDto,
   FabricIssueListQuery,
 } from './fabric-issue.dto';
+import { rollLength } from './roll-length';
 import { FabricIssueRepository } from './fabric-issue.repository';
 import { DocumentRepository } from '../documents/document.repository';
 import { DocumentLineRepository } from '../documents/document-line.repository';
@@ -406,16 +407,15 @@ export class FabricIssueService {
           : (l.item.designNo ?? undefined),
         color: l.item.color?.nameAr ?? undefined,
         code: l.item.code,
-        rolls: isRoll ? l.rolls.map((r) => Number(r.actualLength ?? 0)) : [],
+        rolls: isRoll ? l.rolls.map((r) => rollLength(r).toNumber()) : [],
         totalMeters: isRoll
-          ? l.rolls
-              .reduce((s, r) => s.plus(new Decimal(r.actualLength ?? 0)), new Decimal(0))
-              .toNumber()
+          ? l.rolls.reduce((s, r) => s.plus(rollLength(r)), new Decimal(0)).toNumber()
           : Number(l.qtyActual ?? 0),
+        unit: l.item.base.stockUnit,
       };
     });
     await this.audit.recordStandalone({
-      action: 'fabric.issue',
+      action: 'fabric.issue.print',
       entityType: 'Document',
       entityId: id,
       factoryId: doc.factoryId,
@@ -430,7 +430,7 @@ export class FabricIssueService {
       },
       printedBy: printedBy ?? '',
       printedAt: cairoDateTime(new Date()),
-      copies: parseCopies(settings['print.copies.ISSUE']),
+      copies: parseCopies(settings['print.copies.FABRIC_ISSUE']),
       doc: {
         number: docNoOf(doc) ?? '—',
         paperSerialNo: doc.paperSerialNo,

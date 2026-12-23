@@ -16,6 +16,8 @@ const SETTINGS: Record<string, string | number | boolean> = {
     '[{"labelAr":"الأصل - المخزن","labelEn":"Original - Warehouse"},{"labelAr":"","labelEn":""}]',
   'print.copies.ISSUE':
     '[{"labelAr":"الأصل - المخزن النهائي","labelEn":"Original - Finished Goods Store"},{"labelAr":"","labelEn":""}]',
+  'print.copies.FABRIC_ISSUE':
+    '[{"labelAr":"الأصل - المخزن","labelEn":"Original - Warehouse"},{"labelAr":"","labelEn":""}]',
   'print.copies.INVOICE':
     '[{"labelAr":"الأصل - العميل","labelEn":"Original - Customer"},{"labelAr":"صورة - الحسابات","labelEn":"Copy - Accounts"}]',
   'print.copies.DELIVERY_NOTE':

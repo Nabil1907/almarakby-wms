@@ -399,6 +399,7 @@ export class SeriesService {
         color: item.color?.nameAr ?? undefined,
         hex: item.colorHex ?? undefined,
         meters,
+        unit: item.base.stockUnit,
         bySize: singleFabric ? planBySize : {},
       };
     });

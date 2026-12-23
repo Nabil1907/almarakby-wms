@@ -44,7 +44,7 @@ export function AdminItemsRoute() {
   const { data, isLoading, error } = usePaged<BaseRow>('bases', '/item-bases', {
     q: f.get('q'),
     categoryId: f.get('categoryId'),
-    active: f.get('active') || 'true',
+    active: f.get('active') || 'all',
   });
   const [open, setOpen] = useState<string | 'new' | null>(null);
   const canManage = usePermission('items.manage');

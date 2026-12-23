@@ -255,8 +255,52 @@ describe('fabric screens (e2e)', () => {
       rolls: [25],
       totalMeters: 25,
       reason: 'عيب في القماش',
+      unit: { code: 'M' },
     });
+    // The approved label of a fabric paper; "المخزن النهائي" is the finished goods store's.
+    expect(print.mock.calls[0][0].copies[0].labelAr).toBe('الأصل - المخزن');
     print.mockRestore();
+    const log = await get(`/audit?entityType=Document`);
+    const mine = log.items.filter((r: { entityId: string }) => r.entityId === ret.body.id);
+    expect(mine.map((r: { action: string }) => r.action)).toContain('supplier_returns.print');
+    expect(
+      (await h.prisma.auditLog.findMany({ where: { entityId: ret.body.id } })).filter(
+        (r) => r.action === 'supplier_returns.create' && JSON.stringify(r.after) === '{"pdf":true}',
+      ),
+    ).toHaveLength(0);
+  });
+
+  it('a fabric issue prints the unit and the fabric store label, and logs a print', async () => {
+    const item = await world.item('fabric');
+    const wh = await world.warehouse('FABRIC', LIVE, 'FS8');
+    const r = await roll(item.id, wh.id, '12');
+    const s = await openSeries();
+    const print = jest.spyOn(app.get(DocumentPdfService), 'renderFabricIssue');
+    print.mockResolvedValue(Buffer.from('%PDF'));
+    const waiting = await post('/fabric-issues', {
+      factoryId: world.f1.id,
+      warehouseId: wh.id,
+      kind: 'TO_CUTTING',
+      seriesId: s.id,
+      lines: [{ itemId: item.id, rollId: r.id }],
+    }).expect(201);
+    const id = waiting.body.id as string;
+    await http(app).get(`/fabric-issues/${id}/pdf`).set(owner.auth).expect(200);
+    // Before approval a whole roll prints the length it holds, not 0.
+    expect(print.mock.calls[0][0].lines[0]).toMatchObject({ rolls: [12], totalMeters: 12 });
+    print.mockClear();
+    await decide('fabric-issues', id);
+    const card = jest.spyOn(app.get(DocumentPdfService), 'renderSeriesCard');
+    card.mockResolvedValue(Buffer.from('%PDF'));
+    await http(app).get(`/fabric-issues/${id}/pdf`).set(owner.auth).expect(200);
+    await http(app).get(`/series/${s.id}/pdf`).set(owner.auth).expect(200);
+    expect(print.mock.calls[0][0].lines[0]).toMatchObject({ rolls: [12], unit: { code: 'M' } });
+    expect(print.mock.calls[0][0].copies[0].labelAr).toBe('الأصل - المخزن');
+    expect(card.mock.calls[0][0].lines[0].unit).toMatchObject({ code: 'M' });
+    print.mockRestore();
+    card.mockRestore();
+    const rows = await h.prisma.auditLog.findMany({ where: { entityId: id } });
+    expect(rows.filter((x) => x.action === 'fabric.issue.print')).toHaveLength(2);
   });
 
   it('company stock counted by quantity can be sold to a customer', async () => {

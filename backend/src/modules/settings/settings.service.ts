@@ -38,6 +38,9 @@ export const SETTING_DEFAULTS = {
     '[{"labelAr":"الأصل - المخزن","labelEn":"Original - Warehouse"},{"labelAr":"","labelEn":""}]',
   'print.copies.ISSUE':
     '[{"labelAr":"الأصل - المخزن النهائي","labelEn":"Original - Finished Goods Store"},{"labelAr":"","labelEn":""}]',
+  /** Fabric issues and supplier returns: the fabric store keeps the original, not the finished store. */
+  'print.copies.FABRIC_ISSUE':
+    '[{"labelAr":"الأصل - المخزن","labelEn":"Original - Warehouse"},{"labelAr":"","labelEn":""}]',
   'print.copies.INVOICE':
     '[{"labelAr":"الأصل - العميل","labelEn":"Original - Customer"},{"labelAr":"صورة - الحسابات","labelEn":"Copy - Accounts"}]',
   'print.copies.DELIVERY_NOTE':
@@ -81,6 +84,7 @@ const WRITABLE: Exclude<
   'company.brandLine',
   'print.copies.RECEIPT',
   'print.copies.ISSUE',
+  'print.copies.FABRIC_ISSUE',
   'print.copies.INVOICE',
   'print.copies.DELIVERY_NOTE',
   'print.copies.FINISHED_RECEIPT',

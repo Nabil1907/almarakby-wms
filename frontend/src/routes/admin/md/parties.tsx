@@ -45,7 +45,7 @@ export function AdminPartiesRoute() {
   const f = useUrlFilters();
   const { data, isLoading, error } = usePaged<Party>(kind, `/${kind}`, {
     q: f.get('q'),
-    active: f.get('active') || 'true',
+    active: f.get('active') || 'all',
   });
   const can = usePermission('parties.manage');
   const cols: Col<Party>[] = [

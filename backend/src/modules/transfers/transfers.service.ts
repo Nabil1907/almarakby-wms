@@ -481,6 +481,7 @@ export class TransfersService {
         l.rolls.length > 0
           ? l.rolls.reduce((s, r) => s + Number(r.sentLength ?? r.roll?.remainingLength ?? 0), 0)
           : Number(l.qtySent ?? 0),
+      unit: l.item.base.stockUnit,
     }));
 
     const byParent = new Map<string, typeof finishedLs>();

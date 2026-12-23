@@ -13,7 +13,7 @@ const detailInclude = {
     include: {
       item: {
         include: {
-          base: { include: { category: true } },
+          base: { include: { category: true, stockUnit: true } },
           color: true,
           customer: true,
           design: true,

@@ -819,11 +819,12 @@ export class ReceiptsService {
         totalMeters: isRoll
           ? l.rolls.reduce((s, r) => s.plus(D(r.actualLength ?? 0)), new Decimal(0)).toNumber()
           : D(l.qtyActualPurchaseUnit ?? 0).toNumber(),
+        unit: isRoll ? l.item.base.stockUnit : l.item.base.purchaseUnit,
         notes: l.notes ?? undefined,
       };
     });
     await this.audit.recordStandalone({
-      action: 'receipts.create',
+      action: 'receipts.print',
       entityType: 'Document',
       entityId: id,
       factoryId: doc.factoryId,

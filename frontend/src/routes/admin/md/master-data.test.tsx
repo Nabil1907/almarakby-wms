@@ -5,7 +5,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ItemPicker } from '../../../components/pickers';
 import { setAccessToken } from '../../../lib/api';
-import { PartyDrawer } from './parties';
+import { authStore } from '../../../lib/auth-store';
+import { AdminItemsRoute } from './items';
+import { AdminPartiesRoute, PartyDrawer } from './parties';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const wrap = (ui: React.ReactNode) => (
@@ -18,20 +20,32 @@ const wrap = (ui: React.ReactNode) => (
 afterEach(() => {
   vi.unstubAllGlobals();
   setAccessToken(null);
+  authStore.clear();
 });
 
 describe('ItemPicker', () => {
   it('searches the server and hands back the picked item', async () => {
-    const item = { id: 'i1', code: 'LT-01', variantNameAr: 'بيج', colorHex: '#c8b89a', base: { nameAr: 'قماش كتان تركي', category: { code: 'FABRIC' } } };
+    const item = {
+      id: 'i1',
+      code: 'LT-01',
+      variantNameAr: 'بيج',
+      colorHex: '#c8b89a',
+      base: { nameAr: 'قماش كتان تركي', category: { code: 'FABRIC' } },
+    };
     const calls: string[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      calls.push(url);
-      return json(200, { items: [item], total: 1, page: 1, pageSize: 20 });
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        calls.push(url);
+        return json(200, { items: [item], total: 1, page: 1, pageSize: 20 });
+      }),
+    );
     const onPick = vi.fn();
     render(wrap(<ItemPicker onPick={onPick} />));
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'كتان تركى' } });
-    await waitFor(() => expect(calls.some((c) => decodeURIComponent(c).includes('q=كتان+تركى'))).toBe(true));
+    await waitFor(() =>
+      expect(calls.some((c) => decodeURIComponent(c).includes('q=كتان+تركى'))).toBe(true),
+    );
     const option = await screen.findByText('LT-01');
     fireEvent.click(option);
     expect(onPick).toHaveBeenCalledWith(item);
@@ -41,27 +55,64 @@ describe('ItemPicker', () => {
 describe('parties drawer', () => {
   it('shows the possible duplicates and saves anyway only after the user confirms', async () => {
     const bodies: unknown[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      const path = url.replace('http://localhost:3000', '');
-      if (init?.method === 'POST') {
-        const body = JSON.parse(String(init.body));
-        bodies.push(body);
-        return body.force
-          ? json(201, { id: 'new' })
-          : json(409, { code: 'POSSIBLE_DUPLICATE', message: 'x', details: { duplicates: [{ id: 'c1', nameAr: 'محل الفجر', phone: null, isActive: true }] } });
-      }
-      if (path.startsWith('/me/permissions')) return json(200, [{ key: 'parties.manage', scopes: [{ type: 'ALL' }], viaDelegation: false }]);
-      if (path.startsWith('/meta/scopes')) return json(200, { factories: [], warehouses: [] });
-      if (path.startsWith('/currencies')) return json(200, []);
-      return json(200, { items: [], total: 0, page: 1, pageSize: 50 });
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = url.replace('http://localhost:3000', '');
+        if (init?.method === 'POST') {
+          const body = JSON.parse(String(init.body));
+          bodies.push(body);
+          return body.force
+            ? json(201, { id: 'new' })
+            : json(409, {
+                code: 'POSSIBLE_DUPLICATE',
+                message: 'x',
+                details: {
+                  duplicates: [{ id: 'c1', nameAr: 'محل الفجر', phone: null, isActive: true }],
+                },
+              });
+        }
+        if (path.startsWith('/me/permissions'))
+          return json(200, [
+            { key: 'parties.manage', scopes: [{ type: 'ALL' }], viaDelegation: false },
+          ]);
+        if (path.startsWith('/meta/scopes')) return json(200, { factories: [], warehouses: [] });
+        if (path.startsWith('/currencies')) return json(200, []);
+        return json(200, { items: [], total: 0, page: 1, pageSize: 50 });
+      }),
+    );
     render(wrap(<PartyDrawer kind="customers" party={null} canEdit onClose={() => undefined} />));
-    fireEvent.change(await screen.findByLabelText('الاسم بالعربي'), { target: { value: 'محل الفجر' } });
+    fireEvent.change(await screen.findByLabelText('الاسم بالعربي'), {
+      target: { value: 'محل الفجر' },
+    });
     fireEvent.click(screen.getByText('احفظ'));
     expect(await screen.findByText('ده نفس الطرف؟')).toBeTruthy();
     expect(screen.getByText('محل الفجر', { selector: 'li' })).toBeTruthy();
     fireEvent.click(screen.getByText('لأ، ده مختلف. احفظه'));
     await waitFor(() => expect(bodies).toHaveLength(2));
     expect(bodies[1]).toMatchObject({ force: true });
+  });
+});
+
+describe('الكل in the active filter', () => {
+  it.each([
+    ['customers', <AdminPartiesRoute key="p" />, '/customers'],
+    ['items', <AdminItemsRoute key="i" />, '/item-bases'],
+  ])('the %s page asks for inactive records too', async (_name, page, path) => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        calls.push(url);
+        if (url.endsWith('/me')) return json(200, { id: 'u1' });
+        if (url.includes('/me/permissions') || url.includes('/categories')) return json(200, []);
+        if (url.includes('/meta/scopes')) return json(200, { factories: [], warehouses: [] });
+        return json(200, { items: [], total: 0, page: 1, pageSize: 50 });
+      }),
+    );
+    await authStore.loadUser(); // the lists wait for a signed-in user
+    render(wrap(page));
+    await waitFor(() => expect(calls.some((c) => c.includes(`${path}?`))).toBe(true));
+    expect(calls.find((c) => c.includes(`${path}?`))).toContain('active=all');
   });
 });
