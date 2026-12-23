@@ -25,11 +25,11 @@
     "test": "pnpm -r test"
   },
   "lint-staged": {
-    "*.{ts,tsx,cjs,js}": [
+    "{.eslintrc.cjs,{backend,frontend}/**/*.{ts,tsx,cjs,js}}": [
       "eslint --fix --max-warnings 0",
       "prettier --write"
     ],
-    "*.{json,md,yml,yaml,css,html,prisma}": [
+    "*.{json,md,yml,yaml,css,html}": [
       "prettier --write"
     ]
   },

@@ -10,13 +10,49 @@ Requirements: Node.js 20+ (developed on 22), pnpm 12, Docker.
 ```bash
 pnpm i
 pnpm db:up        # PostgreSQL 16 + Redis 7
-cp backend/.env.example backend/.env && cp frontend/.env.example frontend/.env   # first time only
+# first time only: create the two .env files and add the seed folder (see below)
 pnpm db:migrate
 pnpm db:seed
 pnpm dev          # API on :3000 (Swagger at /docs), web on :5173
 ```
 
 Open http://localhost:5173 (RTL, Arabic, shows API / DB / Redis status) and http://localhost:3000/docs.
+
+### Files that are not in this repository
+
+Env files and real business data are git-ignored. Get the data folders privately from the project owner.
+
+| Path                                                  | Needed for                                                                            |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `backend/.env`, `frontend/.env`                       | Running the app (create them as shown below)                                          |
+| `backend/prisma/seed/`                                | `pnpm db:seed`, `pnpm db:reset`, `pnpm typecheck`, backend e2e tests, some unit tests |
+| `docs/print-templates/samples/`, `preview/`           | `pnpm --filter backend print:check` and the print renderer unit test                  |
+| `docs/print-templates/from-app/`, `docs/paper-forms/` | Reference only                                                                        |
+
+`backend/.env` (the database values match `docker-compose.yml`):
+
+```dotenv
+DATABASE_URL=postgresql://almarakby:almarakby@localhost:5432/almarakby?schema=public
+REDIS_URL=redis://localhost:6379
+# At least 16 characters each. Generate each one with: openssl rand -hex 32
+JWT_ACCESS_SECRET=
+JWT_REFRESH_SECRET=
+PORT=3000
+TZ=Africa/Cairo
+# Comma-separated list of allowed browser origins
+CORS_ORIGIN=http://localhost:5173
+```
+
+`frontend/.env`:
+
+```dotenv
+VITE_API_URL=http://localhost:3000
+```
+
+If port 5432 is already in use, create a `.env` in the project root with another port, for example `POSTGRES_PORT=5434`,
+and use the same port in `DATABASE_URL` in `backend/.env`.
+
+Without the seed folder, skip `pnpm db:seed`. The app starts, but the database has no users, so nobody can log in.
 
 ### Demo accounts (DEMO ONLY)
 
@@ -31,7 +67,7 @@ Password for all of them: `Demo@1234`. **Never** seed these into a real environm
 | `keeper1` | أمين مخزن م1        | storekeeper         | F1    |
 | `keeper2` | أمين مخزن م2        | storekeeper         | F2    |
 | `acct`    | المحاسب             | accountant          | all   |
-| `mgamal`  | محمد جمال            | invoicing           | all   |
+| `mgamal`  | محمد جمال           | invoicing           | all   |
 
 Log in at http://localhost:5173/login. The sidebar shows only what the user's permissions allow.
 
@@ -48,7 +84,9 @@ Log in at http://localhost:5173/login. The sidebar shows only what the user's pe
 | `pnpm lint` / `typecheck` / `test` | ESLint (0 warnings allowed) / `tsc --noEmit` in both projects / Jest + Vitest. The backend e2e tests need `pnpm db:up`: they build a throwaway `almarakby_test` database and use Redis db 1 (the dev data is never touched). |
 | `pnpm format`                      | Prettier                                                                                                                                                                                                                     |
 
-A Husky pre-commit hook runs lint-staged (ESLint + Prettier on staged files).
+A Husky pre-commit hook runs lint-staged on staged files: ESLint + Prettier on backend and frontend code, Prettier on
+JSON, Markdown, YAML, CSS and HTML. It skips `schema.prisma` (Prettier has no Prisma plugin here; use
+`pnpm --filter backend exec prisma format`) and the scripts in `docs/print-templates/` (ignored by ESLint).
 
 ## Structure
 
@@ -211,22 +249,22 @@ Backend only so far (the admin screens come next). Every write is audited in its
 
 ### Endpoints added in Sprint 2
 
-| Endpoint | Permission |
-| --- | --- |
-| `GET /structure/tree` | logged in (filtered to scopes) |
-| `POST /factories` | super admin |
-| `PATCH /factories/:id`, `POST /factories/:id/(de)activate` | `warehouses.manage` (that factory) |
-| `POST /warehouses`, `PATCH /warehouses/:id`, `POST /warehouses/:id/(de)activate` | `warehouses.manage` (that factory) |
-| `POST /locations`, `PATCH /locations/:id`, `POST /locations/:id/(de)activate` | `warehouses.manage` or `items.edit_location` (that warehouse) |
-| `GET /categories`, `/units`, `/item-bases`, `/item-bases/:id`, `/items`, `/items/:id`, `/usage/:entity/:id` | logged in |
-| `POST/PATCH /categories`, `/units`, `/item-bases`, `POST /item-bases/:id/items`, `PATCH /items/:id`, `POST …/(de)activate` | `items.manage` |
-| `PUT /items/:id/min-levels` | `items.edit_min` (company-wide entry needs scope ALL) |
-| `PUT /items/:id/locations` | `items.edit_location` (each location's warehouse) |
-| `GET /customers`, `/suppliers`, `/workshops` (+ `/:id`) | logged in |
-| `POST/PATCH /customers`, `/suppliers`, `/workshops`, `POST …/(de)activate` | `parties.manage` |
-| `GET /currencies`, `/currencies/:code/history` | logged in |
-| `POST/PATCH /currencies`, `POST /currencies/:code/(de)activate`, `GET/PUT /settings` | `settings.manage` |
-| `GET /import/:type/template`, `POST /import/:type/validate`, `POST /import/:jobId/commit`, `GET /import/jobs` | `items.manage` (items) / `parties.manage` (parties) |
+| Endpoint                                                                                                                   | Permission                                                    |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `GET /structure/tree`                                                                                                      | logged in (filtered to scopes)                                |
+| `POST /factories`                                                                                                          | super admin                                                   |
+| `PATCH /factories/:id`, `POST /factories/:id/(de)activate`                                                                 | `warehouses.manage` (that factory)                            |
+| `POST /warehouses`, `PATCH /warehouses/:id`, `POST /warehouses/:id/(de)activate`                                           | `warehouses.manage` (that factory)                            |
+| `POST /locations`, `PATCH /locations/:id`, `POST /locations/:id/(de)activate`                                              | `warehouses.manage` or `items.edit_location` (that warehouse) |
+| `GET /categories`, `/units`, `/item-bases`, `/item-bases/:id`, `/items`, `/items/:id`, `/usage/:entity/:id`                | logged in                                                     |
+| `POST/PATCH /categories`, `/units`, `/item-bases`, `POST /item-bases/:id/items`, `PATCH /items/:id`, `POST …/(de)activate` | `items.manage`                                                |
+| `PUT /items/:id/min-levels`                                                                                                | `items.edit_min` (company-wide entry needs scope ALL)         |
+| `PUT /items/:id/locations`                                                                                                 | `items.edit_location` (each location's warehouse)             |
+| `GET /customers`, `/suppliers`, `/workshops` (+ `/:id`)                                                                    | logged in                                                     |
+| `POST/PATCH /customers`, `/suppliers`, `/workshops`, `POST …/(de)activate`                                                 | `parties.manage`                                              |
+| `GET /currencies`, `/currencies/:code/history`                                                                             | logged in                                                     |
+| `POST/PATCH /currencies`, `POST /currencies/:code/(de)activate`, `GET/PUT /settings`                                       | `settings.manage`                                             |
+| `GET /import/:type/template`, `POST /import/:type/validate`, `POST /import/:jobId/commit`, `GET /import/jobs`              | `items.manage` (items) / `parties.manage` (parties)           |
 
 ## Arabic and English names (Sprint 3, Part A, backend)
 
@@ -311,16 +349,17 @@ Migration `20261206090200_sprint3_opening_balance_labels`: `document_lines` and 
 `unit_cost_egp`; sequence `draft_doc_seq`.
 
 ### Opening balances (`modules/stock/opening-balance`)
+
 One `OPENING_BALANCE` document per warehouse in status `DRAFT`, filled by Excel uploads, posted once through `StockEngine`.
 
-| Endpoint | Permission |
-| --- | --- |
-| `GET /opening-balance/template?warehouseId=` (xlsx: sheets `Rolls`, `Quantities`, `Instructions`, `Items`; headers "عربي / English") | `stock.opening_balance` (that warehouse) |
-| `POST /opening-balance/upload?warehouseId=` (multipart `file`) → `{ accepted, totalRows, errors[] }` or `{ accepted: true, rowsAdded, draft }` | `stock.opening_balance` |
-| `GET /opening-balance[?warehouseId=]`, `GET /opening-balance/:id` | `stock.opening_balance` or `.post` (that warehouse) |
-| `DELETE /opening-balance/:id/lines/:lineId`, `DELETE …/lines/:lineId/rolls/:rollRowId` | `stock.opening_balance` |
-| `POST /opening-balance/:id/post` | `stock.opening_balance.post` |
-| `PATCH /warehouses/:id/live-from` `{ liveFrom: ISO \| null }` | `stock.opening_balance.post` (that warehouse) |
+| Endpoint                                                                                                                                       | Permission                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `GET /opening-balance/template?warehouseId=` (xlsx: sheets `Rolls`, `Quantities`, `Instructions`, `Items`; headers "عربي / English")           | `stock.opening_balance` (that warehouse)            |
+| `POST /opening-balance/upload?warehouseId=` (multipart `file`) → `{ accepted, totalRows, errors[] }` or `{ accepted: true, rowsAdded, draft }` | `stock.opening_balance`                             |
+| `GET /opening-balance[?warehouseId=]`, `GET /opening-balance/:id`                                                                              | `stock.opening_balance` or `.post` (that warehouse) |
+| `DELETE /opening-balance/:id/lines/:lineId`, `DELETE …/lines/:lineId/rolls/:rollRowId`                                                         | `stock.opening_balance`                             |
+| `POST /opening-balance/:id/post`                                                                                                               | `stock.opening_balance.post`                        |
+| `PATCH /warehouses/:id/live-from` `{ liveFrom: ISO \| null }`                                                                                  | `stock.opening_balance.post` (that warehouse)       |
 
 - **All-or-nothing per upload:** any error rejects the whole file (HTTP 200, `accepted: false`, errors as
   `{ sheet, row, column, columnAr, columnEn, messageAr, messageEn }`, nothing stored). Clean files are appended to the draft.
@@ -335,6 +374,7 @@ One `OPENING_BALANCE` document per warehouse in status `DRAFT`, filled by Excel 
   no number. Posting is refused when the warehouse's `liveFrom` has passed.
 
 ### Labels (`modules/labels`)
+
 `GET /labels/rolls?ids=a,b,c` and `GET /labels/document/:id` return a PDF, one label per page, size from the settings
 `labels.widthMm` × `labels.heightMm` (default 50 × 30). Permission `labels.print` in the scope of EVERY roll's warehouse (one
 roll out of scope refuses the request). One audit row per request with the roll codes. `LabelGenerator` is the interface;
@@ -343,18 +383,19 @@ roll out of scope refuses the request). One audit row per request with the roll 
 added as another provider of `LABEL_GENERATOR`.
 
 ### Read APIs (`modules/stock/stock-read.*`)
+
 All scoped (by the scopes of the endpoint's own key), every cost / value field is `@PriceField` (deleted from the response unless
 `prices.view` in that warehouse's scope; value totals only add up warehouses the caller may price).
 
-| Endpoint | Permission |
-| --- | --- |
-| `GET /stock?factoryId&warehouseId&categoryId&q&belowMin=true&groupBy=base&page&sort=code\|name\|balance\|rolls\|value&dir` → `{ items, total, page, pageSize, factoryValues[] }` | `stock.view` |
-| `GET /stock/summary` → `{ factoryValues[], belowMinCount, openRolls, openRollsLength, warehouses[] }` | `stock.view` |
-| `GET /stock/items/:id` → `{ item, balances[], locations[], minLevels[], openRolls[], movements[] }` | `stock.view` |
-| `GET /rolls?q&itemId&warehouseId&factoryId&status&remnant&owner=<customerId>\|none` | `rolls.view` |
-| `GET /rolls/by-code/:code` → `{ id, code }`, `GET /rolls/:id` (with `history[]`) | `rolls.view` |
-| `POST /rolls/:id/remnant` `{ on: boolean }` | `rolls.mark_remnant` (the roll's warehouse) |
-| `GET /moves?…&export=xlsx` | `stock.view` or `reports.view` (export also `export.excel`) |
+| Endpoint                                                                                                                                                                         | Permission                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `GET /stock?factoryId&warehouseId&categoryId&q&belowMin=true&groupBy=base&page&sort=code\|name\|balance\|rolls\|value&dir` → `{ items, total, page, pageSize, factoryValues[] }` | `stock.view`                                                |
+| `GET /stock/summary` → `{ factoryValues[], belowMinCount, openRolls, openRollsLength, warehouses[] }`                                                                            | `stock.view`                                                |
+| `GET /stock/items/:id` → `{ item, balances[], locations[], minLevels[], openRolls[], movements[] }`                                                                              | `stock.view`                                                |
+| `GET /rolls?q&itemId&warehouseId&factoryId&status&remnant&owner=<customerId>\|none`                                                                                              | `rolls.view`                                                |
+| `GET /rolls/by-code/:code` → `{ id, code }`, `GET /rolls/:id` (with `history[]`)                                                                                                 | `rolls.view`                                                |
+| `POST /rolls/:id/remnant` `{ on: boolean }`                                                                                                                                      | `rolls.mark_remnant` (the roll's warehouse)                 |
+| `GET /moves?…&export=xlsx`                                                                                                                                                       | `stock.view` or `reports.view` (export also `export.excel`) |
 
 Assumptions: customer material (owner set) is never company value and has no cost field; `GET /stock` leaves customer-material
 warehouses out unless one is chosen with `warehouseId`; `GET /rolls` does list them (with the owner customer). A row's `value`
@@ -368,7 +409,7 @@ Quantity opening lines remember their shelf as an item location. `PATCH /warehou
 Migration `20261206090300_sprint4_part0` (hand-written SQL, applied after the Sprint 3 one).
 
 - **0.1 Refresh token rotation grace window.** New setting `auth.refreshGraceSeconds` (default 30, 0–600,
-  writable). `AuthService.refresh` now tolerates a *second* use of an already-rotated-away refresh token within
+  writable). `AuthService.refresh` now tolerates a _second_ use of an already-rotated-away refresh token within
   the grace window as "two tabs racing", not theft: it walks forward through the replacement chain and returns a
   session for the live end of it, with an `auth.refresh_grace` audit row. Reuse after the grace window still revokes
   every session for the user (`auth.token_reuse`). The frontend adds a cross-tab single-flight refresh
@@ -406,10 +447,10 @@ Migration `20261206090300_sprint4_part0` (hand-written SQL, applied after the Sp
   quantity (`items.edit_min`, `DECIMAL_3`) and optional storage locations (`items.edit_location`), both checked
   **per row, scoped to that row's warehouse** — a row the caller can't touch in that warehouse is reported as a row
   error, never silently skipped, and is re-checked at commit time in case permissions changed meanwhile. Committing
-  locations replaces the item's locations *within that warehouse only*; other warehouses are untouched. The
+  locations replaces the item's locations _within that warehouse only_; other warehouses are untouched. The
   `Importer<P>` interface gained an optional `userCtx?: ImportUserCtx` parameter (identity + scoped `can()`) on
   `validate`/`commit`, used only by this importer; `ImportsService`'s per-type permission map changed from one key to
-  a list (`requireAny`), since this import's template/validate/commit are reachable by holding *either* key. The
+  a list (`requireAny`), since this import's template/validate/commit are reachable by holding _either_ key. The
   template's warehouse dropdown is filtered to warehouses the caller can see. Test: `import.e2e-spec.ts` ("(0.8)
   ITEM_WAREHOUSE_SETTINGS: ...").
 
@@ -424,6 +465,7 @@ a different user from the creator, no exceptions.
 
 **Endpoints** (`modules/receipts`), all under `@Authenticated()` or scoped via `AccessService` once the document's
 factory/warehouse is known:
+
 - `GET /receipts`, `GET /receipts/:id` — `stock.view` / `receipts.create` / `receipts.confirm` (any)
 - `POST /receipts`, `PATCH /receipts/:id` — `receipts.create`
 - `POST /receipts/:id/submit` — `receipts.create` (creator only)
@@ -433,6 +475,7 @@ factory/warehouse is known:
 - `POST /receipts/:id/attachments`, `GET /receipts/:id/attachments`, `GET /receipts/:id/pdf` — same as the read/create keys
 
 **Shared services**, all new and reused by later sprints:
+
 - `ApprovalService` (`modules/approvals`, `@Global()`): `request(tx, {documentId, docType, factoryId})`,
   `decide(tx, {approvalId, decision, reason})`, `listPendingFor(userId)`.
 - `NotificationService` (`modules/notifications`, `@Global()`): `notify(userIds, {type, documentId, titleAr, titleEn}, tx?)`,
@@ -526,7 +569,7 @@ in the paper form's own order: الصنف، الدسان، اللون، الكو
 side-by-side comparison with `docs/paper-forms/*.png`; the issue template exists now (titled "إذن صرف", with a
 "رقم أمر الشغل" meta row) with no real caller yet — Sprint 6 (transfers/issues to WIP) is expected to call
 `DocumentPdfService.render()` directly, the same way `ReceiptsService.pdf()` does.
-*How the two PDFs compare to the photos:* both are landscape A4 with the logo top-left, the legal name top-right,
+_How the two PDFs compare to the photos:_ both are landscape A4 with the logo top-left, the legal name top-right,
 the title centered and the system number top-right in large type (paper serial under it); the 8-column table
 matches the photographed form's column order (المتراج shows roll lengths joined with " / ", e.g. "40 / 41 / 46");
 no price column is ever rendered; two copy pages print per document, each labeled top-left. Compare them yourself
@@ -583,37 +626,37 @@ Schema (migrations `20261206090600_sprint5_foundation`, `20261206090700_sprint5_
 Pure function: `weights[size] = min(maxPerSize ?? 3, floor(stock[size] / targetSets))`;
 `setsBuilt = min over sizes with weight > 0 of floor(stock[size] / weight[size])` — this can
 legitimately **exceed** `targetSets` when a size's weight rounds down (worked example and 7 unit
-tests in `set-builder.spec.ts`). This is a ceiling on what the keeper *typed in*, not on what the
-*order* allows — `FinishedIssueService.create()` separately refuses (`OVER_REMAINING`) issuing more
+tests in `set-builder.spec.ts`). This is a ceiling on what the keeper _typed in_, not on what the
+_order_ allows — `FinishedIssueService.create()` separately refuses (`OVER_REMAINING`) issuing more
 sets/pieces than an order line has left, regardless of what the set builder proposed.
 
 **New endpoints and permission keys** (`@RequirePermission` key, or the key actually checked inside
 the service for routes marked `@Authenticated()` only):
 
-| Method & path | Permission key | Notes |
-| --- | --- | --- |
-| `POST /series` | `series.manage` (scope: factory) | opens a cutting series, optional plan |
-| `GET /series`, `GET /series/:id` | `series.reconcile` | detail includes `reconciliation[]` |
-| `PUT /series/:id/plan` | `series.manage` | replaces the plan |
-| `POST /series/:id/variances` | `series.reconcile` | 200, not 201 |
-| `POST /series/:id/close` | `series.reconcile` | 200; refuses on `UNEXPLAINED_DIFFERENCE` or any `STILL_IN_PRODUCTION` variance |
-| `POST /finished/receipts` | `finished.receive` (scope: factory+warehouse) | posts directly, no confirm step |
-| `GET /finished/receipts`, `GET /finished/receipts/:id` | `finished.receive` | |
-| `POST /finished/receipts/:id/reverse` | `receipts.reverse` | refused by StockEngine if any piece already issued |
-| `POST /finished/issues/propose` | `finished.issue` (scope: warehouse) | runs the set builder, no side effects |
-| `POST /finished/issues` | `finished.issue` (scope: factory+warehouse) | posts directly |
-| `GET /finished/issues`, `GET /finished/issues/:id` | `finished.issue` | |
-| `POST /finished/issues/:id/reverse` | `finished.issue` | refused once an invoice exists (unless that invoice is cancelled) |
-| `POST /orders` | `orders.create` | |
-| `GET /orders`, `GET /orders/:id`, `PATCH /orders/:id` | `orders.create` | PATCH refuses to drop a line's qty below what's already issued |
-| `POST /orders/:id/close`, `POST /orders/:id/cancel` | `orders.close` | cancel refused once anything is issued |
-| `GET /invoices/price-suggestion/:itemId/:customerId` | `sales.invoice` | `{unitPrice: string\|null}`; gated directly (bypasses the price-mask interceptor, which only masks fields on `make()`-built DTOs) |
-| `POST /invoices` | `sales.invoice` | one per issue (`issueDocumentId` unique); cancel-and-reinvoice reuses the same row/year/number |
-| `GET /invoices`, `GET /invoices/:id`, `GET /invoices/:id/pdf` | `sales.invoice` | |
-| `POST /invoices/:id/cancel` | `invoices.cancel` | |
-| `GET /admin/prices`, `POST /admin/prices` | `prices.set` | append-only price list, latest `effectiveFrom ≤ now` wins |
-| `GET /invoices/:id/delivery-note/pdf` | `delivery_note.print` | no price column |
-| `POST /invoices/:id/delivery-note/sign`, `/photo` | `delivery_note.print` | sign is idempotent-refusing (`ALREADY_SIGNED`); photo is JPEG/PNG ≤10MB |
+| Method & path                                                 | Permission key                                | Notes                                                                                                                             |
+| ------------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /series`                                                | `series.manage` (scope: factory)              | opens a cutting series, optional plan                                                                                             |
+| `GET /series`, `GET /series/:id`                              | `series.reconcile`                            | detail includes `reconciliation[]`                                                                                                |
+| `PUT /series/:id/plan`                                        | `series.manage`                               | replaces the plan                                                                                                                 |
+| `POST /series/:id/variances`                                  | `series.reconcile`                            | 200, not 201                                                                                                                      |
+| `POST /series/:id/close`                                      | `series.reconcile`                            | 200; refuses on `UNEXPLAINED_DIFFERENCE` or any `STILL_IN_PRODUCTION` variance                                                    |
+| `POST /finished/receipts`                                     | `finished.receive` (scope: factory+warehouse) | posts directly, no confirm step                                                                                                   |
+| `GET /finished/receipts`, `GET /finished/receipts/:id`        | `finished.receive`                            |                                                                                                                                   |
+| `POST /finished/receipts/:id/reverse`                         | `receipts.reverse`                            | refused by StockEngine if any piece already issued                                                                                |
+| `POST /finished/issues/propose`                               | `finished.issue` (scope: warehouse)           | runs the set builder, no side effects                                                                                             |
+| `POST /finished/issues`                                       | `finished.issue` (scope: factory+warehouse)   | posts directly                                                                                                                    |
+| `GET /finished/issues`, `GET /finished/issues/:id`            | `finished.issue`                              |                                                                                                                                   |
+| `POST /finished/issues/:id/reverse`                           | `finished.issue`                              | refused once an invoice exists (unless that invoice is cancelled)                                                                 |
+| `POST /orders`                                                | `orders.create`                               |                                                                                                                                   |
+| `GET /orders`, `GET /orders/:id`, `PATCH /orders/:id`         | `orders.create`                               | PATCH refuses to drop a line's qty below what's already issued                                                                    |
+| `POST /orders/:id/close`, `POST /orders/:id/cancel`           | `orders.close`                                | cancel refused once anything is issued                                                                                            |
+| `GET /invoices/price-suggestion/:itemId/:customerId`          | `sales.invoice`                               | `{unitPrice: string\|null}`; gated directly (bypasses the price-mask interceptor, which only masks fields on `make()`-built DTOs) |
+| `POST /invoices`                                              | `sales.invoice`                               | one per issue (`issueDocumentId` unique); cancel-and-reinvoice reuses the same row/year/number                                    |
+| `GET /invoices`, `GET /invoices/:id`, `GET /invoices/:id/pdf` | `sales.invoice`                               |                                                                                                                                   |
+| `POST /invoices/:id/cancel`                                   | `invoices.cancel`                             |                                                                                                                                   |
+| `GET /admin/prices`, `POST /admin/prices`                     | `prices.set`                                  | append-only price list, latest `effectiveFrom ≤ now` wins                                                                         |
+| `GET /invoices/:id/delivery-note/pdf`                         | `delivery_note.print`                         | no price column                                                                                                                   |
+| `POST /invoices/:id/delivery-note/sign`, `/photo`             | `delivery_note.print`                         | sign is idempotent-refusing (`ALREADY_SIGNED`); photo is JPEG/PNG ≤10MB                                                           |
 
 **Seed** (idempotent, through the real services where the action has one — same convention as
 `receipts.ts`): `prisma/seed/finished-catalog.ts` adds one demo style-color with real size SKUs
@@ -639,19 +682,19 @@ reconciliation screen has something to show), opens one backlog order per named 
 
 ### Acceptance checklist (Sprint 5)
 
-| # | Item | Status |
-| - | --- | --- |
-| 1 | Schema/migrations for series, orders, invoices, prices, designs | **Done** — both migrations exist and are committed; **application to a running DB is blocked on Docker** (the local daemon has been unreachable all session), not skipped |
-| 2 | Finished-goods issue + set-builder API (Section 4) | **Done** |
-| 3 | Invoices, pricing, amount-in-words (Section 5) | **Done** |
-| 4 | Delivery note (Section 6) | **Done** |
-| 5 | Frontend screens (Section 7) | **Done** (see Assumptions for the screens treated as covered by an existing one rather than built separately) |
-| 6 | Seed data, idempotent, through real services (Section 8) | **Done** (written); **execution blocked on Docker** |
-| 7 | Unit test suite | **Done and passing** — 213/213 across 22 suites (`npx jest --selectProjects unit`) |
-| 8 | e2e test suite (incl. the new `finished-goods.e2e-spec.ts`) | **Written, hand-traced against the real service code, not run — blocked on Docker** |
-| 9 | Fabric codes | **Done, pre-existing** — `fabric-code.spec.ts` already covers digit-growth and legacy round-trips; no gap found |
-| 10 | Design registry, unknown-stock reclassification, weight-based receiving | **Not done** — schema groundwork only (e.g. the `Design` model, the `stock.reclassify` permission key), no service/controller for any of the three exists yet; nothing was fabricated to look tested. Scoping and building these is Sprint 6 work (see Suggestions) |
-| 11 | Typecheck / lint on everything touched | **Done and passing** — `tsc --noEmit` clean, `eslint` clean |
+| #   | Item                                                                    | Status                                                                                                                                                                                                                                                              |
+| --- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Schema/migrations for series, orders, invoices, prices, designs         | **Done** — both migrations exist and are committed; **application to a running DB is blocked on Docker** (the local daemon has been unreachable all session), not skipped                                                                                           |
+| 2   | Finished-goods issue + set-builder API (Section 4)                      | **Done**                                                                                                                                                                                                                                                            |
+| 3   | Invoices, pricing, amount-in-words (Section 5)                          | **Done**                                                                                                                                                                                                                                                            |
+| 4   | Delivery note (Section 6)                                               | **Done**                                                                                                                                                                                                                                                            |
+| 5   | Frontend screens (Section 7)                                            | **Done** (see Assumptions for the screens treated as covered by an existing one rather than built separately)                                                                                                                                                       |
+| 6   | Seed data, idempotent, through real services (Section 8)                | **Done** (written); **execution blocked on Docker**                                                                                                                                                                                                                 |
+| 7   | Unit test suite                                                         | **Done and passing** — 213/213 across 22 suites (`npx jest --selectProjects unit`)                                                                                                                                                                                  |
+| 8   | e2e test suite (incl. the new `finished-goods.e2e-spec.ts`)             | **Written, hand-traced against the real service code, not run — blocked on Docker**                                                                                                                                                                                 |
+| 9   | Fabric codes                                                            | **Done, pre-existing** — `fabric-code.spec.ts` already covers digit-growth and legacy round-trips; no gap found                                                                                                                                                     |
+| 10  | Design registry, unknown-stock reclassification, weight-based receiving | **Not done** — schema groundwork only (e.g. the `Design` model, the `stock.reclassify` permission key), no service/controller for any of the three exists yet; nothing was fabricated to look tested. Scoping and building these is Sprint 6 work (see Suggestions) |
+| 11  | Typecheck / lint on everything touched                                  | **Done and passing** — `tsc --noEmit` clean, `eslint` clean                                                                                                                                                                                                         |
 
 ### Suggestions for Sprint 6
 
@@ -681,13 +724,13 @@ the `FABRIC_ISSUE`/`CUTTING_RETURN` document types and `FabricIssueKind` enum, `
 
 **New endpoints and permission keys:**
 
-| Endpoint | Permission key |
-| --- | --- |
-| `GET/POST /customer-fabric-orders`, `GET /customer-fabric-orders/:id`, `POST /customer-fabric-orders/:id/close` | `fabric_orders.manage` |
-| `GET/POST /fabric-issues`, `GET /fabric-issues/:id`, `POST /fabric-issues/:id/decide`, `POST /fabric-issues/:id/reverse` | `fabric.issue` (create/read/reverse), `fabric.issue.approve` (decide) |
-| `POST /cutting-returns`, `GET/POST /cutting-returns/:id`, `POST /cutting-returns/:id/reverse` | `fabric.return_from_cutting` |
-| `GET/POST /supplier-returns/:id`, `POST /supplier-returns/:id/decide` | `supplier_returns.create` (create/read), `supplier_returns.approve` (decide) |
-| `GET/POST /transfers`, `GET /transfers/:id`, `POST /transfers/:id/decide`, `/send`, `/receive`, `/resolve` | `transfers.create`, `transfers.send`, `transfers.receive`, `transfers.decide_diff` (all pre-existing keys, reused) |
+| Endpoint                                                                                                                 | Permission key                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `GET/POST /customer-fabric-orders`, `GET /customer-fabric-orders/:id`, `POST /customer-fabric-orders/:id/close`          | `fabric_orders.manage`                                                                                             |
+| `GET/POST /fabric-issues`, `GET /fabric-issues/:id`, `POST /fabric-issues/:id/decide`, `POST /fabric-issues/:id/reverse` | `fabric.issue` (create/read/reverse), `fabric.issue.approve` (decide)                                              |
+| `POST /cutting-returns`, `GET/POST /cutting-returns/:id`, `POST /cutting-returns/:id/reverse`                            | `fabric.return_from_cutting`                                                                                       |
+| `GET/POST /supplier-returns/:id`, `POST /supplier-returns/:id/decide`                                                    | `supplier_returns.create` (create/read), `supplier_returns.approve` (decide)                                       |
+| `GET/POST /transfers`, `GET /transfers/:id`, `POST /transfers/:id/decide`, `/send`, `/receive`, `/resolve`               | `transfers.create`, `transfers.send`, `transfers.receive`, `transfers.decide_diff` (all pre-existing keys, reused) |
 
 ### Tests added
 
@@ -704,21 +747,21 @@ purpose to test the detector itself).
 
 ### Acceptance checklist (Sprint 6)
 
-| # | Item | Status |
-| - | --- | --- |
-| 1 | Schema/migration (customer fabric orders, fabric issue kinds, cutting return, transfer/supplier-return fields) | **Done** — migration applied cleanly to the dev DB |
-| 2 | Customer fabric orders (Section 2) | **Done** — backend only |
-| 3 | Fabric issue, all four kinds (Section 3) | **Done** — backend only |
-| 4 | Leftovers back from cutting + series-close gating (Section 4) | **Done** — backend only |
-| 5 | Fabric sold by the meter, invoice integration (Section 5) | **Not done** — `SalesInvoiceLine` has no meters-alongside-pieces support; the `SOLD` fabric issue posts stock but is never invoiced |
-| 6 | Outside makers follow-up screen (Section 6) | **Not done** — frontend only; the issue leg (data) already exists |
-| 7 | Transfers between Warraq and Shubra (Section 7) | **Done** — reused the pre-existing, previously-uncalled `StockEngine.startTransit`/`endTransit` |
-| 8 | Supplier returns (Section 8) | **Done** |
-| 9 | Dashboard and stock screens (Section 9) | **Not done** — frontend |
-| 10 | Seed data, idempotent, through real services (Section 10) | **Done** — `prisma/seed/fabric-flow.ts`, run and verified against the dev DB |
-| 11 | Unit test suite | **Done and passing** — 217/217 across 22 suites |
-| 12 | e2e test suite | **Done and passing** — 184/184 across 20 suites |
-| 13 | Typecheck / lint on everything touched | **Done and passing** — `tsc --noEmit` clean, `eslint` clean on the whole backend |
+| #   | Item                                                                                                           | Status                                                                                                                              |
+| --- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Schema/migration (customer fabric orders, fabric issue kinds, cutting return, transfer/supplier-return fields) | **Done** — migration applied cleanly to the dev DB                                                                                  |
+| 2   | Customer fabric orders (Section 2)                                                                             | **Done** — backend only                                                                                                             |
+| 3   | Fabric issue, all four kinds (Section 3)                                                                       | **Done** — backend only                                                                                                             |
+| 4   | Leftovers back from cutting + series-close gating (Section 4)                                                  | **Done** — backend only                                                                                                             |
+| 5   | Fabric sold by the meter, invoice integration (Section 5)                                                      | **Not done** — `SalesInvoiceLine` has no meters-alongside-pieces support; the `SOLD` fabric issue posts stock but is never invoiced |
+| 6   | Outside makers follow-up screen (Section 6)                                                                    | **Not done** — frontend only; the issue leg (data) already exists                                                                   |
+| 7   | Transfers between Warraq and Shubra (Section 7)                                                                | **Done** — reused the pre-existing, previously-uncalled `StockEngine.startTransit`/`endTransit`                                     |
+| 8   | Supplier returns (Section 8)                                                                                   | **Done**                                                                                                                            |
+| 9   | Dashboard and stock screens (Section 9)                                                                        | **Not done** — frontend                                                                                                             |
+| 10  | Seed data, idempotent, through real services (Section 10)                                                      | **Done** — `prisma/seed/fabric-flow.ts`, run and verified against the dev DB                                                        |
+| 11  | Unit test suite                                                                                                | **Done and passing** — 217/217 across 22 suites                                                                                     |
+| 12  | e2e test suite                                                                                                 | **Done and passing** — 184/184 across 20 suites                                                                                     |
+| 13  | Typecheck / lint on everything touched                                                                         | **Done and passing** — `tsc --noEmit` clean, `eslint` clean on the whole backend                                                    |
 
 ### Suggestions for Sprint 7
 
@@ -788,7 +831,7 @@ purpose to test the detector itself).
   matches) in memory rather than ranking the whole table in SQL, since the rank (own text vs. base-only) isn't a
   column; 500 is well above any real result set today, but a warehouse with very large/ambiguous catalogs could in
   principle lose low-ranked matches past that cut-off. The refresh-grace race is treated as benign only when the
-  token presented is the *immediately preceding* one in the chain (one rotation back, walked forward); anything
+  token presented is the _immediately preceding_ one in the chain (one rotation back, walked forward); anything
   older is theft, same as before 0.1. Audit checkpoints are saved even when a run finds a difference (as far as the
   known-good prefix goes), on the view that a saved checkpoint that reflects reality is more useful operationally
   than refusing to checkpoint at all — a nightly job still surfaces the failure via the super-admin notification.
@@ -835,7 +878,7 @@ purpose to test the detector itself).
   a second one, since `issueDocumentId` is `@unique` ("exactly one invoice per issue" is a schema-level rule, not
   just a service check). The delivery note is state on the invoice (`deliveryNoteSignedAt`/`Photo`), not a separate
   document type, since it never has its own number or independent lifecycle. `GET
-  /invoices/price-suggestion/:itemId/:customerId` is gated directly by `sales.invoice` rather than relying on the
+/invoices/price-suggestion/:itemId/:customerId` is gated directly by `sales.invoice` rather than relying on the
   price-mask interceptor, because that interceptor only strips `@PriceField()` properties from objects built
   through `make()`, and this endpoint returns a plain `{unitPrice}` literal. PIECES-unit order lines track only an
   aggregate `piecesIssued`/`qtyPiecesBySize`, not a pending per-size breakdown — a size that's been fully issued
@@ -878,7 +921,7 @@ purpose to test the detector itself).
   transfers, supplier returns) — consistent with this sprint being backend-only. The unknown-stock reclassification
   and weight-based-receiving gaps flagged at the end of Sprint 5 are still open. `TransfersService.receive()`
   originally scoped its `transfers.receive` check to the transfer document's own (source) factory, which meant the
-  *destination* factory's manager — the one actually confirming the goods arrived — could never pass the check;
+  _destination_ factory's manager — the one actually confirming the goods arrived — could never pass the check;
   fixed to scope by the destination warehouse's factory instead. Section 10's seed data
   (`prisma/seed/fabric-flow.ts`, run from `seed-demo-receipts.run.ts` like the other real-service seeds) covers a
   customer fabric order for customer 02 (received 5000m, 4000m cut, 1000m left on the roll — the task spec's exact
@@ -939,9 +982,9 @@ purpose to test the detector itself).
     there with `page.goto('file://…')` instead, exactly like the reference `render.js` already does.
   - Puppeteer 26 is ESM-only. A dynamic `import('puppeteer')` from this CommonJS-compiled class works fine
     under `tsx` (used by `print:check`) but is unreliable under Jest: in a single `--runInBand` run covering
-    multiple e2e spec files, the *first* file to trigger the import "wins" the VM's dynamic-import callback,
+    multiple e2e spec files, the _first_ file to trigger the import "wins" the VM's dynamic-import callback,
     and every later file's attempt throws `"You are trying to import a file after the Jest environment has
-    been torn down"` — regardless of which file is actually running, and regardless of whether that first
+been torn down"` — regardless of which file is actually running, and regardless of whether that first
     file (`labels.e2e-spec.ts`, which never touches Puppeteer) has anything to do with printing. Rather than
     patch around Jest's VM sandboxing (`--experimental-vm-modules` unblocks the single-file case but not this
     cross-file one), `HtmlPdfRenderer.renderPdf()` now shells out to `assets/print/render-worker.mjs`, a
@@ -955,7 +998,7 @@ purpose to test the detector itself).
   - Also fixed while cross-referencing the new pack against existing code (all three pre-dated this session,
     unrelated to the Puppeteer rewrite): `print-copies.ts`'s and `settings.service.ts`'s default second-copy
     label baked in the literally-forbidden `"صورة - أ. محمد جمال"` text; `company.legalNameAr/legalNameEn/
-    brandLine` defaults were the old `ADAM'S`/`"Adam's Ready-Made Garments"` wording, not `"المراكبي"`/
+brandLine` defaults were the old `ADAM'S`/`"Adam's Ready-Made Garments"` wording, not `"المراكبي"`/
     `"ELMARAKBY"` as every sample in the new pack uses; `print.copies.DELIVERY_NOTE`'s default had both the
     wrong labels and the wrong order. All three are fixed in both `settings.service.ts` and
     `prisma/seed/settings.ts`.
