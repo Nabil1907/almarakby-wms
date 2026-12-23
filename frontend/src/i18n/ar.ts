@@ -735,6 +735,7 @@ export const ar = {
       companyName: 'اسم الشركة',
       taxId: 'الرقم الضريبي',
       register: 'السجل التجاري',
+      customerAccounts: 'شغّل حسابات العملاء والمدفوعات',
       printHeaders: 'سطر أعلى المستندات لكل مصنع',
     },
     import: {

@@ -27,7 +27,7 @@ export interface AccountEntry {
 export class AccountRepository extends BaseRepository {
   /** Every line of the accounts of these parties, oldest first. */
   findEntries(side: AccountSide, partyId?: string): Promise<AccountEntry[]> {
-    const lines = side === 'suppliers' ? this.supplierLines() : this.supplierLines();
+    const lines = side === 'suppliers' ? this.supplierLines() : this.customerLines();
     return this.db.$queryRaw<AccountEntry[]>`
       SELECT * FROM (${lines} UNION ALL ${this.payments(side)}) e
        ${partyId ? Prisma.sql`WHERE e."partyId" = ${partyId}::uuid` : Prisma.empty}
@@ -84,6 +84,37 @@ export class AccountRepository extends BaseRepository {
         LEFT JOIN receipt_price_lines pl ON pl.receipt_price_id = rp.id AND pl.item_id = m.item_id
        WHERE d.type = 'SUPPLIER_RETURN' AND d.status = 'POSTED' AND d.supplier_id IS NOT NULL AND d.customer_id IS NULL
        GROUP BY d.id, f.code, rp.currency_code, rp.exchange_rate`;
+  }
+
+  /**
+   * An invoice is owed in full. What the customer brought back is credited at the price of the invoice of the
+   * goods it was sold with; the invoice itself never changes. Goods that were not invoiced have no price yet.
+   */
+  private customerLines() {
+    return Prisma.sql`
+      SELECT inv.customer_id AS "partyId", inv.id, 'INVOICE' AS "kind", inv.date AS "at",
+             f.code AS "factoryCode", inv.year, inv.number, NULL::text AS "reference", NULL::text AS "note", NULL::text AS "method",
+             'EGP' AS "currencyCode", 1::numeric AS "exchangeRate",
+             (SELECT SUM(l.line_total) FROM sales_invoice_lines l WHERE l.sales_invoice_id = inv.id) AS "amount"
+        FROM sales_invoices inv JOIN documents issue ON issue.id = inv.issue_document_id JOIN factories f ON f.id = issue.factory_id
+       WHERE inv.status <> 'CANCELLED'
+      UNION ALL
+      SELECT d.customer_id, d.id, 'CUSTOMER_RETURN', COALESCE(d.posted_at, d.created_at),
+             f.code, d.year, d.number, NULL, d.notes, NULL, 'EGP', 1,
+             CASE WHEN BOOL_AND(sold.price IS NOT NULL) THEN -ROUND(SUM(m.qty * sold.price), 2) END
+        FROM documents d JOIN factories f ON f.id = d.factory_id
+        JOIN stock_movements m ON m.document_id = d.id AND m.movement_type = 'RETURN_IN'
+        JOIN items i ON i.id = m.item_id
+        LEFT JOIN document_lines line ON line.id = m.document_line_id
+        LEFT JOIN document_lines source ON source.id = line.source_line_id
+        LEFT JOIN LATERAL (
+          SELECT SUM(l.line_total) / NULLIF(SUM(COALESCE(l.pieces, l.qty)), 0) AS price
+            FROM sales_invoices inv JOIN sales_invoice_lines l ON l.sales_invoice_id = inv.id
+           WHERE inv.issue_document_id = source.document_id AND inv.status <> 'CANCELLED'
+             AND l.item_id IN (i.id, i.parent_item_id)
+        ) sold ON TRUE
+       WHERE d.type = 'CUSTOMER_RETURN' AND d.status = 'POSTED' AND d.customer_id IS NOT NULL
+       GROUP BY d.id, f.code`;
   }
 
   findParties(side: AccountSide) {

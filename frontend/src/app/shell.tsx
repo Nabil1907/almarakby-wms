@@ -10,8 +10,9 @@ import { LangSwitch } from '../components/lang-switch';
 import { NotificationBell } from '../components/notification-bell';
 import { RollScanProvider, ScanBox } from '../components/roll-scan';
 import { useName } from '../lib/name';
+import { useAccountFeatures } from '../lib/accounts';
 import { isActive, visibleNav, type NavEntry } from '../lib/nav';
-import { useAnyPermission, usePermissions, useScopes } from '../lib/permissions';
+import { useAnyPermission, usePermission, usePermissions, useScopes } from '../lib/permissions';
 import { useThemeMode, type ThemeMode } from '../lib/theme-mode';
 import { queryClient } from './providers';
 
@@ -37,7 +38,11 @@ function useFactoryLabel(): string {
   return name(scopes?.factories.find((f) => f.id === [...factoryIds][0])) || S.ds.allFactories;
 }
 
-const THEME_ICON: Record<ThemeMode, typeof IconSun> = { system: IconDeviceDesktop, light: IconSun, dark: IconMoon };
+const THEME_ICON: Record<ThemeMode, typeof IconSun> = {
+  system: IconDeviceDesktop,
+  light: IconSun,
+  dark: IconMoon,
+};
 const NEXT: Record<ThemeMode, ThemeMode> = { system: 'light', light: 'dark', dark: 'system' };
 
 /** The app shell (.app / .side / .topbar): sidebar on the inline-start side, off-canvas under 900px. */
@@ -72,80 +77,91 @@ export function Shell({
     queryClient.clear();
     navigate('/login', { replace: true });
   };
-  const items = visibleNav(nav, permissions);
+  const mayAccounts = usePermission('customer_accounts.view');
+  const { data: features } = useAccountFeatures(mayAccounts);
+  const items = visibleNav(nav, permissions, { customerAccounts: features?.customers });
   const ThemeIcon = THEME_ICON[mode];
 
   return (
     <RollScanProvider>
-    <div className={`ds-app${open ? ' navopen' : ''}`}>
-      <aside className="ds-side" aria-label={S.ds.menu}>
-        <div className="ds-brand">
-          <BrandLogo kind="shield" on="dark-bg" height={32} />
-          <b>{S.ds.brand}</b>
-          <small>{sub ?? factoryLabel}</small>
-        </div>
-        <nav>
-          {items.map((e, i) =>
-            e === 'sep' ? (
-              <hr key={`s${i}`} />
-            ) : (
-              <Link key={e.key} to={e.to} className={`ds-nv${isActive(e, location.pathname) ? ' on' : ''}`}>
-                <span className="ic">
-                  <e.icon size={20} aria-hidden />
-                </span>
-                <span className="tx">{e.label}</span>
-                {!!badges[e.key] && <span className="ds-badge">{badges[e.key]}</span>}
-              </Link>
-            ),
-          )}
-          {switchTo && canSwitch && (
-            <>
-              <hr />
-              <Link to={switchTo.to} className="ds-nv">
-                <span className="tx">{switchTo.label}</span>
-              </Link>
-            </>
-          )}
-        </nav>
-        <div className="ds-me">
-          <span className="ds-ava" aria-hidden>
-            {name(user)[0]}
-          </span>
-          <div>
-            <b>{name(user)}</b>
-            <small>{user?.username}</small>
+      <div className={`ds-app${open ? ' navopen' : ''}`}>
+        <aside className="ds-side" aria-label={S.ds.menu}>
+          <div className="ds-brand">
+            <BrandLogo kind="shield" on="dark-bg" height={32} />
+            <b>{S.ds.brand}</b>
+            <small>{sub ?? factoryLabel}</small>
           </div>
-          <button
-            type="button"
-            className="ds-btn ghost sm inv"
-            onClick={() => setMode(NEXT[mode])}
-            aria-label={`${S.ds.themeLabel}: ${S.ds.theme[mode]}`}
-            title={`${S.ds.themeLabel}: ${S.ds.theme[mode]}`}
-          >
-            <ThemeIcon size={16} />
-          </button>
-          <button type="button" className="ds-btn ghost sm inv" onClick={logout}>
-            <IconLogout size={16} aria-hidden /> {S.ds.exit}
-          </button>
+          <nav>
+            {items.map((e, i) =>
+              e === 'sep' ? (
+                <hr key={`s${i}`} />
+              ) : (
+                <Link
+                  key={e.key}
+                  to={e.to}
+                  className={`ds-nv${isActive(e, location.pathname) ? ' on' : ''}`}
+                >
+                  <span className="ic">
+                    <e.icon size={20} aria-hidden />
+                  </span>
+                  <span className="tx">{e.label}</span>
+                  {!!badges[e.key] && <span className="ds-badge">{badges[e.key]}</span>}
+                </Link>
+              ),
+            )}
+            {switchTo && canSwitch && (
+              <>
+                <hr />
+                <Link to={switchTo.to} className="ds-nv">
+                  <span className="tx">{switchTo.label}</span>
+                </Link>
+              </>
+            )}
+          </nav>
+          <div className="ds-me">
+            <span className="ds-ava" aria-hidden>
+              {name(user)[0]}
+            </span>
+            <div>
+              <b>{name(user)}</b>
+              <small>{user?.username}</small>
+            </div>
+            <button
+              type="button"
+              className="ds-btn ghost sm inv"
+              onClick={() => setMode(NEXT[mode])}
+              aria-label={`${S.ds.themeLabel}: ${S.ds.theme[mode]}`}
+              title={`${S.ds.themeLabel}: ${S.ds.theme[mode]}`}
+            >
+              <ThemeIcon size={16} />
+            </button>
+            <button type="button" className="ds-btn ghost sm inv" onClick={logout}>
+              <IconLogout size={16} aria-hidden /> {S.ds.exit}
+            </button>
+          </div>
+        </aside>
+        <div className="ds-scrim" onClick={() => setOpen(false)} />
+        <div className="ds-main">
+          <div className="ds-topbar">
+            <button
+              type="button"
+              className="ds-btn ghost sm ds-menu"
+              onClick={() => setOpen((v) => !v)}
+              aria-label={S.ds.menu}
+            >
+              <IconMenu2 size={18} />
+            </button>
+            <span className="ds-sync on">● {S.ds.synced}</span>
+            <ScanBox />
+            <NotificationBell />
+            <LangSwitch />
+            <span className="today">{formatDate(new Date())}</span>
+          </div>
+          <main className="ds-content">
+            <Outlet />
+          </main>
         </div>
-      </aside>
-      <div className="ds-scrim" onClick={() => setOpen(false)} />
-      <div className="ds-main">
-        <div className="ds-topbar">
-          <button type="button" className="ds-btn ghost sm ds-menu" onClick={() => setOpen((v) => !v)} aria-label={S.ds.menu}>
-            <IconMenu2 size={18} />
-          </button>
-          <span className="ds-sync on">● {S.ds.synced}</span>
-          <ScanBox />
-          <NotificationBell />
-          <LangSwitch />
-          <span className="today">{formatDate(new Date())}</span>
-        </div>
-        <main className="ds-content">
-          <Outlet />
-        </main>
       </div>
-    </div>
     </RollScanProvider>
   );
 }

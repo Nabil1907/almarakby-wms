@@ -7,8 +7,10 @@ import type { PermissionKey } from '../../common/permissions';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
+import { formatGlobalDocNo } from '../documents/numbering/global-numbering.service';
 import { AccessService } from '../rbac/access.service';
 import { CurrencyRepository } from '../settings/currency.repository';
+import { SettingsService } from '../settings/settings.service';
 import { formatDocNo } from '../../common/document-number';
 import { D, money } from '../stock/stock-view';
 import { AccountRepository, type AccountEntry, type AccountSide } from './account.repository';
@@ -17,11 +19,11 @@ import type { CreatePaymentDto } from './accounts.dto';
 const BASE_CURRENCY = 'EGP';
 const KEYS: Record<AccountSide, { view: PermissionKey; pay: PermissionKey }> = {
   suppliers: { view: 'supplier_accounts.view', pay: 'supplier_accounts.pay' },
-  customers: { view: 'supplier_accounts.view', pay: 'supplier_accounts.pay' },
+  customers: { view: 'customer_accounts.view', pay: 'customer_accounts.pay' },
 };
 
 /**
- * حسابات الموردين: what is owed is worked out every time from the priced receipts, the returns and the
+ * حسابات الموردين وحسابات العملاء: what is owed is worked out every time from the priced receipts or invoices, the returns and the
  * payments, one balance for each currency, so it can never disagree with them.
  * One party may deal with every factory, so the accounts need the permission for the whole company.
  */
@@ -34,11 +36,28 @@ export class AccountsService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
+    private readonly settings: SettingsService,
   ) {}
+
+  /** Which accounts are switched on; customers wait for the owner to choose their rules. */
+  async features() {
+    return { customers: (await this.settings.getAll())['customerAccounts.enabled'] };
+  }
+
+  private async allow(side: AccountSide, what: 'view' | 'pay') {
+    await this.access.requireAllScope(KEYS[side][what]);
+    if (side === 'customers' && !(await this.features()).customers)
+      throw conflict(
+        'CUSTOMER_ACCOUNTS_OFF',
+        'حسابات العملاء مقفولة من الإعدادات',
+        undefined,
+        'Customer accounts are switched off in the settings',
+      );
+  }
 
   /** Everyone with something in their account, the ones owed most first. */
   async list(side: AccountSide, q?: string) {
-    await this.access.requireAllScope(KEYS[side].view);
+    await this.allow(side, 'view');
     const [parties, entries] = await Promise.all([
       this.accounts.findParties(side),
       this.accounts.findEntries(side),
@@ -67,7 +86,7 @@ export class AccountsService {
   }
 
   async statement(side: AccountSide, partyId: string) {
-    await this.access.requireAllScope(KEYS[side].view);
+    await this.allow(side, 'view');
     const party = await this.partyOf(side, partyId);
     const entries = await this.accounts.findEntries(side, partyId);
     const running = new Map<string, Decimal>();
@@ -78,10 +97,7 @@ export class AccountsService {
         id: e.id,
         kind: e.kind,
         at: e.at,
-        docNo:
-          e.year && e.number && e.factoryCode
-            ? formatDocNo(e.factoryCode, e.kind as never, e.year, e.number)
-            : null,
+        docNo: docNoOf(e),
         reference: e.reference,
         note: e.note,
         method: e.method,
@@ -119,7 +135,7 @@ export class AccountsService {
 
   async pay(side: AccountSide, partyId: string, dto: CreatePaymentDto) {
     const userId = this.ctx.requireUserId();
-    await this.access.requireAllScope(KEYS[side].pay);
+    await this.allow(side, 'pay');
     await this.partyOf(side, partyId);
     if (D(dto.amount).lte(0))
       throw badRequest(
@@ -137,6 +153,13 @@ export class AccountsService {
         'تاريخ الدفعة لسه مجاش',
         undefined,
         'The payment date is in the future',
+      );
+    if (side === 'customers' && dto.currencyCode !== BASE_CURRENCY)
+      throw badRequest(
+        'POUNDS_ONLY',
+        'حساب العميل بالجنيه بس',
+        undefined,
+        'Customer accounts are in EGP only',
       );
     const exchangeRate = await this.rateOf(dto);
     const owner = side === 'suppliers' ? { supplierId: partyId } : { customerId: partyId };
@@ -195,7 +218,7 @@ export class AccountsService {
   /** A payment recorded by mistake is cancelled with a reason; it leaves the balance and stays readable. */
   async cancel(side: AccountSide, id: string, reason: string) {
     const userId = this.ctx.requireUserId();
-    await this.access.requireAllScope(KEYS[side].pay);
+    await this.allow(side, 'pay');
     return this.tx.run(async () => {
       const before = await this.accounts.findPayment(id);
       if (!before || !(side === 'suppliers' ? before.supplierId : before.customerId))
@@ -218,6 +241,14 @@ export class AccountsService {
       return { id };
     });
   }
+}
+
+function docNoOf({ kind, factoryCode, year, number }: AccountEntry): string | null {
+  if (!year || !number || !factoryCode) return null;
+  // Invoices have one numbering for all factories.
+  return kind === 'INVOICE'
+    ? formatGlobalDocNo('I', year, number)
+    : formatDocNo(factoryCode, kind as never, year, number);
 }
 
 /** One balance a currency: they are never added together. A currency that is settled stays, at zero. */

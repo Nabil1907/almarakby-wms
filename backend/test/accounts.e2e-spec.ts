@@ -172,4 +172,131 @@ describe('supplier accounts (e2e)', () => {
       }).expect(403);
     }
   });
+
+  describe('customer accounts', () => {
+    const turn = (on: boolean) =>
+      h.prisma.setting.upsert({
+        where: { key: 'customerAccounts.enabled' },
+        create: { key: 'customerAccounts.enabled', value: on },
+        update: { value: on },
+      });
+    const account = async (id: string) =>
+      (await get('acct', `/accounts/customers/${id}`).expect(200)).body;
+    afterAll(() => turn(false));
+
+    /** 10 m of fabric sold at 100 a metre and invoiced. */
+    async function sale(customerId: string, invoiced = true) {
+      const item = await w.item('fabric');
+      const wh = await w.warehouse('FABRIC', undefined, randomUUID().slice(0, 5));
+      const issue = await w.doc('FABRIC_ISSUE', new Date());
+      await h.prisma.document.update({ where: { id: issue.id }, data: { customerId } });
+      const line = await h.prisma.documentLine.create({
+        data: { documentId: issue.id, lineNo: 1, itemId: item.id, qtyActual: 10 },
+      });
+      const invoice = invoiced
+        ? await h.prisma.salesInvoice.create({
+            data: {
+              year: issue.year,
+              number: issue.number,
+              issueDocumentId: issue.id,
+              customerId,
+              status: 'POSTED',
+              createdById: w.userId,
+              lines: {
+                create: { lineNo: 1, itemId: item.id, qty: 10, unitPrice: 100, lineTotal: 1000 },
+              },
+            },
+          })
+        : null;
+      return { item, wh, line, invoice };
+    }
+    async function bringBack(customerId: string, s: Awaited<ReturnType<typeof sale>>, qty: string) {
+      const doc = await w.doc('CUSTOMER_RETURN', new Date());
+      await h.prisma.document.update({ where: { id: doc.id }, data: { customerId } });
+      const line = await h.prisma.documentLine.create({
+        data: { documentId: doc.id, lineNo: 1, itemId: s.item.id, sourceLineId: s.line.id },
+      });
+      await h.prisma.stockMovement.create({
+        data: {
+          documentId: doc.id,
+          documentLineId: line.id,
+          itemId: s.item.id,
+          warehouseId: s.wh.id,
+          qty,
+          movementType: 'RETURN_IN',
+          createdById: w.userId,
+        },
+      });
+    }
+
+    it('is off until it is switched on, and says so', async () => {
+      await turn(false);
+      expect((await get('acct', '/accounts/features').expect(200)).body).toEqual({
+        customers: false,
+      });
+      const c = await w.customer();
+      for (const path of ['/accounts/customers', `/accounts/customers/${c.id}`])
+        expect((await get('owner', path).expect(409)).body.code).toBe('CUSTOMER_ACCOUNTS_OFF');
+      await post('owner', `/accounts/customers/${c.id}/payments`, payment()).expect(409);
+      // Suppliers do not depend on it.
+      await get('owner', '/accounts/suppliers').expect(200);
+    });
+
+    it('owes the invoice, less what came back at the invoice price, less what was paid', async () => {
+      await turn(true);
+      const c = await w.customer();
+      const s = await sale(c.id);
+      await bringBack(c.id, s, '3');
+      await post('acct', `/accounts/customers/${c.id}/payments`, payment({ amount: '250' })).expect(
+        201,
+      );
+      const st = await account(c.id);
+      expect(st.balances).toEqual([
+        { currencyCode: 'EGP', charged: '700.00', paid: '250.00', balance: '450.00' },
+      ]);
+      expect(st.lines.map((l: { kind: string; amount: string }) => [l.kind, l.amount])).toEqual(
+        expect.arrayContaining([
+          ['INVOICE', '1000.00'],
+          ['CUSTOMER_RETURN', '-300.00'],
+          ['PAYMENT', '-250.00'],
+        ]),
+      );
+      // The return is credited here only: the invoice is what it was.
+      const lines = await h.prisma.salesInvoiceLine.findMany({
+        where: { salesInvoiceId: s.invoice!.id },
+      });
+      expect(lines.map((l) => l.lineTotal.toFixed(2))).toEqual(['1000.00']);
+    });
+
+    it('a cancelled invoice is not owed, and a return of goods never invoiced has no price', async () => {
+      await turn(true);
+      const c = await w.customer();
+      const s = await sale(c.id);
+      await h.prisma.salesInvoice.update({
+        where: { id: s.invoice!.id },
+        data: { status: 'CANCELLED' },
+      });
+      await bringBack(c.id, await sale(c.id, false), '2');
+      const st = await account(c.id);
+      expect(st.balances).toEqual([]);
+      expect(st.lines).toHaveLength(1);
+      expect(st.lines[0]).toMatchObject({ kind: 'CUSTOMER_RETURN', amount: null });
+    });
+
+    it('takes pounds only, and a supplier payment is not cancelled through a customer', async () => {
+      await turn(true);
+      const c = await w.customer();
+      const usdPay = payment({ currencyCode: 'USD', exchangeRate: '50' });
+      const r = await post('owner', `/accounts/customers/${c.id}/payments`, usdPay).expect(400);
+      expect(r.body.code).toBe('POUNDS_ONLY');
+      const s = await supplier();
+      const p = payment();
+      await post('owner', `/accounts/suppliers/${s.id}/payments`, p).expect(201);
+      await post('owner', `/accounts/customers/payments/${p.id}/cancel`, { reason: 'test' }).expect(
+        404,
+      );
+      for (const who of ['mohamed', 'keeper1', 'gamal'] as const)
+        await get(who, `/accounts/customers/${c.id}`).expect(403);
+    });
+  });
 });

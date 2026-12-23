@@ -29,7 +29,7 @@ import { ItemsRoute } from '../routes/items';
 import { StockRoute } from '../routes/stock';
 import { RollsRoute } from '../routes/rolls';
 import { MovesRoute } from '../routes/moves';
-import { SupplierAccountsRoute } from '../routes/accounts';
+import { CustomerAccountsRoute, SupplierAccountsRoute } from '../routes/accounts';
 import { ReportsRoute } from '../routes/reports';
 import { OpeningBalanceRoute } from '../routes/opening-balance';
 import { PricesRoute } from '../routes/prices';
@@ -179,6 +179,14 @@ export const routes: RouteObject[] = [
             element: (
               <Guarded perms={['supplier_accounts.view']}>
                 <SupplierAccountsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'accounts/customers',
+            element: (
+              <Guarded perms={['customer_accounts.view']}>
+                <CustomerAccountsRoute />
               </Guarded>
             ),
           },

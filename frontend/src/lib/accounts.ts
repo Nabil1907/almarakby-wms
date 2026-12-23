@@ -65,6 +65,13 @@ export const useAccounts = (side: AccountSide, q: string) =>
     queryFn: () => api<{ items: AccountRow[] }>(`/accounts/${side}${qs({ q })}`),
     placeholderData: keepPreviousData,
   });
+/** Customer accounts stay hidden until they are switched on in the settings. */
+export const useAccountFeatures = (enabled = true) =>
+  useQuery({
+    queryKey: ['accounts', 'features'],
+    queryFn: () => api<{ customers: boolean }>('/accounts/features'),
+    enabled,
+  });
 export const useStatement = (side: AccountSide, id: string | null) =>
   useQuery({
     queryKey: ['accounts', side, id],

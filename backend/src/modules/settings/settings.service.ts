@@ -53,6 +53,8 @@ export const SETTING_DEFAULTS = {
     '[{"labelAr":"الأصل - المخزن المحوِّل","labelEn":"Original - Sending store"},{"labelAr":"صورة - المخزن المستلم","labelEn":"Copy - Receiving store"}]',
   /** While paper and system run side by side, the receipt form requires the paper serial number. */
   'pilot.requirePaperSerial': true,
+  /** حسابات العملاء: off until the owner chooses its rules. Nothing else depends on it. */
+  'customerAccounts.enabled': false,
 } as const;
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;
@@ -90,6 +92,7 @@ const WRITABLE: Exclude<
   'print.copies.FINISHED_RECEIPT',
   'print.copies.TRANSFER',
   'pilot.requirePaperSerial',
+  'customerAccounts.enabled',
 ];
 
 @Injectable()

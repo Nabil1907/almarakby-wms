@@ -49,6 +49,7 @@ function Amounts({ of, pick }: { of: Balance[]; pick: 'charged' | 'paid' | 'bala
 }
 
 export const SupplierAccountsRoute = () => <AccountsPage side="suppliers" />;
+export const CustomerAccountsRoute = () => <AccountsPage side="customers" />;
 
 function AccountsPage({ side }: { side: AccountSide }) {
   const f = useUrlFilters();
@@ -124,7 +125,9 @@ function StatementView({
 }) {
   const name = useName();
   const t = S.acc;
-  const canPay = usePermission('supplier_accounts.pay');
+  const canPay = usePermission(
+    side === 'suppliers' ? 'supplier_accounts.pay' : 'customer_accounts.pay',
+  );
   const { data, error } = useStatement(side, id);
   const [paying, setPaying] = useState(false);
   const [cancelling, setCancelling] = useState<StatementLine | null>(null);
@@ -409,11 +412,14 @@ function PaymentDrawer({
               setRate(null);
             }}
           >
-            {(currencies ?? []).map((c) => (
-              <option key={c.code} value={c.code}>
-                {name(c)}
-              </option>
-            ))}
+            {(currencies ?? [])
+              // What customers owe is in pounds.
+              .filter((c) => side === 'suppliers' || c.code === BASE)
+              .map((c) => (
+                <option key={c.code} value={c.code}>
+                  {name(c)}
+                </option>
+              ))}
           </select>
         </label>
         <label className="ds-fsel">

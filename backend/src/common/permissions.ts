@@ -303,6 +303,17 @@ export const PERMISSIONS = {
     nameEn: 'Record and cancel supplier payments',
   },
 
+  'customer_accounts.view': {
+    module: 'accounts',
+    nameAr: 'عرض حسابات العملاء',
+    nameEn: 'View customer accounts',
+  },
+  'customer_accounts.pay': {
+    module: 'accounts',
+    nameAr: 'تسجيل وإلغاء دفعات العملاء',
+    nameEn: 'Record and cancel customer payments',
+  },
+
   // reports
   'reports.view': { module: 'reports', nameAr: 'عرض التقارير', nameEn: 'View reports' },
   'export.excel': { module: 'reports', nameAr: 'التصدير إلى إكسل', nameEn: 'Export to Excel' },

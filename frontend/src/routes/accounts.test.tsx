@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { applyLang } from '../lib/lang';
+import { OPS_NAV, visibleNav } from '../lib/nav';
 import { PERMISSIONS_QUERY_KEY } from '../lib/permissions';
 import { SupplierAccountsRoute } from './accounts';
 
@@ -127,4 +128,15 @@ it('who may only look has no buttons', async () => {
   show(['supplier_accounts.view']);
   await screen.findByText('F1-R-26/1');
   expect(screen.queryByRole('button', { name: /دفعة/ })).toBeNull();
+});
+
+it('customer accounts are in the menu only once they are switched on', () => {
+  const held = [
+    { key: 'customer_accounts.view', scopes: [{ type: 'ALL' as const }], viaDelegation: false },
+  ];
+  const keys = (on?: boolean) =>
+    visibleNav(OPS_NAV, held as never, { customerAccounts: on }).map((e) => e !== 'sep' && e.key);
+  expect(keys()).not.toContain('customerAccounts');
+  expect(keys(false)).not.toContain('customerAccounts');
+  expect(keys(true)).toContain('customerAccounts');
 });

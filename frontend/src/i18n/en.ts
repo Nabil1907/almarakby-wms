@@ -756,6 +756,7 @@ export const en: Dict = {
       companyName: 'Company name',
       taxId: 'Tax ID',
       register: 'Commercial register',
+      customerAccounts: 'Switch on customer accounts and payments',
       printHeaders: 'Document header line for each factory',
     },
     import: {

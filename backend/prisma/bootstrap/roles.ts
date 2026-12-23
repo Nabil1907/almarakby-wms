@@ -145,6 +145,8 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'scrap.view',
     'supplier_accounts.view',
     'supplier_accounts.pay',
+    'customer_accounts.view',
+    'customer_accounts.pay',
   ],
   purchasing_sales: ['imports.run'],
   warehouse_manager: [
@@ -185,6 +187,8 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'scrap.view',
     'supplier_accounts.view',
     'supplier_accounts.pay',
+    'customer_accounts.view',
+    'customer_accounts.pay',
   ],
   invoicing: [
     'finished.view',
@@ -192,6 +196,8 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'customer_returns.view',
     'supplier_accounts.view',
     'supplier_accounts.pay',
+    'customer_accounts.view',
+    'customer_accounts.pay',
   ],
 };
 
