@@ -24,6 +24,7 @@ import type {
 } from './finished-issue.dto';
 import { FinishedIssueRepository } from './finished-issue.repository';
 import { DocumentRepository } from '../documents/document.repository';
+import { changedMeanwhile } from '../documents/lock-unchanged';
 import { DocumentLineRepository } from '../documents/document-line.repository';
 import { SalesOrderRepository } from '../sales/sales-order.repository';
 import { ItemRepository } from '../catalog/item.repository';
@@ -238,6 +239,14 @@ export class FinishedIssueService {
     }
 
     return this.tx.run(async () => {
+      await this.orders.lockById(order.id);
+      const now = await this.orders.findWithLines(order.id);
+      const issuedOf = (o: typeof now) =>
+        JSON.stringify([
+          o?.status,
+          ...(o?.lines ?? []).map((l) => `${l.id}:${l.setsIssued}:${l.piecesIssued}`).sort(),
+        ]);
+      if (issuedOf(now) !== issuedOf(order)) throw changedMeanwhile(now?.status);
       const { number, year } = await this.numbering.next(dto.factoryId, 'FINISHED_ISSUE');
       const doc = await this.documents.createPosted(
         {

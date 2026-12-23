@@ -28,6 +28,7 @@ import type {
 import { openLines, outstandingOf } from './transfer-difference';
 import { TransferRepository, type TransferDetail } from './transfer.repository';
 import { DocumentRepository } from '../documents/document.repository';
+import { lockUnchanged } from '../documents/lock-unchanged';
 import { DocumentLineRepository } from '../documents/document-line.repository';
 import { UserRepository } from '../users/user.repository';
 
@@ -295,6 +296,7 @@ export class TransfersService {
     if (doc.status === 'DRAFT')
       await this.access.require('transfers.approve', { factoryId: doc.factoryId });
     return this.tx.run(async () => {
+      await lockUnchanged(this.documents, doc);
       const rollIds = doc.lines.flatMap((l) =>
         l.rolls.map((r) => r.rollId).filter((x): x is string => !!x),
       );

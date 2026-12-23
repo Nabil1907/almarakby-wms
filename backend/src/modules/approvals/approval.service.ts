@@ -26,6 +26,14 @@ export interface DecideApprovalInput {
  * service later). An `ApprovalRule` says which permission decides a document type (optionally
  * one factory only); `Approval` is the pending/decided row against one document.
  */
+const alreadyDecided = () =>
+  conflict(
+    'APPROVAL_ALREADY_DECIDED',
+    'تم البت في هذا الطلب من قبل',
+    undefined,
+    'This approval was already decided',
+  );
+
 @Injectable()
 export class ApprovalService {
   constructor(
@@ -76,13 +84,7 @@ export class ApprovalService {
     const userId = this.ctx.requireUserId();
     const approval = await this.approvals.findWithDocument(input.approvalId);
     if (!approval) throw notFound('طلب الاعتماد غير موجود', 'Approval not found');
-    if (approval.decision !== 'PENDING')
-      throw conflict(
-        'APPROVAL_ALREADY_DECIDED',
-        'تم البت في هذا الطلب من قبل',
-        undefined,
-        'This approval was already decided',
-      );
+    if (approval.decision !== 'PENDING') throw alreadyDecided();
     if (approval.document.createdById === userId)
       throw badRequest(
         'CANNOT_APPROVE_OWN',
@@ -94,12 +96,14 @@ export class ApprovalService {
       factoryId: approval.document.factoryId,
       warehouseId: approval.document.warehouseId ?? undefined,
     });
-    return this.approvals.saveDecision(approval.id, {
+    const saved = await this.approvals.saveDecision(approval.id, {
       decision: input.decision,
       decidedById: userId,
       viaDelegation: this.ctx.viaDelegation,
       reason: input.reason ?? null,
     });
+    if (!saved) throw alreadyDecided();
+    return saved;
   }
 
   /** Every PENDING approval the user may decide (holds the rule's permission in the document's scope). */

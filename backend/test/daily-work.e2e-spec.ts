@@ -128,6 +128,12 @@ describe('daily work by role (e2e)', () => {
       }).expect(201);
     });
 
+    it('an order issued twice at the same moment leaves once', async () => {
+      const o = await orderReady();
+      const both = await Promise.all([1, 2].map(() => issue('keeper1', o)));
+      expect(both.filter((r) => r.status === 201)).toHaveLength(1);
+    });
+
     it('mgamal reads sold fabric issues only', async () => {
       const make = (kind: 'SOLD' | 'TO_CUTTING') =>
         h.prisma.document.create({
@@ -416,6 +422,39 @@ describe('daily work by role (e2e)', () => {
       const [fromMine, fromOther] = [await approvedFrom(mine.id), await approvedFrom(other.id)];
       await http(app).post(`/transfers/${fromOther}/send`).set(me.auth).expect(403);
       await http(app).post(`/transfers/${fromMine}/send`).set(me.auth).expect(200);
+    });
+
+    it('sent twice at the same moment, it leaves once', async () => {
+      const [from, to] = [
+        await warehouse('ACCESSORY', world.f1.id),
+        await warehouse('ACCESSORY', f2.id),
+      ];
+      const item = await world.item('accessory');
+      const opening = await world.doc();
+      await h.tx(() =>
+        h.engine.receiveQty({
+          documentId: opening.id,
+          warehouseId: from.id,
+          itemId: item.id,
+          userId: world.userId,
+          qty: 100,
+        }),
+      );
+      const { id } = (
+        await post('keeper1', '/transfers', {
+          factoryId: world.f1.id,
+          warehouseId: from.id,
+          toWarehouseId: to.id,
+          lines: [{ itemId: item.id, qty: '10' }],
+        }).expect(201)
+      ).body;
+      await post('approver', `/transfers/${id}/decide`, { decision: 'APPROVED' }).expect(200);
+      const both = await Promise.all([1, 2].map(() => post('keeper1', `/transfers/${id}/send`)));
+      expect(both.filter((r) => r.status === 200)).toHaveLength(1);
+      const left = await h.prisma.stockBalance.findFirstOrThrow({
+        where: { itemId: item.id, warehouseId: from.id },
+      });
+      expect(Number(left.qty)).toBe(90);
     });
 
     it('asks for no more than the store has, and an approved one can still be refused', async () => {

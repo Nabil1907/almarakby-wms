@@ -51,7 +51,8 @@ export class ApprovalRepository extends BaseRepository {
     });
   }
 
-  saveDecision(
+  /** Only while it is still pending: of two decisions at once the second gets null. */
+  async saveDecision(
     id: string,
     d: {
       decision: 'APPROVED' | 'REJECTED';
@@ -60,6 +61,10 @@ export class ApprovalRepository extends BaseRepository {
       reason: string | null;
     },
   ) {
-    return this.db.approval.update({ where: { id }, data: { ...d, decidedAt: new Date() } });
+    const { count } = await this.db.approval.updateMany({
+      where: { id, decision: 'PENDING' },
+      data: { ...d, decidedAt: new Date() },
+    });
+    return count ? this.db.approval.findUniqueOrThrow({ where: { id } }) : null;
   }
 }

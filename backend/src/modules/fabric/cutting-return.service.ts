@@ -11,6 +11,7 @@ import { docNoOf } from '../stock/stock-view';
 import type { CreateCuttingReturnDto, CuttingReturnListQuery } from './cutting-return.dto';
 import { CuttingReturnRepository } from './cutting-return.repository';
 import { DocumentRepository } from '../documents/document.repository';
+import { lockUnchanged } from '../documents/lock-unchanged';
 import { DocumentLineRepository } from '../documents/document-line.repository';
 import { SeriesService } from '../finished/series.service';
 import { WarehouseRepository } from '../structure/warehouse.repository';
@@ -223,6 +224,7 @@ export class CuttingReturnService {
         'Cannot reverse a document in its current state',
       );
     return this.tx.run(async () => {
+      await lockUnchanged(this.documents, doc);
       const { number, year } = await this.numbering.next(doc.factoryId, 'REVERSAL');
       const rev = await this.documents.createReversal(doc, {
         year,

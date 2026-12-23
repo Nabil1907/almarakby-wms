@@ -20,6 +20,7 @@ import {
   type FinishedReceiptDetail,
 } from './finished-receipt.repository';
 import { DocumentRepository } from '../documents/document.repository';
+import { lockUnchanged } from '../documents/lock-unchanged';
 import { DocumentLineRepository } from '../documents/document-line.repository';
 import { ItemRepository } from '../catalog/item.repository';
 import { WarehouseRepository } from '../structure/warehouse.repository';
@@ -189,6 +190,7 @@ export class FinishedReceiptsService {
         'Cannot reverse a document in its current state',
       );
     return this.tx.run(async () => {
+      await lockUnchanged(this.documents, doc);
       const { number, year } = await this.numbering.next(doc.factoryId, 'REVERSAL');
       const rev = await this.documents.createReversal(doc, {
         year,

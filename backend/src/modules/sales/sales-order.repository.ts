@@ -48,6 +48,11 @@ export class SalesOrderRepository extends BaseRepository {
     return this.db.salesOrder.findUniqueOrThrow({ where: { id }, include: detailInclude });
   }
 
+  /** Holds the order until the caller's transaction ends, so two issues do not share one remainder. */
+  async lockById(id: string): Promise<void> {
+    await this.db.$executeRaw`SELECT 1 FROM sales_orders WHERE id = ${id}::uuid FOR UPDATE`;
+  }
+
   findWithLines(id: string) {
     return this.db.salesOrder.findUnique({ where: { id }, include: { lines: true } });
   }

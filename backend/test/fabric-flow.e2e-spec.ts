@@ -306,6 +306,37 @@ describe('fabric flow (e2e)', () => {
     });
   });
 
+  it('two approvals at the same moment move the stock once', async () => {
+    const item = await world.item('fabric');
+    const wh = await fabricWarehouse('TWICE');
+    const customer = await h.prisma.customer.findFirstOrThrow({
+      where: { isSystemUnknownOwner: false },
+    });
+    const [roll] = await receiveRoll(item.id, wh.id, '70');
+    const issue = await http(app)
+      .post('/fabric-issues')
+      .set(owner.auth)
+      .send({
+        factoryId: world.f1.id,
+        warehouseId: wh.id,
+        kind: 'SOLD',
+        customerId: customer.id,
+        lines: [{ itemId: item.id, rollId: roll.id, length: '10' }],
+      })
+      .expect(201);
+    const both = await Promise.all(
+      [1, 2].map(() =>
+        http(app)
+          .post(`/fabric-issues/${issue.body.id}/decide`)
+          .set(approver.auth)
+          .send({ decision: 'APPROVED' }),
+      ),
+    );
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const left = await h.prisma.roll.findUniqueOrThrow({ where: { id: roll.id } });
+    expect(Number(left.remainingLength)).toBe(60);
+  });
+
   describe('supplier returns', () => {
     it('creates a supplier return and posts it once the owner approves', async () => {
       const item = await world.item('fabric');

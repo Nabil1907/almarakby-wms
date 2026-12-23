@@ -32,6 +32,7 @@ import type {
 import { WarehouseRepository } from '../structure/warehouse.repository';
 import { ReceiptRepository, type ReceiptHeader } from './receipt.repository';
 import { DocumentRepository } from '../documents/document.repository';
+import { lockUnchanged } from '../documents/lock-unchanged';
 import { DocumentLineRepository } from '../documents/document-line.repository';
 import { ItemRepository } from '../catalog/item.repository';
 import { CustomerFabricOrderRepository } from '../fabric/customer-fabric-order.repository';
@@ -195,6 +196,7 @@ export class ReceiptsService {
         'The document cannot be edited in this status',
       );
     return this.tx.run(async () => {
+      await lockUnchanged(this.documents, doc);
       const before = { status: doc.status };
       const after = await this.receipts.updateHeader(id, headerOf(dto));
       await this.replaceLines(id, dto.lines ?? []);
@@ -268,6 +270,7 @@ export class ReceiptsService {
     await this.validateSubmission(doc, warehouse, dto);
 
     return this.tx.run(async () => {
+      await lockUnchanged(this.documents, doc);
       let number = doc.number;
       let year = doc.year;
       if (doc.number <= 0) {
@@ -633,6 +636,7 @@ export class ReceiptsService {
         'The document is not awaiting confirmation',
       );
     return this.tx.run(async () => {
+      await lockUnchanged(this.documents, doc);
       const after = await this.receipts.markReturned(id, dto.reason, userId);
       await this.audit.record({
         action: 'receipts.return',
@@ -754,6 +758,7 @@ export class ReceiptsService {
         'The document cannot be reversed in this status',
       );
     return this.tx.run(async () => {
+      await lockUnchanged(this.documents, doc);
       const n = await this.numbering.next(doc.factoryId, 'REVERSAL', new Date());
       const rev = await this.documents.createReversal(doc, {
         ...n,
