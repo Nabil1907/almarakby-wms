@@ -1,11 +1,11 @@
 import { Inject, Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
 import { Queue, QueueEvents, Worker } from 'bullmq';
 import Redis from 'ioredis';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
-import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from './audit.service';
+import { UserRepository } from '../users/user.repository';
+import { NotificationRepository } from '../notifications/notification.repository';
 
 export const VERIFY_QUEUE = 'audit-verify';
 const FULL_CHECK_JOB = 'full-check';
@@ -35,7 +35,9 @@ export class AuditVerifyJob implements OnModuleInit, OnApplicationShutdown {
 
   constructor(
     private readonly audit: AuditService,
-    private readonly tx: TransactionManager,
+
+    private readonly users: UserRepository,
+    private readonly notifications: NotificationRepository,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -110,22 +112,11 @@ export class AuditVerifyJob implements OnModuleInit, OnApplicationShutdown {
     const result = await this.audit.verifyIncremental();
     if (result.ok) return result;
     this.logger.error(`Audit verify: broken chain at id ${result.firstBrokenId}`);
-    const admins = await this.tx.client.user.findMany({
-      where: { isActive: true, isSuperAdmin: true },
-      select: { id: true },
-    });
-    if (admins.length)
-      await this.tx.client.notification.createMany({
-        data: admins.map((u) => ({
-          userId: u.id,
-          type: 'audit.verify_failed',
-          channel: 'IN_APP' as const,
-          payload: {
-            checked: result.checked,
-            firstBrokenId: result.firstBrokenId,
-          } as unknown as Prisma.InputJsonValue,
-        })),
-      });
+    await this.notifications.createInApp(
+      await this.users.findActiveSuperAdminIds(),
+      'audit.verify_failed',
+      { checked: result.checked, firstBrokenId: result.firstBrokenId },
+    );
     return result;
   }
 }

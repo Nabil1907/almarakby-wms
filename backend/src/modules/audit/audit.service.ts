@@ -1,14 +1,12 @@
 import '../../common/bigint-json';
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import type { AuditResult, AuditLog } from '@prisma/client';
+import type { AuditResult } from '@prisma/client';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { computeAuditHash, type HashedAuditRow } from './audit-hash';
 import { changedOnly, keepNamePairs, redact } from './redact';
-
-/** Fixed key for the transaction-level advisory lock that serializes writes to the chain. */
-const AUDIT_CHAIN_LOCK = 727071001;
+import { AuditRepository, type AuditFilter } from './audit.repository';
+import { UserRepository } from '../users/user.repository';
 
 export interface AuditEntry {
   /** A permission key (`sales.approve`) or an event (`auth.login`). */
@@ -24,25 +22,12 @@ export interface AuditEntry {
   actorUserId?: string | null;
 }
 
-export interface AuditFilter {
-  userId?: string;
-  action?: string;
-  entityType?: string;
-  entityId?: string;
-  factoryId?: string;
-  result?: AuditResult;
-  from?: Date;
-  to?: Date;
-}
-
-const userSelect = {
-  select: { id: true, username: true, fullNameAr: true, fullNameEn: true },
-} as const;
-
 @Injectable()
 export class AuditService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly log: AuditRepository,
+    private readonly users: UserRepository,
     private readonly ctx: RequestContext,
   ) {}
 
@@ -51,11 +36,7 @@ export class AuditService {
    * commit or fail together. Takes an advisory lock to keep the hash chain linear.
    */
   async record(entry: AuditEntry): Promise<void> {
-    await this.tx.client.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK})`);
-    const last = await this.tx.client.auditLog.findFirst({
-      orderBy: { id: 'desc' },
-      select: { hash: true },
-    });
+    const prevHash = await this.log.lockChainAndGetLastHash();
 
     const diff =
       entry.before !== undefined && entry.after !== undefined
@@ -82,19 +63,9 @@ export class AuditService {
       ip: this.ctx.ip ?? null,
       userAgent: this.ctx.userAgent ?? null,
       requestId: this.ctx.requestId ?? null,
-      prevHash: last?.hash ?? null,
+      prevHash,
     };
-    const json = (v: unknown) => (v === null ? Prisma.DbNull : (v as Prisma.InputJsonValue));
-    await this.tx.client.auditLog.create({
-      data: {
-        ...row,
-        occurredAt,
-        result: row.result as AuditResult,
-        before: json(row.before),
-        after: json(row.after),
-        hash: computeAuditHash(row),
-      },
-    });
+    await this.log.append(row, occurredAt, computeAuditHash(row));
   }
 
   /** For events with no business transaction (a denied request, a failed login). */
@@ -111,26 +82,8 @@ export class AuditService {
     }
   }
 
-  private where(f: AuditFilter): Prisma.AuditLogWhereInput {
-    return {
-      userId: f.userId,
-      action: f.action,
-      entityType: f.entityType,
-      entityId: f.entityId,
-      factoryId: f.factoryId,
-      result: f.result,
-      occurredAt: f.from || f.to ? { gte: f.from, lte: f.to } : undefined,
-    };
-  }
-
   async list(filter: AuditFilter, cursor: bigint | undefined, limit = 50) {
-    const rows = await this.tx.client.auditLog.findMany({
-      where: { ...this.where(filter), ...(cursor ? { id: { lt: cursor } } : {}) },
-      orderBy: { id: 'desc' },
-      take: limit + 1,
-      include: { user: userSelect },
-      omit: { before: true, after: true },
-    });
+    const rows = await this.log.findPage(filter, cursor, limit + 1);
     const items = rows.slice(0, limit);
     return {
       items,
@@ -139,16 +92,16 @@ export class AuditService {
   }
 
   get(id: bigint) {
-    return this.tx.client.auditLog.findUnique({ where: { id }, include: { user: userSelect } });
+    return this.log.findById(id);
   }
 
-  async exportRows(filter: AuditFilter, max = 50_000) {
-    return this.tx.client.auditLog.findMany({
-      where: this.where(filter),
-      orderBy: { id: 'desc' },
-      take: max,
-      include: { user: userSelect },
-    });
+  /** Everyone who can appear in the log, for its user filter. */
+  actors() {
+    return this.users.findAllNames();
+  }
+
+  exportRows(filter: AuditFilter, max = 50_000) {
+    return this.log.findForExport(filter, max);
   }
 
   /**
@@ -176,14 +129,7 @@ export class AuditService {
     let lastId: bigint | undefined;
     let lastHash: string | undefined;
     for (;;) {
-      const rows: AuditLog[] = await this.tx.client.auditLog.findMany({
-        where: {
-          ...(cursor ? { id: { gt: cursor } } : {}),
-          ...(toId !== null ? { id: { lte: toId } } : {}),
-        },
-        orderBy: { id: 'asc' },
-        take: BATCH,
-      });
+      const rows = await this.log.findChainBatch(cursor, toId, BATCH);
       if (rows.length === 0) return { ok: true, checked, lastId, lastHash };
       for (const r of rows) {
         const hashed: HashedAuditRow = {
@@ -217,19 +163,13 @@ export class AuditService {
     }
   }
 
-  private async latestCheckpoint() {
-    return this.tx.client.auditCheckpoint.findFirst({ orderBy: { verifiedAt: 'desc' } });
-  }
-
   /** `POST /audit/verify` with no query: only the rows after the last checkpoint. Saves a new one. */
   async verifyIncremental(): Promise<{ ok: boolean; checked: number; firstBrokenId?: string }> {
-    const checkpoint = await this.latestCheckpoint();
+    const checkpoint = await this.log.findLatestCheckpoint();
     const res = await this.walk(checkpoint?.lastId ?? null, null, checkpoint?.lastHash ?? null);
     // Saved even when a difference was found further on: everything up to lastId is still known-good.
     if (res.lastId !== undefined && res.lastHash !== undefined) {
-      await this.tx.client.auditCheckpoint.create({
-        data: { lastId: res.lastId, lastHash: res.lastHash, rowsChecked: res.checked },
-      });
+      await this.log.saveCheckpoint(res.lastId, res.lastHash, res.checked);
     }
     return { ok: res.ok, checked: res.checked, firstBrokenId: res.firstBrokenId };
   }
@@ -239,11 +179,8 @@ export class AuditService {
     fromId: bigint,
     toId: bigint,
   ): Promise<{ ok: boolean; checked: number; firstBrokenId?: string }> {
-    const before = await this.tx.client.auditLog.findFirst({
-      where: { id: { lt: fromId } },
-      orderBy: { id: 'desc' },
-    });
-    const res = await this.walk(fromId - 1n, toId, before?.hash ?? null);
+    const hashBefore = await this.log.findHashBefore(fromId);
+    const res = await this.walk(fromId - 1n, toId, hashBefore);
     return { ok: res.ok, checked: res.checked, firstBrokenId: res.firstBrokenId };
   }
 
@@ -253,9 +190,7 @@ export class AuditService {
   ): Promise<{ ok: boolean; checked: number; firstBrokenId?: string }> {
     const res = await this.walk(null, null, null, onProgress);
     if (res.lastId !== undefined && res.lastHash !== undefined) {
-      await this.tx.client.auditCheckpoint.create({
-        data: { lastId: res.lastId, lastHash: res.lastHash, rowsChecked: res.checked },
-      });
+      await this.log.saveCheckpoint(res.lastId, res.lastHash, res.checked);
     }
     return { ok: res.ok, checked: res.checked, firstBrokenId: res.firstBrokenId };
   }
