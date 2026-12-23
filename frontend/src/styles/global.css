@@ -1,0 +1,36 @@
+@import './tokens.css';
+@import './ds.css';
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* The tape focus ring on every focusable element. Never removed. */
+:focus-visible {
+  outline: 2.5px solid var(--tape) !important;
+  outline-offset: 1px;
+}
+
+/* Mantine controls follow the same minimum sizes as the prototype (44px, 36px small). */
+.mantine-Button-root,
+.mantine-TextInput-input,
+.mantine-PasswordInput-input,
+.mantine-Select-input,
+.mantine-NumberInput-input {
+  min-height: 44px;
+}
+.mantine-Button-root[data-size='xs'],
+.mantine-Button-root[data-size='sm'] {
+  min-height: 36px;
+}

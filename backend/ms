@@ -1,0 +1,116 @@
+model Document {
+  id                     String       @id @default(uuid()) @db.Uuid
+  type                   DocumentType
+  factoryId              String       @map("factory_id") @db.Uuid
+  year                   Int
+  number                 Int
+  /// Values per type are defined in backend/src/common/enums.ts.
+  status                 String
+  warehouseId            String?      @map("warehouse_id") @db.Uuid
+  toWarehouseId          String?      @map("to_warehouse_id") @db.Uuid
+  customerId             String?      @map("customer_id") @db.Uuid
+  supplierId             String?      @map("supplier_id") @db.Uuid
+  workshopId             String?      @map("workshop_id") @db.Uuid
+  /// Required by the app for issues to WIP.
+  orderNo                String?      @map("order_no")
+  supplierInvoiceNo      String?      @map("supplier_invoice_no")
+  poNo                   String?      @map("po_no")
+  reason                 String?
+  notes                  String?
+  reversesDocumentId     String?      @map("reverses_document_id") @db.Uuid
+  /// A gate pass points at its sale.
+  relatedDocumentId      String?      @map("related_document_id") @db.Uuid
+  /// Receipts: a container can be split across both factories and arrive in batches.
+  containerNo            String?      @map("container_no")
+  /// Receipts: set when a manager sends it back to the creator.
+  returnedReason         String?      @map("returned_reason")
+  returnedAt             DateTime?    @map("returned_at") @db.Timestamptz(6)
+  returnedById           String?      @map("returned_by_id") @db.Uuid
+  confirmedAt            DateTime?    @map("confirmed_at") @db.Timestamptz(6)
+  confirmedById          String?      @map("confirmed_by_id") @db.Uuid
+  /// Receipts: the reason given for "another delivery on the same invoice".
+  duplicateInvoiceReason String?      @map("duplicate_invoice_reason")
+  /// The red serial number from the paper book, while paper and system run side by side.
+  paperSerialNo          String?      @map("paper_serial_no")
+  /// رقم إذن المورد: the supplier's own delivery-note number (distinct from supplierInvoiceNo).
+  supplierDeliveryNo     String?      @map("supplier_delivery_no")
+  /// رقم إذن المنصرف إليه: the recipient's own reference number, on an issue document.
+  recipientDocNo         String?      @map("recipient_doc_no")
+  /// FINISHED_RECEIPT: the cutting series it was received against (required).
+  seriesId               String?      @map("series_id") @db.Uuid
+  /// FINISHED_ISSUE: the customer order it is issued against (always set).
+  salesOrderId           String?      @map("sales_order_id") @db.Uuid
+  /// RECLASSIFICATION: the company origin pieces are being reclassified to (when not a customer).
+  targetFabricOrigin     FabricOrigin? @map("target_fabric_origin")
+  createdById            String       @map("created_by_id") @db.Uuid
+  createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  postedAt               DateTime?    @map("posted_at") @db.Timestamptz(6)
+  postedById             String?      @map("posted_by_id") @db.Uuid
+
+  factory          Factory           @relation(fields: [factoryId], references: [id])
+  warehouse        Warehouse?        @relation("DocumentWarehouse", fields: [warehouseId], references: [id])
+  toWarehouse      Warehouse?        @relation("DocumentToWarehouse", fields: [toWarehouseId], references: [id])
+  customer         Customer?         @relation(fields: [customerId], references: [id])
+  supplier         Supplier?         @relation(fields: [supplierId], references: [id])
+  workshop         Workshop?         @relation(fields: [workshopId], references: [id])
+  reversesDocument Document?         @relation("DocumentReversal", fields: [reversesDocumentId], references: [id])
+  reversedBy       Document[]        @relation("DocumentReversal")
+  relatedDocument  Document?         @relation("DocumentRelated", fields: [relatedDocumentId], references: [id])
+  relatedFrom      Document[]        @relation("DocumentRelated")
+  createdBy        User              @relation("DocumentCreatedBy", fields: [createdById], references: [id])
+  postedBy         User?             @relation("DocumentPostedBy", fields: [postedById], references: [id])
+  returnedBy       User?             @relation("DocumentReturnedBy", fields: [returnedById], references: [id])
+  confirmedBy      User?             @relation("DocumentConfirmedBy", fields: [confirmedById], references: [id])
+  lines            DocumentLine[]
+  stockMovements   StockMovement[]
+  receivedRolls    Roll[]            @relation("RollReceiptDocument")
+  approvals        Approval[]
+  outworkReturns   OutworkReturn[]
+  receiptPrice     ReceiptPrice?
+  payments         Payment[]
+  landedCost       LandedCost?
+  shortageDecision ShortageDecision?
+
+  costLayersSourced CostLayer[]
+  transitLots       TransitLot[]
+  series            Series?           @relation(fields: [seriesId], references: [id])
+  salesOrder        SalesOrder?       @relation(fields: [salesOrderId], references: [id])
+  invoice           SalesInvoice?     @relation("InvoiceIssueDocument")
+
+  @@unique([factoryId, type, year, number])
+  @@index([type, status])
+  @@index([factoryId, createdAt])
+  @@index([warehouseId])
+  @@index([toWarehouseId])
+  @@index([customerId])
+  @@index([supplierId])
+  @@index([workshopId])
+  @@index([reversesDocumentId])
+  @@index([containerNo])
+  @@index([relatedDocumentId])
+  @@index([createdById])
+  @@index([postedById])
+  @@index([seriesId])
+  @@index([salesOrderId])
+  @@map("documents")
+}
+
+model DocumentLine {
+  id                      String   @id @default(uuid()) @db.Uuid
+  documentId              String   @map("document_id") @db.Uuid
+  lineNo                  Int      @map("line_no")
+  itemId                  String   @map("item_id") @db.Uuid
+  qtyRequested            Decimal? @map("qty_requested") @db.Decimal(14, 3)
+  /// For fabric sales by roll count.
+  rollsRequested          Int?     @map("rolls_requested")
+  qtyInvoicedPurchaseUnit Decimal? @map("qty_invoiced_purchase_unit") @db.Decimal(14, 3)
+  qtyActualPurchaseUnit   Decimal? @map("qty_actual_purchase_unit") @db.Decimal(14, 3)
+  qtyActual               Decimal? @map("qty_actual") @db.Decimal(14, 3)
+  qtySent                 Decimal? @map("qty_sent") @db.Decimal(14, 3)
+  qtyReceived             Decimal? @map("qty_received") @db.Decimal(14, 3)
+  /// Counts only.
+  systemQty               Decimal? @map("system_qty") @db.Decimal(14, 3)
+  /// Counts only.
+  countedQty              Decimal? @map("counted_qty") @db.Decimal(14, 3)
+  /// Sale price per stock unit.

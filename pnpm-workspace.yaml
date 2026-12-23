@@ -1,0 +1,15 @@
+packages:
+  - backend
+  - frontend
+
+# Dependencies allowed to run install scripts (Prisma engines, esbuild binaries, ...)
+allowBuilds:
+  '@parcel/watcher': true
+  '@prisma/client': true
+  '@prisma/engines': true
+  '@scarf/scarf': false
+  argon2: true
+  esbuild: true
+  prisma: true
+  puppeteer: true
+  msgpackr-extract: true

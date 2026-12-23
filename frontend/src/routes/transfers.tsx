@@ -1,0 +1,204 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Can } from '../components/can';
+import { ConfirmDialog } from '../components/confirm-dialog';
+import { DataTable, type Col } from '../components/data-table';
+import { Ltr } from '../components/doc-no';
+import { FilterToolbar, useUrlFilters } from '../components/filter-toolbar';
+import { InfoGrid } from '../components/info-grid';
+import { ItemCell } from '../components/item-cell';
+import { PageHeader } from '../components/page-header';
+import { SideDrawer } from '../components/side-drawer';
+import { StatusChip } from '../components/status-chip';
+import { S } from '../i18n';
+import { formatDateTime, formatQty } from '../lib/format';
+import { useTree } from '../lib/master-data';
+import { useItemName, useName } from '../lib/name';
+import { notifyError, notifyOk } from '../lib/notify';
+import { usePermission } from '../lib/permissions';
+import { fetchBlob, itemKind, openBlob } from '../lib/stock';
+import {
+  decideTransfer, resolveTransferDiff, sendTransfer, useTransfer, useTransfers, type TransferRow,
+} from '../lib/transfers';
+
+const m = () => S.ds.m;
+
+export function TransfersRoute() {
+  const f = useUrlFilters();
+  const navigate = useNavigate();
+  const name = useName();
+  const { data: tree } = useTree('true');
+  const [open, setOpen] = useState<string | null>(null);
+  const { data, isLoading } = useTransfers({ factoryId: f.get('factoryId'), status: f.get('status') });
+  const rows = data ?? [];
+  const warehouses = (tree?.factories ?? []).flatMap((x) => x.warehouses);
+
+  const cols: Col<TransferRow>[] = [
+    { id: 'no', header: S.ds.cols.doc, cell: (r) => <b><Ltr>{r.docNo ?? '—'}</Ltr></b> },
+    { id: 'at', header: S.ds.cols.date, sortValue: (r) => r.createdAt, cell: (r) => formatDateTime(r.createdAt) },
+    { id: 'from', header: m().from, cell: (r) => name(r.warehouse) },
+    { id: 'to', header: m().to, cell: (r) => name(r.toWarehouse) },
+    { id: 'st', header: S.ds.cols.status, cell: (r) => <StatusChip type="TRANSFER" status={r.status} /> },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title={S.ds.pages.transfers[0]}
+        subtitle={S.ds.pages.transfers[1]}
+        actions={<Can perm="transfers.create"><button type="button" className="ds-btn primary" onClick={() => navigate('/transfers/new')}>{m().newTransfer}</button></Can>}
+      />
+      <FilterToolbar
+        filters={[{ key: 'warehouseId', label: m().warehouse, allLabel: m().allWarehouses, options: warehouses.map((w) => ({ value: w.id, label: name(w) })) }]}
+      />
+      <DataTable columns={cols} rows={rows} rowKey={(r) => r.id} loading={isLoading} onOpen={(r) => setOpen(r.id)} />
+      {open && <TransferDrawer id={open} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+function TransferDrawer({ id, onClose }: { id: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const name = useName();
+  const itemName = useItemName();
+  const navigate = useNavigate();
+  const { data: doc } = useTransfer(id);
+  const [rejecting, setRejecting] = useState(false);
+  const [resolving, setResolving] = useState<{ lineId: string; decision: 'FOUND_LATER' | 'LOST' | 'SENT_BACK' } | null>(null);
+  const [reason, setReason] = useState('');
+
+  const canApprove = usePermission('transfers.approve', doc ? { factoryId: doc.factoryId } : undefined);
+  const canSend = usePermission('transfers.send', doc ? { factoryId: doc.factoryId, warehouseId: doc.warehouseId } : undefined);
+  const canReceive = usePermission('transfers.receive', doc ? { factoryId: doc.toWarehouse?.factoryId ?? doc.factoryId, warehouseId: doc.toWarehouseId } : undefined);
+  const canDecideDiff = usePermission('transfers.decide_diff', doc ? { factoryId: doc.factoryId } : undefined);
+  const canPrint = usePermission('transfers.create', doc ? { factoryId: doc.factoryId, warehouseId: doc.warehouseId } : undefined);
+
+  const printPdf = useMutation({ mutationFn: async () => openBlob(await fetchBlob(`/transfers/${id}/pdf`), `${doc?.docNo ?? id}.pdf`) });
+
+  const refresh = async () => {
+    await qc.invalidateQueries({ queryKey: ['transfers'] });
+    await qc.invalidateQueries({ queryKey: ['me', 'tasks'] });
+  };
+  const run = async (fn: () => Promise<unknown>, okMessage: string) => {
+    try {
+      await fn();
+      notifyOk(okMessage);
+      await refresh();
+    } catch (e) {
+      notifyError(e);
+    }
+  };
+
+  if (!doc) return <SideDrawer open onClose={onClose} title="…"><div className="ds-skel" style={{ height: 160 }} /></SideDrawer>;
+
+  const pendingApproval = doc.approvals[0]?.decision === 'PENDING';
+
+  return (
+    <>
+      <SideDrawer
+        wide
+        open
+        onClose={onClose}
+        title={doc.docNo ?? m().newTransfer}
+        chip={<StatusChip type="TRANSFER" status={doc.status} />}
+        footer={
+          <>
+            {canPrint && (
+              <button type="button" className="ds-btn" disabled={printPdf.isPending} onClick={() => printPdf.mutate()}>{m().printTransfer}</button>
+            )}
+            {doc.status === 'PENDING_APPROVAL' && pendingApproval && canApprove && (
+              <>
+                <button type="button" className="ds-btn ok" onClick={() => run(() => decideTransfer(doc.id, { decision: 'APPROVED' }), S.ds.approve)}>{S.ds.approve}</button>
+                <button type="button" className="ds-btn danger" onClick={() => setRejecting(true)}>{S.ds.reject}</button>
+              </>
+            )}
+            {(doc.status === 'DRAFT' || doc.status === 'APPROVED') && canSend && (
+              <button type="button" className="ds-btn primary" onClick={() => run(() => sendTransfer(doc.id), m().sendToTransit)}>{m().sendToTransit}</button>
+            )}
+            {(doc.status === 'SENT' || doc.status === 'RECEIVED_WITH_DIFF') && canReceive && (
+              <button type="button" className="ds-btn primary" onClick={() => navigate(`/transfers/${doc.id}/receive`)}>{m().confirmReceipt2}</button>
+            )}
+          </>
+        }
+      >
+        <InfoGrid
+          items={[
+            { label: m().from, value: name(doc.warehouse) },
+            { label: m().to, value: name(doc.toWarehouse) },
+            { label: S.ds.cols.date, value: formatDateTime(doc.createdAt) },
+            { label: m().reason, value: doc.reason },
+            { label: m().receivedBy, value: name(doc.createdBy) },
+            ...(doc.series ? [{ label: S.fin.m.series, value: doc.series.no }] : []),
+          ]}
+        />
+        <div className="ds-tbl short" style={{ marginTop: 6 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>{m().item}</th>
+                <th className="num">{m().sent}</th>
+                <th className="num">{m().itemsReceivedQty}</th>
+                <th>{m().decideDiff}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {doc.lines.map((l) => {
+                const sentQty = l.rolls.length > 0 ? l.rolls.reduce((s, r) => s + Number(r.sentLength ?? r.roll?.remainingLength ?? 0), 0) : Number(l.qtySent ?? 0);
+                const receivedQty = l.rolls.length > 0 ? l.rolls.reduce((s, r) => s + Number(r.receivedLength ?? 0), 0) : Number(l.qtyReceived ?? 0);
+                const hasDiff = doc.status === 'RECEIVED_WITH_DIFF' && l.qtyReceived != null && Number(l.qtyReceived) !== Number(l.qtySent ?? 0) && !l.diffDecision;
+                // A roll that never arrived shows as RECEIVED_WITH_DIFF with no receivedLength — the
+                // backend only persists a decision for quantity-line diffs (DocumentLine.diffDecision),
+                // not per-roll ones yet, so this is surfaced read-only rather than with non-functional buttons.
+                const missingRoll = doc.status === 'RECEIVED_WITH_DIFF' && l.rolls.some((r) => r.rollId && r.receivedLength == null);
+                return (
+                  <tr key={l.id}>
+                    <td><ItemCell name={itemName(l.item)} code={l.item.code} hex={l.item.colorHex ?? '#8a93a3'} kind={itemKind(l.item.base.category.code)} /></td>
+                    <td className="num"><Ltr>{formatQty(String(sentQty))}</Ltr></td>
+                    <td className="num">{l.qtyReceived != null || l.rolls.some((r) => r.receivedLength != null) ? <Ltr>{formatQty(String(receivedQty))}</Ltr> : '—'}</td>
+                    <td>
+                      {l.diffDecision
+                        ? (l.diffDecision === 'FOUND_LATER' ? m().foundLater : l.diffDecision === 'LOST' ? m().lost : m().sentBack)
+                        : hasDiff && canDecideDiff
+                          ? (
+                            <div className="ds-row" style={{ gap: 4 }}>
+                              <button type="button" className="ds-btn sm" onClick={() => setResolving({ lineId: l.id, decision: 'FOUND_LATER' })}>{m().foundLater}</button>
+                              <button type="button" className="ds-btn sm" onClick={() => setResolving({ lineId: l.id, decision: 'LOST' })}>{m().lost}</button>
+                              <button type="button" className="ds-btn sm" onClick={() => setResolving({ lineId: l.id, decision: 'SENT_BACK' })}>{m().sentBack}</button>
+                            </div>
+                          )
+                          : missingRoll
+                            ? <span className="ds-muted ds-small">{m().rollMissingUnresolved}</span>
+                            : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </SideDrawer>
+      <ConfirmDialog
+        open={rejecting}
+        onClose={() => setRejecting(false)}
+        title={S.ds.reject}
+        message={<>{S.ds.rejectReason}<textarea className="ds-input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></>}
+        confirmLabel={S.ds.reject}
+        onConfirm={() => { void run(() => decideTransfer(doc.id, { decision: 'REJECTED', reason }), S.ds.reject); setReason(''); }}
+      />
+      <ConfirmDialog
+        open={!!resolving}
+        onClose={() => setResolving(null)}
+        title={m().resolveDiff}
+        message={<textarea className="ds-input" rows={3} placeholder={m().reason} value={reason} onChange={(e) => setReason(e.target.value)} />}
+        confirmLabel={m().resolveDiff}
+        danger={false}
+        onConfirm={() => {
+          const r = resolving!;
+          void run(() => resolveTransferDiff(doc.id, { lineId: r.lineId, decision: r.decision, reason: reason || undefined }), m().resolveDiff);
+          setReason('');
+        }}
+      />
+    </>
+  );
+}

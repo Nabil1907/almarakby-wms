@@ -1,0 +1,17 @@
+{{!-- page: A4 landscape --}}
+{{!-- إذن استلام بضاعة — finished pieces received from a cutting/sewing floor, by size, against a series. No prices. --}}
+{{> header titleAr="إذن استلام بضاعة" titleEn="Finished Goods Receipt"}}
+<section class="meta c4">
+  <div class="field"><span class="k">التاريخ</span><span class="v num">{{doc.date}}</span></div>
+  <div class="field"><span class="k">وارد من</span><span class="v">{{doc.source}}</span></div>
+  <div class="field"><span class="k">رقم السري</span><span class="v num">{{doc.seriesNo}}</span></div>
+  <div class="field"><span class="k">إلى مخزن</span><span class="v">{{doc.warehouse}}</span></div>
+</section>
+{{> size-table}}
+{{#if doc.notes}}<div class="summary"><div class="note">ملاحظات: {{doc.notes}}</div></div>{{/if}}
+<section class="signs c3">
+  <div class="sign"><div class="line"></div><div class="who">المسلِّم</div><div class="hint">{{doc.deliveredBy}}</div></div>
+  <div class="sign"><div class="line"></div><div class="who">توقيع أمين العهدة</div><div class="hint">{{doc.receivedBy}}</div></div>
+  <div class="sign"><div class="line"></div><div class="who">اعتماد</div><div class="hint">{{doc.approvedBy}}</div></div>
+</section>
+{{> footer}}

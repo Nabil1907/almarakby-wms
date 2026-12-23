@@ -1,0 +1,67 @@
+import { MantineProvider } from '@mantine/core';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ItemPicker } from '../../../components/pickers';
+import { setAccessToken } from '../../../lib/api';
+import { PartyDrawer } from './parties';
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+const wrap = (ui: React.ReactNode) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MantineProvider>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </MantineProvider>
+  </QueryClientProvider>
+);
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setAccessToken(null);
+});
+
+describe('ItemPicker', () => {
+  it('searches the server and hands back the picked item', async () => {
+    const item = { id: 'i1', code: 'LT-01', variantNameAr: 'بيج', colorHex: '#c8b89a', base: { nameAr: 'قماش كتان تركي', category: { code: 'FABRIC' } } };
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url);
+      return json(200, { items: [item], total: 1, page: 1, pageSize: 20 });
+    }));
+    const onPick = vi.fn();
+    render(wrap(<ItemPicker onPick={onPick} />));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'كتان تركى' } });
+    await waitFor(() => expect(calls.some((c) => decodeURIComponent(c).includes('q=كتان+تركى'))).toBe(true));
+    const option = await screen.findByText('LT-01');
+    fireEvent.click(option);
+    expect(onPick).toHaveBeenCalledWith(item);
+  });
+});
+
+describe('parties drawer', () => {
+  it('shows the possible duplicates and saves anyway only after the user confirms', async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const path = url.replace('http://localhost:3000', '');
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        bodies.push(body);
+        return body.force
+          ? json(201, { id: 'new' })
+          : json(409, { code: 'POSSIBLE_DUPLICATE', message: 'x', details: { duplicates: [{ id: 'c1', nameAr: 'محل الفجر', phone: null, isActive: true }] } });
+      }
+      if (path.startsWith('/me/permissions')) return json(200, [{ key: 'parties.manage', scopes: [{ type: 'ALL' }], viaDelegation: false }]);
+      if (path.startsWith('/meta/scopes')) return json(200, { factories: [], warehouses: [] });
+      if (path.startsWith('/currencies')) return json(200, []);
+      return json(200, { items: [], total: 0, page: 1, pageSize: 50 });
+    }));
+    render(wrap(<PartyDrawer kind="customers" party={null} canEdit onClose={() => undefined} />));
+    fireEvent.change(await screen.findByLabelText('الاسم بالعربي'), { target: { value: 'محل الفجر' } });
+    fireEvent.click(screen.getByText('احفظ'));
+    expect(await screen.findByText('ده نفس الطرف؟')).toBeTruthy();
+    expect(screen.getByText('محل الفجر', { selector: 'li' })).toBeTruthy();
+    fireEvent.click(screen.getByText('لأ، ده مختلف. احفظه'));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toMatchObject({ force: true });
+  });
+});

@@ -1,0 +1,92 @@
+{{!-- page: A4 landscape --}}
+{{!-- إذن تحويل — stock moved between warehouses (Warraq ↔ Shubra or inside one factory). Fabric by rolls, finished goods by size. No prices.
+     The sending store prints it when the goods leave (status: في الطريق); the receiving store signs what actually arrived. --}}
+{{> header titleAr="إذن تحويل" titleEn="Stock Transfer"}}
+<section class="meta c4">
+  <div class="field"><span class="k">التاريخ</span><span class="v num">{{doc.date}}</span></div>
+  <div class="field"><span class="k">من مخزن</span><span class="v">{{doc.from}}</span></div>
+  <div class="field"><span class="k">إلى مخزن</span><span class="v">{{doc.to}}</span></div>
+  <div class="field"><span class="k">رقم السري</span><span class="v num">{{doc.seriesNo}}</span></div>
+  <div class="field"><span class="k">السائق</span><span class="v">{{doc.driver}}</span></div>
+  <div class="field"><span class="k">رقم العربية</span><span class="v">{{doc.vehicle}}</span></div>
+  <div class="field wide"><span class="k">السبب</span><span class="v">{{doc.reason}}</span></div>
+</section>
+
+{{#if fabricLines.length}}
+<table class="grid">
+  <thead><tr>
+    <th>م</th>
+    <th>الصنف<span class="en">Item</span></th>
+    <th>الدسان<span class="en">Design</span></th>
+    <th>اللون<span class="en">Color</span></th>
+    <th>الكود الداخلي<span class="en">Code</span></th>
+    <th style="width:28%">المتراج<span class="en">Roll lengths (m)</span></th>
+    <th>إجمالي المتراج<span class="en">Total m</span></th>
+    <th>عدد الأتواب<span class="en">Rolls</span></th>
+    <th>المستلم فعلًا<span class="en">Received</span></th>
+  </tr></thead>
+  <tbody>
+    {{#each fabricLines}}
+    <tr>
+      <td class="n">{{inc @index}}</td>
+      <td>{{itemName}}{{#if owner}}<span class="subcode">{{owner}}</span>{{/if}}</td>
+      <td class="c num">{{design}}</td>
+      <td class="c">{{color}}</td>
+      <td class="code num">{{code}}</td>
+      <td class="rolls">{{join rolls " / "}}</td>
+      <td class="c num"><b>{{fmt totalMeters}}</b></td>
+      <td class="c num">{{rolls.length}}</td>
+      <td></td>
+    </tr>
+    {{/each}}
+  </tbody>
+  <tfoot><tr>
+    <td colspan="6" class="label">إجمالي القماش</td>
+    <td class="num">{{fmt (sum fabricLines "totalMeters")}}</td>
+    <td class="num">{{sumLen fabricLines "rolls"}}</td>
+    <td></td>
+  </tr></tfoot>
+</table>
+{{/if}}
+
+{{#if finishedLines.length}}
+<table class="grid" style="margin-top:3mm">
+  <thead>
+    <tr>
+      <th rowspan="2">م</th>
+      <th rowspan="2" style="width:20%">الصنف<span class="en">Item</span></th>
+      <th rowspan="2">كود الصنف<span class="en">Code</span></th>
+      <th colspan="{{sizes.length}}">المقاسات<span class="en">Sizes</span></th>
+      <th rowspan="2">الكمية<span class="en">Pieces</span></th>
+      <th rowspan="2">المستلم فعلًا<span class="en">Received</span></th>
+    </tr>
+    <tr>{{#each sizes}}<th class="sz num">{{this}}</th>{{/each}}</tr>
+  </thead>
+  <tbody>
+    {{#each finishedLines}}
+    <tr>
+      <td class="n">{{inc @index}}</td>
+      <td>{{itemName}}<span class="subcode">{{colorName}}</span></td>
+      <td class="code num">{{code}}</td>
+      {{#each @root.sizes}}{{{sizeCell ../bySize this}}}{{/each}}
+      <td class="c num"><b>{{rowTotal bySize}}</b></td>
+      <td></td>
+    </tr>
+    {{/each}}
+  </tbody>
+  <tfoot><tr>
+    <td colspan="3" class="label">إجمالي البضاعة</td>
+    {{#each sizes}}<td class="num">{{colTotal @root.finishedLines this}}</td>{{/each}}
+    <td class="num">{{gridTotal finishedLines}}</td>
+    <td></td>
+  </tr></tfoot>
+</table>
+{{/if}}
+
+<div class="summary"><div class="note">عمود «المستلم فعلًا» يكتبه أمين المخزن المستلم. أي فرق يتسجل في السيستم عند تأكيد الاستلام ويتبعت للمراجعة.{{#if doc.notes}} — {{doc.notes}}{{/if}}</div></div>
+<section class="signs c3">
+  <div class="sign"><div class="line"></div><div class="who">أمين المخزن المحوِّل</div><div class="hint">{{doc.sentBy}}</div></div>
+  <div class="sign"><div class="line"></div><div class="who">السائق / المسلِّم</div><div class="hint">{{doc.driver}}</div></div>
+  <div class="sign"><div class="line"></div><div class="who">أمين المخزن المستلم</div><div class="hint">{{doc.receivedBy}}</div></div>
+</section>
+{{> footer}}

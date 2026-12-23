@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مخازن المراكبي</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF1F5;--surface:#FFFFFF;--surface2:#F3F5F8;--ink:#18202E;--muted:#5D6779;--navy:#1F2A44;--on-navy:#FFFFFF;--side:#1B2438;--side-ink:#C9D2E3;--tape:#C9961F;--tape-soft:#FBF1D6;--ok:#257A48;--ok-soft:#E1F2E7;--warn:#B3261E;--warn-soft:#FBE4E1;--line:#DDE2EA;--hover:#F5F7FB;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0E131C;--surface:#161D2A;--surface2:#1C2433;--ink:#E7EBF2;--muted:#9AA5B8;--navy:#A9C0F0;--on-navy:#0E131C;--side:#0B1019;--side-ink:#AEB9CC;--tape:#E6BE55;--tape-soft:#3A311A;--ok:#66C28F;--ok-soft:#163324;--warn:#F28C82;--warn-soft:#3C1E1C;--line:#2A3446;--hover:#1E2738;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0E131C;--surface:#161D2A;--surface2:#1C2433;--ink:#E7EBF2;--muted:#9AA5B8;--navy:#A9C0F0;--on-navy:#0E131C;--side:#0B1019;--side-ink:#AEB9CC;--tape:#E6BE55;--tape-soft:#3A311A;--ok:#66C28F;--ok-soft:#163324;--warn:#F28C82;--warn-soft:#3C1E1C;--line:#2A3446;--hover:#1E2738;color-scheme:dark}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Readex Pro","Segoe UI",Tahoma,system-ui,sans-serif;font-size:16px;line-height:1.5}
+body.lock{overflow:hidden}
+h1,h2,h3{margin:0;line-height:1.3}
+h1{font-size:1.5rem} h2{font-size:1.1rem} h3{font-size:1rem;margin:18px 0 8px}
+small,.small{font-size:.82rem}
+.muted{color:var(--muted)} .neg{color:var(--warn)} .pos{color:var(--ok)} .okt{color:var(--ok);font-weight:700} .tapet{color:var(--tape);font-weight:700}
+.warnline{color:var(--tape);font-weight:500;margin:6px 0}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:10px;padding:9px 12px;width:100%;min-height:44px}
+input:focus,select:focus,button:focus-visible,[tabindex]:focus-visible{outline:2.5px solid var(--tape);outline-offset:1px}
+input[type=color]{padding:3px;width:64px}
+input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--navy)}
+input:disabled{opacity:.5}
+input.sm{min-height:36px;padding:6px 10px}
+.badin{border-color:var(--warn)!important;background:var(--warn-soft)!important}
+.btn{border:1.5px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 16px;min-height:44px;font-weight:500;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--navy);border-color:var(--navy);color:var(--on-navy)} .btn.primary:hover{filter:brightness(1.1)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff} .btn.danger{background:var(--warn);border-color:var(--warn);color:#fff}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:36px;padding:5px 12px;font-size:.9rem}
+.btn:disabled{opacity:.55;cursor:default}
+.row{display:flex;gap:8px;align-items:center} .row.wrap{flex-wrap:wrap}
+.center{min-height:90vh;display:grid;place-content:center;gap:14px;text-align:center}
+.spin{width:40px;height:40px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--navy);animation:sp 1s linear infinite;margin:auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+/* login */
+.login{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(160deg,var(--side) 0 38%,var(--bg) 38%)}
+.lcard{background:var(--surface);border-radius:20px;padding:32px;max-width:880px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.15)}
+.lcard h1{font-size:2rem;margin-bottom:6px}
+.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:22px}
+.role{display:flex;gap:14px;align-items:flex-start;text-align:start;background:var(--surface2);border:1.5px solid var(--line);border-radius:14px;padding:16px}
+.role:hover{border-color:var(--tape)}
+.role b,.role small,.role em{display:block} .role small{color:var(--navy);font-weight:500} .role em{font-style:normal;color:var(--muted);font-size:.85rem;margin-top:4px}
+.ava{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--surface2);font-size:1.3rem;flex:none}
+/* shell */
+.app{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+.side{background:var(--side);color:var(--side-ink);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:18px 12px;overflow-y:auto}
+.brand{padding:4px 10px 18px}.brand b{display:block;color:#fff;font-size:1.15rem}.brand small{color:var(--side-ink)}
+.side nav{display:flex;flex-direction:column;gap:2px;flex:1}
+.side hr{border:0;border-top:1px solid rgba(255,255,255,.08);margin:8px 6px;width:auto}
+.nv{display:flex;align-items:center;gap:10px;background:transparent;border:0;border-radius:10px;padding:9px 12px;color:var(--side-ink);text-align:start;font-size:.95rem;position:relative}
+.nv:hover{background:rgba(255,255,255,.06);color:#fff}
+.nv.on{background:rgba(255,255,255,.1);color:#fff;font-weight:500}
+.nv.on::before{content:"";position:absolute;inset-inline-start:0;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--tape)}
+.nv .tx{flex:1}.nv .ic{width:22px;text-align:center}
+.badge{display:inline-grid;place-items:center;min-width:24px;height:22px;border-radius:11px;background:var(--warn);color:#fff;font-size:.75rem;padding:0 7px;font-weight:700}
+.badge.soft{background:var(--surface2);color:var(--ink)}
+.me{display:flex;gap:10px;align-items:center;border-top:1px solid rgba(255,255,255,.08);padding:14px 6px 0;margin-top:10px}
+.me b,.me small{display:block}.me b{color:#fff;font-size:.9rem}.me small{font-size:.75rem}.me div{flex:1;min-width:0}
+.me .ava{background:rgba(255,255,255,.08)}
+.btn.inv{color:var(--side-ink);border-color:rgba(255,255,255,.15)}.btn.inv:hover{background:rgba(255,255,255,.06)}
+.main{min-width:0;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;gap:14px;padding:12px 28px;border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
+.topbar .today{margin-inline-start:auto;color:var(--muted);font-size:.9rem}
+.sync{font-size:.82rem;color:var(--muted)}.sync.on{color:var(--ok)}
+.menu{display:none}
+.scrim{display:none}
+.content{padding:24px 28px 120px;max-width:1500px;width:100%}
+.phead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+.phead p{margin:4px 0 0;color:var(--muted)}
+.pacts{display:flex;gap:8px;flex-wrap:wrap}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:22px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.kpi[role=button]{cursor:pointer}.kpi[role=button]:hover{border-color:var(--tape)}
+.kpi span{color:var(--muted);font-size:.88rem}.kpi b{font-size:1.5rem}.kpi small{color:var(--muted)}
+.kpi.hot{border-inline-start:4px solid var(--tape)}.kpi.warnk{border-inline-start:4px solid var(--warn)}
+.sec{margin-top:26px}.sec h2{margin-bottom:10px}.sech{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.sech h2{margin:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.empty{background:var(--surface);border:1.5px dashed var(--line);border-radius:14px;padding:28px;text-align:center;color:var(--muted)}
+/* toolbar & table */
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.fsearch{position:relative;flex:1;min-width:220px;max-width:380px}
+.fsearch span{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);font-size:.85rem;opacity:.6}
+.fsearch input{padding-inline-start:36px}
+.fsel{display:flex;flex-direction:column;gap:2px;min-width:150px}.fsel span{font-size:.75rem;color:var(--muted)}
+.fsel select{min-height:44px}
+.toolbar .btn{margin-inline-start:auto}
+.tbl{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:70vh}
+.tbl.short{max-height:300px}
+table{width:100%;border-collapse:collapse;font-size:.93rem}
+thead th{position:sticky;top:0;background:var(--surface2);color:var(--muted);font-weight:500;font-size:.83rem;text-align:start;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
+th[role=button]{cursor:pointer;user-select:none}th[role=button]:hover{color:var(--ink)}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+tr[data-a]{cursor:pointer}tr[data-a]:hover td{background:var(--hover)}
+.num{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+td small{color:var(--muted)}
+tr.grp td{background:var(--surface2);padding:8px 12px}
+tr.sumr td{font-weight:700;background:var(--surface2)}
+table.inputs td{padding:6px 8px}table.inputs input{min-height:40px;padding:6px 10px}
+.count{color:var(--muted);font-size:.8rem;margin:6px 4px 0}
+.cell{display:inline-flex;align-items:center;gap:8px}
+.go{color:var(--navy);font-weight:500;white-space:nowrap}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.78rem;font-weight:500;white-space:nowrap}
+.chip.tape{background:var(--tape-soft);color:var(--ink)}.chip.navy{background:var(--surface2);color:var(--navy);border:1px solid var(--line)}.chip.ok{background:var(--ok-soft);color:var(--ok)}.chip.warn{background:var(--warn-soft);color:var(--warn)}.chip.muted{background:var(--surface2);color:var(--muted)}
+.sw{width:26px;height:26px;border-radius:7px;background:var(--c);display:inline-grid;place-items:center;flex:none;border:1px solid var(--line)}
+.sw.big{width:44px;height:44px;border-radius:10px}
+.sw.tex{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.16) 0 2px,transparent 2px 6px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 2px,transparent 2px 7px)}
+.sw i{font-style:normal;font-size:.8rem;background:rgba(255,255,255,.88);border-radius:50%;width:72%;height:72%;display:grid;place-items:center}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button{border:1.5px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 14px;font-weight:500}
+.tabs button.on{background:var(--navy);color:var(--on-navy);border-color:var(--navy)}
+.total{font-weight:700;margin:12px 0 0;font-size:1.05rem}
+/* drawer */
+.dscrim{position:fixed;inset:0;background:rgba(10,14,22,.4);z-index:30}
+.drawer{position:fixed;top:0;bottom:0;inset-inline-end:0;width:min(560px,100vw);background:var(--surface);z-index:31;display:flex;flex-direction:column;box-shadow:0 0 40px rgba(0,0,0,.25);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.drawer.wide{width:min(760px,100vw)}
+.dh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 22px;border-bottom:1px solid var(--line)}
+.dh p{margin:6px 0 0;color:var(--muted)}
+.db{flex:1;overflow-y:auto;padding:18px 22px}
+.df{display:flex;gap:8px;flex-wrap:wrap;padding:14px 22px;border-top:1px solid var(--line);background:var(--surface2)}
+.df .rej{width:100%}
+.x{border:0;background:transparent;font-size:1.1rem;width:38px;height:38px;border-radius:8px;color:var(--muted);flex:none}.x:hover{background:var(--hover)}
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 18px;margin:0 0 16px}
+.info div{min-width:0}.info dt{font-size:.78rem;color:var(--muted)}.info dd{margin:2px 0 0;font-weight:500}
+.dsec{border-top:1px dashed var(--line);margin-top:18px;padding-top:6px}
+.chipbtn{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 14px}
+.chipbtn.on{background:var(--navy);color:var(--on-navy);border-color:var(--navy)}
+.lbl{display:flex;flex-direction:column;gap:4px;font-size:.88rem;color:var(--muted);margin:10px 0 0}
+.lbl input,.lbl select{color:var(--ink);font-size:1rem}
+.lbl .big{font-size:1.2rem;color:var(--ink)}
+.lbl.inl{margin:0;min-width:200px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.timeline{display:flex;flex-direction:column;border-inline-start:2px solid var(--line);margin-inline-start:6px}
+.timeline div{padding:8px 16px;position:relative}.timeline div::before{content:"";position:absolute;inset-inline-start:-6px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--tape)}
+.timeline small{display:block;color:var(--muted)}.timeline [data-a]{cursor:pointer}.timeline [data-a]:hover span{text-decoration:underline}
+.toggle{display:flex;gap:14px;align-items:flex-start;cursor:pointer}.toggle b,.toggle small{display:block}.toggle small{color:var(--muted)}
+.cb{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+/* forms */
+.fgrid{display:grid;grid-template-columns:1fr 380px;gap:14px;align-items:start}
+.fgrid>.panel:last-child{position:sticky;top:80px}
+.fline{padding:14px 0;border-top:1px solid var(--line)}.fline:first-child{border-top:0;padding-top:0}
+.flh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.flh small{color:var(--muted);margin-inline-start:6px}
+.flf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.sum{color:var(--muted);font-size:.9rem;margin-inline-start:auto}
+.crow{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.crow:first-child{border-top:0}
+.crow b,.crow small{display:block}.crow small{color:var(--muted)}.grow{flex:1;min-width:0}
+.picker .toolbar{margin-bottom:8px}.picker .fsearch{max-width:none}
+.plist{max-height:60vh;overflow-y:auto;display:flex;flex-direction:column}
+.prow{display:flex;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line)}
+.prow b,.prow small{display:block}.prow b{font-size:.92rem}.prow small{color:var(--muted)}
+.rollpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.rp{border:1.5px solid var(--line);background:var(--surface);border-radius:12px;padding:10px;text-align:start;display:flex;flex-direction:column;gap:2px}
+.rp small{color:var(--muted)}.rp em{font-style:normal;color:var(--tape);font-size:.78rem}
+.rp.on{border-color:var(--navy);background:var(--surface2);box-shadow:inset 0 0 0 1.5px var(--navy)}
+.fbar{position:fixed;bottom:0;inset-inline-end:0;inset-inline-start:260px;background:var(--surface);border-top:1px solid var(--line);padding:12px 28px calc(12px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:10;box-shadow:0 -6px 20px rgba(0,0,0,.06)}
+.rej{display:flex;flex-direction:column;gap:8px}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translate(-50%,200%);background:var(--navy);color:var(--on-navy);padding:12px 20px;border-radius:12px;font-weight:500;transition:transform .25s;z-index:50;max-width:90vw;text-align:center}
+#toast.show{transform:translate(-50%,0)}#toast.bad{background:var(--warn);color:#fff}
+/*paper*/
+.paper{background:#fff;color:#111;border:1px solid #ccc;border-radius:6px;padding:24px}
+.paper small{color:#555}
+.pph{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #111;padding-bottom:12px;margin-bottom:12px;flex-wrap:wrap}
+.pph .co{font-size:1.3rem;display:block}.pph small{display:block}
+.pno{text-align:end;display:flex;flex-direction:column}
+.pmeta{display:flex;flex-wrap:wrap;gap:8px 24px;margin:10px 0}
+.paper table{width:100%;border-collapse:collapse;color:#111}
+.paper th,.paper td{border:1px solid #bbb;padding:8px 10px;text-align:start;background:#fff;color:#111;position:static}
+.paper th{background:#f1f1f1}
+.signs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:36px;text-align:center}
+.signs div{border-top:1px solid #111;padding-top:8px;font-size:.88rem}
+/*endpaper*/
+@media (max-width:1100px){.fgrid{grid-template-columns:1fr}.fgrid>.panel:last-child{position:static}}
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  .side{position:fixed;inset-block:0;inset-inline-start:0;width:270px;z-index:40;transform:translateX(110%);visibility:hidden;transition:transform .2s,visibility .2s}
+  .app.navopen .side{transform:none;visibility:visible}
+  .app.navopen .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:39}
+  .menu{display:inline-flex}
+  .topbar,.content{padding-inline:16px}
+  .fbar{inset-inline-start:0;padding-inline:16px}
+  .three,.two{grid-template-columns:1fr}
+  h1{font-size:1.25rem}
+}
+
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+const SEED = (function(){
+  const T = Date.UTC(2026, 10, 29, 7, 0), H = 3600000, D = 24 * H;
+  const factories = [{id:'F1', name:'المصنع الأول'}, {id:'F2', name:'المصنع الثاني'}];
+  const warehouses = [
+    {id:'F1-FAB', f:'F1', kind:'fab', name:'مخزن الأقمشة'}, {id:'F1-ACC', f:'F1', kind:'acc', name:'مخزن الإكسسوار والخامات'},
+    {id:'F1-WIP', f:'F1', kind:'wip', name:'مخزن تحت التشغيل'}, {id:'F1-FIN', f:'F1', kind:'fin', name:'مخزن المنتج التام'},
+    {id:'F1-SHOW', f:'F1', kind:'fin', name:'معرض البيع'},
+    {id:'F2-FAB', f:'F2', kind:'fab', name:'مخزن الأقمشة'}, {id:'F2-ACC', f:'F2', kind:'acc', name:'مخزن الإكسسوار والخامات'},
+    {id:'F2-WIP', f:'F2', kind:'wip', name:'مخزن تحت التشغيل'}, {id:'F2-FIN', f:'F2', kind:'fin', name:'مخزن المنتج التام'},
+    {id:'F1-CUST', f:'F1', kind:'cust', name:'مخزن خامات العملاء'}, {id:'F2-CUST', f:'F2', kind:'cust', name:'مخزن خامات العملاء'}
+  ];
+  const B = (id, name, cat, origin, unit, buyUnit, factor, spec, cost) => ({id, name, cat, origin, unit, buyUnit, factor, spec, cost});
+  const bases = [
+    B('TW','صوف تركي','fab','تركي','متر','متر',1,'70% صوف 30% بوليستر · عرض 150 سم · 280 جم/م',265),
+    B('TS','صوف تركي مقلم','fab','تركي','متر','متر',1,'70% صوف · عرض 150 سم',285),
+    B('TT','تويد تركي','fab','تركي','متر','متر',1,'تويد ثقيل · عرض 150 سم · شتوي',240),
+    B('TK','كشمير تركي','fab','تركي','متر','متر',1,'كشمير مخلوط · عرض 150 سم',520),
+    B('PV','بوليستر فيسكوز صيني','fab','صيني','ياردة','ياردة',1,'65% بوليستر 35% فيسكوز · عرض 148 سم',95),
+    B('LN','كتان صيني','fab','صيني','ياردة','ياردة',1,'كتان مخلوط · عرض 145 سم · صيفي',110),
+    B('EV','قماش سهرة صيني','fab','صيني','متر','متر',1,'لامع · عرض 150 سم',150),
+    B('LS','بطانة ساتان صيني','lin','صيني','متر','متر',1,'ساتان بوليستر · عرض 150 سم',38),
+    B('LT','بطانة تركي منقوشة','lin','تركي','متر','متر',1,'فيسكوز منقوش · عرض 140 سم',72),
+    B('BH','زرار جاكيت قرن','btn','صيني','قطعة','جروس',144,'تقليد قرن · 4 خرم',1.6),
+    B('BM','زرار جاكيت معدن','btn','تركي','قطعة','جروس',144,'معدن مطلي',4.5),
+    B('BP','زرار بنطلون','btn','صيني','قطعة','جروس',144,'بلاستيك 4 خرم',0.35),
+    B('TH','خيط بوليستر','thr','تركي','بكرة','كرتونة',24,'بكرة 5000 متر',42),
+    B('ZP','سوستة بنطلون 18 سم','zip','صيني','قطعة','ربطة',100,'نايلون',3.2),
+    B('IN','فازلين لاصق','int','صيني','متر','توب',50,'عرض 100 سم',18),
+    B('SP','كتافات جاهزة','int','صيني','زوج','كرتونة',200,'قطن مضغوط',6),
+    B('HG','شماعة خشب','pak','صيني','قطعة','كرتونة',50,'خشب طبيعي',14),
+    B('BG','كيس بدلة','pak','محلي','قطعة','ربطة',100,'شفاف بسوستة',5),
+    B('SC','بدلة كلاسيك','fin','إنتاج المصنع','قطعة','قطعة',1,'جاكيت + بنطلون بنفس المقاس، بتتخصم قطعة واحدة',3900),
+    B('SS','بدلة سليم','fin','إنتاج المصنع','قطعة','قطعة',1,'جاكيت + بنطلون بنفس المقاس، بتتخصم قطعة واحدة',3700),
+    B('JK','جاكيت كاروه منفصل','fin','إنتاج المصنع','قطعة','قطعة',1,'جاكيت فقط',2200),
+    B('SH','قميص قطن أبيض','fin','مشترى للبيع','قطعة','قطعة',1,'منتج جاهز مشترى بغرض إعادة البيع',380)
+  ];
+  const I = (code, base, variant, hex, min) => ({code, base, variant, hex, min});
+  const items = [
+    I('TW-01','TW','كحلي','#1F2A44',300), I('TW-02','TW','رمادي فحمي','#4A4F57',250), I('TW-03','TW','أسود','#151515',250), I('TW-04','TW','زيتي','#4B5232',80),
+    I('TS-01','TS','كحلي مقلم','#24304F',150), I('TS-02','TS','رمادي مقلم','#6C7078',120),
+    I('TT-01','TT','بني','#6B4A33',100), I('TT-02','TT','كاروه بني','#5E4632',80),
+    I('TK-01','TK','جملي','#B08A5B',60),
+    I('PV-01','PV','كحلي','#283554',350), I('PV-02','PV','أسود','#1C1C1C',350), I('PV-03','PV','رمادي فاتح','#8D939B',150),
+    I('LN-01','LN','بيج','#CDB892',120), I('LN-02','LN','أزرق سماوي','#7FA3C8',80),
+    I('EV-01','EV','أسود لامع','#0E0E14',80),
+    I('LS-01','LS','كحلي','#2E3B66',400), I('LS-02','LS','أسود','#202020',400), I('LS-03','LS','بيج','#D9C9A8',200),
+    I('LT-01','LT','نبيتي','#6B1F2E',120),
+    I('BH-01','BH','بني لين 32','#7A5232',2000), I('BH-02','BH','بني لين 24','#7A5232',2000), I('BH-03','BH','أسود لين 32','#1E1E1E',2000),
+    I('BM-01','BM','دهبي لين 32','#C9A227',800), I('BP-01','BP','أسود لين 24','#2A2A2A',3000),
+    I('TH-01','TH','كحلي','#24335C',100), I('TH-02','TH','أسود','#1A1A1A',100), I('TH-03','TH','رمادي','#7E848C',60),
+    I('ZP-01','ZP','أسود','#3B3B3B',600), I('ZP-02','ZP','كحلي','#22304D',400),
+    I('IN-01','IN','أبيض','#EDEDED',500), I('IN-02','IN','أسود','#2B2B2B',300), I('SP-01','SP','مقاس قياسي','#DCD6C8',400),
+    I('HG-01','HG','طبيعي','#A0743F',300), I('BG-01','BG','شفاف','#9FB3C8',400),
+    I('SC-01','SC','كحلي مقاس 50','#1F2A44',15), I('SC-02','SC','كحلي مقاس 52','#1F2A44',15), I('SC-03','SC','رمادي مقاس 50','#4A4F57',12),
+    I('SS-01','SS','أسود مقاس 48','#151515',10), I('SS-02','SS','رمادي مقاس 50','#6C7078',10),
+    I('JK-01','JK','كاروه مقاس 50','#5E4632',8), I('SH-01','SH','مقاس L','#F4F4F4',20)
+  ];
+  const baseOf = c => bases.find(b => b.id === items.find(i => i.code === c).base);
+  let sd = 11; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const r1 = v => Math.round(v * 10) / 10;
+  const rolls = {}; let rn = 0;
+  const lots = ['A-118','A-121','B-204','B-207','C-310','K-055','K-058','M-411'];
+  const counts = {'TW-01':[12,7],'TW-02':[8,5],'TW-03':[9,4],'TW-04':[1,1],'TS-01':[4,3],'TS-02':[3,2],'TT-01':[3,2],'TT-02':[1,2],'TK-01':[2,0],
+    'PV-01':[14,10],'PV-02':[11,9],'PV-03':[4,2],'LN-01':[3,1],'LN-02':[1,1],'EV-01':[2,1],'LS-01':[16,11],'LS-02':[14,10],'LS-03':[4,3],'LT-01':[3,2]};
+  const groups = {};
+  for (const [code, [a, b]] of Object.entries(counts)){
+    const bs = baseOf(code);
+    [['F1-FAB', a], ['F2-FAB', b]].forEach(([wh, cnt]) => {
+      const lot = lots[Math.floor(rnd() * lots.length)];
+      const ids = [];
+      for (let k = 0; k < cnt; k++){
+        rn++;
+        const id = 'T-' + String(rn).padStart(4, '0');
+        const len = r1(bs.unit === 'ياردة' ? 55 + rnd() * 15 : 45 + rnd() * 15);
+        const partial = rnd() < 0.18;
+        rolls[id] = {id, code, wh, lot: k > cnt * 0.6 && cnt > 3 ? lots[(lots.indexOf(lot) + 1) % lots.length] : lot,
+          sup: len, len, rem: partial ? r1(len * (0.15 + rnd() * 0.6)) : len, at: T - (20 + Math.floor(rnd() * 60)) * D, rc:'OPEN', cost: bs.cost};
+        ids.push(id);
+      }
+      groups[code + '@' + wh] = ids;
+    });
+  }
+  const stock = {byWh:{
+    'F1-ACC':{'BH-01':6480,'BH-02':4320,'BH-03':1300,'BM-01':650,'BP-01':11520,'TH-01':260,'TH-02':84,'TH-03':140,'ZP-01':3100,'ZP-02':380,'IN-01':1800,'IN-02':900,'SP-01':2400,'HG-01':1350,'BG-01':900},
+    'F2-ACC':{'BH-01':2880,'BH-03':2160,'BM-01':300,'BP-01':5760,'TH-01':120,'TH-02':96,'ZP-01':1500,'IN-01':700,'SP-01':800,'HG-01':450,'BG-01':500},
+    'F1-FIN':{'SC-01':42,'SC-02':30,'SC-03':18,'SS-01':12,'SS-02':7,'JK-01':14},
+    'F1-SHOW':{'SC-01':6,'SC-03':4,'SS-01':3,'JK-01':2,'SH-01':35},
+    'F2-FIN':{'SC-01':24,'SC-02':11,'SS-02':9},
+    'F1-WIP':{}, 'F2-WIP':{}, 'F1-CUST':{}, 'F2-CUST':{}
+  }, cost:{}};
+  bases.forEach(b => { if (!['fab','lin'].includes(b.cat)) items.filter(i => i.base === b.id).forEach(i => stock.cost[i.code] = b.cost); });
+
+  const receipts = {};
+  const mkRollReceipt = (id, no, f, wh, supplier, inv, code, n, at, opts = {}) => {
+    const ids = groups[code + '@' + wh].slice(0, n);
+    const q = ids.reduce((a, rid) => a + rolls[rid].len, 0), fx = q * (opts.unitPrice || 0);
+    const pays = (opts.pays || []).map(([share, rate, d]) => ({amt: Math.round(fx * share * 100) / 100, rate, at: at + d * D, by:'mohamed'}));
+    const paidAmt = pays.reduce((a, p) => a + p.amt, 0), eff = paidAmt ? pays.reduce((a, p) => a + p.amt * p.rate, 0) / paidAmt : null;
+    const extra = opts.extra ? {amt: opts.extra, method:'qty', manual:{}, by:'owner', at: at + D} : null;
+    ids.forEach(rid => { const r = rolls[rid]; r.rc = id; r.at = at; if (opts.short) { r.sup = r1(r.len + 1.2 + rnd() * 1.5); } r.cost = opts.priced && eff ? Math.round((opts.unitPrice * eff + (extra ? extra.amt / q : 0)) * 100) / 100 : null; });
+    receipts[id] = {id, no, f, wh, supplier, inv, po: opts.po || '', at, by: f === 'F1' ? 'gamal' : 'sameh',
+      lines:[{code, kind:'roll', rolls: ids.map(rid => ({id: rid, lot: rolls[rid].lot, sup: rolls[rid].sup, act: rolls[rid].len}))}],
+      status: opts.short ? 'diff' : 'done', price: opts.priced ? {cur: opts.cur, unit: {[code]: opts.unitPrice}, pays, by:'mohamed', at: at + D} : null, extra};
+  };
+  mkRollReceipt('rc_s1', 1, 'F1', 'F1-FAB', 'بورصة تكستيل (تركيا)', '5521', 'TW-01', 6, T - 12 * D, {priced:true, cur:'USD', unitPrice:5.3, po:'PO-104', pays:[[1, 50.2, 8]], extra:18000});
+  mkRollReceipt('rc_s2', 2, 'F1', 'F1-FAB', 'قوانغجو للأقمشة (الصين)', '2204', 'LS-01', 8, T - 9 * D, {priced:true, cur:'CNY', unitPrice:5.4, pays:[[0.5, 7.05, 3]]});
+  mkRollReceipt('rc_s3', 1, 'F2', 'F2-FAB', 'شاوشينغ للنسيج (الصين)', '7710', 'PV-01', 6, T - 2 * D, {short:true});
+  mkRollReceipt('rc_s4', 3, 'F1', 'F1-FAB', 'بورصة تكستيل (تركيا)', '5602', 'TS-01', 3, T - 1 * D, {});
+  receipts['rc_s5'] = {id:'rc_s5', no:4, f:'F1', wh:'F1-ACC', supplier:'مصنع الأمل للزراير', inv:'881', po:'', at: T - 5 * H, by:'gamal',
+    lines:[{code:'BH-01', kind:'qty', invBuy:20, actBuy:20}, {code:'BM-01', kind:'qty', invBuy:5, actBuy:4}], status:'diff', price:null};
+  const custIds = [];
+  [['K-901', 58.4], ['K-901', 60.1], ['K-901', 57.9], ['K-902', 61.2]].forEach(([lot, len]) => { rn++; const rid = 'T-' + String(rn).padStart(4, '0');
+    rolls[rid] = {id:rid, code:'PV-02', wh:'F1-CUST', lot, sup:len, len, rem:len, at:T - 6 * D, rc:'rc_s6', cost:null, owner:'شركة الأناقة للملابس، الإسكندرية'}; custIds.push(rid); });
+  receipts['rc_s6'] = {id:'rc_s6', no:5, f:'F1', wh:'F1-CUST', cust:true, supplier:'شركة الأناقة للملابس، الإسكندرية', inv:'خامة أوردر 251', po:'', at:T - 6 * D, by:'gamal',
+    lines:[{code:'PV-02', kind:'roll', rolls:custIds.map(id => ({id, lot:rolls[id].lot, sup:rolls[id].sup, act:rolls[id].len}))}], status:'done', price:null};
+  receipts['rc_s7'] = {id:'rc_s7', no:6, f:'F1', wh:'F1-ACC', supplier:'مصنع الأمل للزراير', inv:'903', po:'', at:T - 2 * H, by:'keeper1',
+    lines:[{code:'ZP-01', kind:'qty', invBuy:10, actBuy:10}, {code:'BP-01', kind:'qty', invBuy:20, actBuy:20}], status:'confirm', price:null};
+
+  const sold = groups['TW-02@F1-FAB'].slice(-2);
+  sold.forEach(rid => { rolls[rid].rem = 0; rolls[rid].sold = 'sl_s1'; });
+  const sales = {
+    sl_s1:{id:'sl_s1', no:1, f:'F1', wh:'F1-FAB', customer:'محل النور للأقمشة، الموسكي', ctype:'جملة', by:'mohamed', at:T - 4 * D,
+      lines:[{code:'TW-02', kind:'roll', n:2, price:320}], note:'', status:'done', approvedBy:'owner', approvedAt:T - 4 * D + 2 * H,
+      done:{at:T - 3 * D, by:'gamal', rolls: sold.map(rid => ({id: rid, m: rolls[rid].len})), driver:'عم رضا', vehicle:'ن ق ر 4512'}, gateNo:1},
+    sl_s2:{id:'sl_s2', no:2, f:'F1', wh:'F1-FAB', customer:'شركة الأناقة للملابس، الإسكندرية', ctype:'شركات', by:'mohamed', at:T - 7 * H,
+      lines:[{code:'PV-02', kind:'roll', n:3, price:185}, {code:'LS-02', kind:'roll', n:2, price:60}], note:'العربية جاية الساعة 2', status:'approved', approvedBy:'owner', approvedAt:T - 6 * H},
+    sl_s3:{id:'sl_s3', no:1, f:'F2', wh:'F2-FAB', customer:'الحاج سعيد عبد الله، تاجر جملة', ctype:'جملة', by:'mohamed', at:T - 3 * H,
+      lines:[{code:'TW-03', kind:'roll', n:2, price:330}], note:'', status:'pending'},
+    sl_s4:{id:'sl_s4', no:3, f:'F1', wh:'F1-SHOW', customer:'أ. كريم يوسف', ctype:'قطاعي', by:'mohamed', at:T - 1 * H,
+      lines:[{code:'SC-01', kind:'qty', qty:2, price:6500}, {code:'SH-01', kind:'qty', qty:4, price:650}], note:'', status:'pending'},
+    sl_s5:{id:'sl_s5', no:4, f:'F1', wh:'F1-FAB', customer:'محل الصفا', ctype:'قطاعي', by:'mohamed', at:T - 2 * D,
+      lines:[{code:'TK-01', kind:'roll', n:1, price:480}], note:'', status:'rejected', approvedBy:'owner', approvedAt:T - 2 * D + H, reason:'السعر أقل من التكلفة'}
+  };
+
+  // locations
+  items.forEach((it, i) => { const c = bases.find(b => b.id === it.base).cat; it.locs = {};
+    if (c === 'fab' || c === 'lin'){ it.locs['F1-FAB'] = 'رف أ-' + (i + 1); it.locs['F2-FAB'] = 'رف ب-' + (i + 1); }
+    else if (c === 'fin'){ it.locs['F1-FIN'] = 'ستاند ' + (i - 33); }
+    else { it.locs['F1-ACC'] = 'درج ' + (i - 18); it.locs['F2-ACC'] = 'دولاب ' + (i - 18); } });
+  const parties = {customers:{
+    c1:{id:'c1', name:'محل النور للأقمشة، الموسكي', type:'جملة', phone:'01001234567'},
+    c2:{id:'c2', name:'شركة الأناقة للملابس، الإسكندرية', type:'شركات', phone:'01112223344'},
+    c3:{id:'c3', name:'الحاج سعيد عبد الله، تاجر جملة', type:'جملة', phone:'01223344556'},
+    c4:{id:'c4', name:'أ. كريم يوسف', type:'قطاعي', phone:'01556677889'},
+    c5:{id:'c5', name:'محل الصفا', type:'قطاعي', phone:'01009988776'}},
+    suppliers:{
+    v1:{id:'v1', name:'بورصة تكستيل (تركيا)', country:'تركيا', cur:'USD'},
+    v2:{id:'v2', name:'قوانغجو للأقمشة (الصين)', country:'الصين', cur:'CNY'},
+    v3:{id:'v3', name:'شاوشينغ للنسيج (الصين)', country:'الصين', cur:'USD'},
+    v4:{id:'v4', name:'مصنع الأمل للزراير', country:'مصر', cur:'EGP'}},
+    workshops:{w1:{id:'w1', name:'ورشة النصر للتطريز', job:'تطريز', phone:'01011122233'}, w2:{id:'w2', name:'مكوى الأمانة', job:'كي', phone:'01233344455'}}};
+  const pvRolls = groups['PV-01@F1-FAB'].slice(-2), wipRolls = groups['TW-01@F1-FAB'].slice(-1);
+  const transfers = {
+    tr_s1:{id:'tr_s1', no:1, f:'F1', from:'F1-FAB', to:'F2-FAB', reason:'المصنع التاني محتاج كحلي صيني لأوردر 240', by:'gamal', at:T - 4 * H, status:'pending',
+      lines:[{code:'PV-01', kind:'roll', rolls: pvRolls.map(id => ({id, m: rolls[id].rem}))}]},
+    tr_s2:{id:'tr_s2', no:1, f:'F2', from:'F2-ACC', to:'F1-ACC', reason:'زراير قرن أسود ناقصة في المصنع الأول', by:'sameh', at:T - 9 * H, status:'approved', approvedBy:'owner', approvedAt:T - 8 * H,
+      lines:[{code:'BH-03', kind:'qty', qty:720}]},
+    tr_s3:{id:'tr_s3', no:2, f:'F1', from:'F1-FIN', to:'F2-FIN', reason:'تزويد مخزن المصنع التاني', by:'gamal', at:T - 30 * H, status:'transit', approvedBy:'owner', approvedAt:T - 29 * H, sentAt:T - 26 * H, sentBy:'gamal',
+      lines:[{code:'SC-03', kind:'qty', qty:6, sent:6}, {code:'SS-01', kind:'qty', qty:4, sent:4}]},
+    tr_s4:{id:'tr_s4', no:3, f:'F1', from:'F1-FAB', to:'F1-WIP', order:'240', reason:'صرف للقص', by:'gamal', at:T - 2 * H, status:'pending',
+      lines:[{code:'TW-01', kind:'roll', rolls: wipRolls.map(id => ({id, m: rolls[id].rem}))}]}
+  };
+  stock.byWh['F1-FIN']['SC-03'] -= 6; stock.byWh['F1-FIN']['SS-01'] -= 4;
+  const countsDoc = {
+    ct_s1:{id:'ct_s1', no:1, f:'F1', wh:'F1-ACC', cat:'btn', by:'gamal', at:T - 20 * H, status:'review',
+      lines:[{code:'BH-01', kind:'qty', sys:6480, cnt:6480}, {code:'BH-02', kind:'qty', sys:4320, cnt:4200}, {code:'BH-03', kind:'qty', sys:1300, cnt:1300}, {code:'BM-01', kind:'qty', sys:650, cnt:640}, {code:'BP-01', kind:'qty', sys:11520, cnt:11520}]}
+  };
+  const jobs = {
+    jb_s1:{id:'jb_s1', no:1, f:'F1', ws:'w1', order:'240', desc:'جاكيت سليم أسود: تطريز شعار على الجيب', qty:120, by:'gamal', at:T - 3 * D, rets:[{qty:80, at:T - 1 * D, by:'gamal'}], status:'out'},
+    jb_s2:{id:'jb_s2', no:2, f:'F1', ws:'w2', order:'236', desc:'بدلة كلاسيك كحلي: كي نهائي', qty:60, by:'gamal', at:T - 5 * D, rets:[{qty:60, at:T - 3 * D, by:'gamal'}], status:'done'},
+    jb_s3:{id:'jb_s3', no:1, f:'F2', ws:'w2', order:'238', desc:'بنطلون رمادي: كي', qty:90, by:'sameh', at:T - 20 * H, rets:[], status:'out'}
+  };
+  return {catalog:{factories, warehouses, bases, items}, stock, rolls:{rolls}, settings:{delegate:false}, parties, receipts, sales, transfers, counts: countsDoc, jobs};
+})();
+
+const CATS = {fab:{name:'أقمشة', roll:true, tex:true}, lin:{name:'بطانات', roll:true, tex:true}, btn:{name:'زراير', emoji:'🔘'}, thr:{name:'خيوط', emoji:'🧵'},
+  zip:{name:'سوست', emoji:'🔗'}, int:{name:'حشو وفازلين', emoji:'🧩'}, pak:{name:'تغليف', emoji:'📦'}, fin:{name:'منتج تام', emoji:'🤵'}};
+const KIND_CATS = {fab:['fab','lin'], acc:['btn','thr','zip','int','pak'], fin:['fin'], wip:['fab','lin','btn','thr','zip','int','pak','fin'], cust:['fab','lin','btn','thr','zip','int','pak']};
+const ROLES = {
+  owner:{name:'المالك', person:'الحاج أحمد المراكبي', icon:'👔', price:true, desc:'يوافق ويقرر ويشوف كل حاجة في المصنعين'},
+  mohamed:{name:'المشتريات والمبيعات', person:'محمد المراكبي', icon:'🧾', price:true, desc:'طلبات البيع والعملاء وتسعير الاستلامات'},
+  gamal:{name:'مدير مخازن المصنع الأول', person:'جمال', icon:'📦', f:'F1', desc:'الاستلام والتسليم والتحويل والجرد'},
+  sameh:{name:'مدير مخازن المصنع الثاني', person:'سامح', icon:'📦', f:'F2', desc:'الاستلام والتسليم والتحويل والجرد'},
+  keeper1:{name:'أمين مخزن المصنع الأول', person:'أمين مخزن م1', icon:'🗂️', f:'F1', keeper:true, desc:'يشوف الرصيد، ويجرد، ويسجل الاستلام وجمال يأكده'},
+  keeper2:{name:'أمين مخزن المصنع الثاني', person:'أمين مخزن م2', icon:'🗂️', f:'F2', keeper:true, desc:'يشوف الرصيد، ويجرد، ويسجل الاستلام وسامح يأكده'},
+  acct:{name:'الحسابات', person:'المحاسب', icon:'🧮', price:true, desc:'الأرصدة والقيمة والحركة والتصدير لإكسيل'}
+};
+const CURS = {USD:{n:'دولار', r:50.2}, CNY:{n:'يوان', r:7.0}, TRY:{n:'ليرة تركي', r:1.45}, EGP:{n:'جنيه', r:1}};
+const ST = {
+  sale:{pending:['مستني الموافقة','tape'], approved:['مستني التسليم','navy'], done:['اتسلّم','ok'], rejected:['مرفوض','warn'], cancelled:['اتلغى','muted']},
+  rc:{confirm:['مستني تأكيد المدير','tape'], returned:['اترجّع للأمين','warn'], done:['اتسجل','ok'], diff:['عجز، مستني قرار','warn'], closed:['اتقفل','ok']},
+  tr:{pending:['مستني الموافقة','tape'], approved:['مستني الإرسال','navy'], transit:['في الطريق','navy'], diff:['فرق، مستني قرار','warn'], done:['اتستلم','ok'], rejected:['مرفوض','warn']},
+  ct:{review:['مستني اعتماد المالك','tape'], approved:['اتعتمد','ok'], rejected:['مرفوض','warn']},
+  pr:{none:['مستني التسعير','warn'], priced:['متسعّر بالعملة، مستني الدفع','tape'], partial:['مدفوع جزء','tape'], paid:['اتدفع كله','ok'], na:['خامة عميل','muted']},
+  job:{out:['في الورشة','tape'], done:['رجع كله','ok']}
+};
+
+let S = {catalog:null, stock:{byWh:{}, cost:{}}, rolls:{rolls:{}}, settings:{delegate:false}, parties:{customers:{}, suppliers:{}}, receipts:{}, sales:{}, transfers:{}, counts:{}, jobs:{}};
+const DOCS = ['catalog','stock','rolls','settings','parties'], COLLS = ['receipts','sales','transfers','counts','jobs'];
+let mode = 'loading', db = null;
+let ui = {role:null, page:'dash', dr:null, form:null, sort:{}, q:{}, flt:{}, tables:{}, rejecting:false, why:'', navOpen:false, dbSlow:false};
+const LS_KEY = 'almarakby-wms-v4';
+const root = document.getElementById('app');
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const n = (v, d = 1) => Number(v || 0).toLocaleString('en-US', {maximumFractionDigits: d});
+const money = v => Number(v || 0).toLocaleString('en-US', {maximumFractionDigits: 0}) + ' ج';
+const when = ts => ts ? new Date(ts).toLocaleString('ar-EG-u-nu-latn', {day:'numeric', month:'short', hour:'numeric', minute:'2-digit'}) : '';
+const day = ts => ts ? new Date(ts).toLocaleDateString('ar-EG-u-nu-latn', {day:'numeric', month:'short', year:'numeric'}) : '';
+const ltr = s => '\u2066' + s + '\u2069';
+const C = () => S.catalog;
+const item = code => C().items.find(i => i.code === code) || {code, base:'', variant:code, hex:'#999', locs:{}};
+const base = code => C().bases.find(b => b.id === item(code).base) || {name:'', cat:'pak', unit:'', buyUnit:'', factor:1, cost:0};
+const iname = code => `${base(code).name} ${item(code).variant}`;
+const unit = code => base(code).unit;
+const isRoll = code => !!CATS[base(code).cat]?.roll;
+const whObj = id => C().warehouses.find(w => w.id === id) || {name:id, f:''};
+const fname = id => C().factories.find(f => f.id === id)?.name || id;
+const whFull = id => `${whObj(id).name}، ${fname(whObj(id).f)}`;
+const R = () => ROLES[ui.role];
+const isMgr = () => !!R()?.f;
+const isKeeper = () => !!R()?.keeper;
+const isWM = () => isMgr() && !isKeeper();
+const isCust = wh => whObj(wh).kind === 'cust';
+const POSTED = r => !['confirm', 'returned'].includes(r.status);
+const canPrice = () => !!R()?.price;
+const canApprove = () => ui.role === 'owner' || (ui.role === 'mohamed' && S.settings.delegate);
+const person = r => ROLES[r]?.person || r || '';
+const whsOf = f => C().warehouses.filter(w => !f || f === 'all' || w.f === f);
+const myWhs = () => isMgr() ? whsOf(R().f) : C().warehouses;
+const inMyF = wh => !isMgr() || whObj(wh).f === R().f;
+const allRolls = () => Object.values(S.rolls.rolls);
+const rollsAt = (wh, code) => allRolls().filter(r => r.wh === wh && r.code === code && r.rem > 0 && !r.transit).sort((a, b) => a.lot.localeCompare(b.lot) || b.rem - a.rem);
+const saleRolls = (wh, code) => rollsAt(wh, code).filter(r => !r.remnant);
+const qtyAt = (wh, code) => isRoll(code) ? rollsAt(wh, code).reduce((a, r) => a + r.rem, 0) : Number(S.stock.byWh[wh]?.[code] || 0);
+const totalQty = (code, whs) => (whs || C().warehouses).filter(w => w.kind !== 'cust').reduce((a, w) => a + qtyAt(w.id, code), 0);
+const costOf = code => S.stock.cost[code] ?? base(code).cost;
+const valueAt = (wh, code) => isCust(wh) ? 0 : isRoll(code) ? rollsAt(wh, code).reduce((a, r) => a + r.rem * (r.cost ?? base(code).cost), 0) : qtyAt(wh, code) * costOf(code);
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const yearOf = ts => new Date(ts || Date.now()).getFullYear();
+const docAt = (o, field) => field === 'gateNo' ? o.done?.at : o.at;
+const nextNo = (coll, f, field = 'no') => Object.values(S[coll]).filter(x => x.f === f && x[field] && yearOf(docAt(x, field)) === yearOf()).reduce((m, x) => Math.max(m, x[field]), 0) + 1;
+const docNo = (prefix, o, field = 'no') => ltr(`${o.f}-${prefix}-${String(yearOf(docAt(o, field))).slice(2)}/${o[field]}`);
+const clone = o => JSON.parse(JSON.stringify(o));
+function deepMerge(t, s){ for (const k in s){ if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k]) && t[k] && typeof t[k] === 'object') deepMerge(t[k], s[k]); else t[k] = s[k]; } return t; }
+function sw(code, big){ const c = CATS[base(code).cat] || {}; return `<span class="sw ${c.tex ? 'tex' : ''} ${big ? 'big' : ''}" style="--c:${esc(item(code).hex)}">${c.emoji ? `<i>${c.emoji}</i>` : ''}</span>`; }
+function chip(kind, st){ const s = ST[kind][st] || [st, 'navy']; return `<span class="chip ${s[1]}">${s[0]}</span>`; }
+function buyQty(l){ return l.kind === 'roll' ? l.rolls.reduce((a, r) => a + Number(r.act), 0) : Number(l.actBuy); }
+function storeQty(l){ return l.kind === 'roll' ? buyQty(l) : buyQty(l) * base(l.code).factor; }
+function fxTotal(rc){ return rc.price ? rc.lines.reduce((a, l) => a + buyQty(l) * (rc.price.unit[l.code] || 0), 0) : 0; }
+function pays(rc){ const p = rc.price; if (!p) return []; if (p.pays) return p.pays; return p.paid ? [{amt:fxTotal(rc), rate:p.paidRate || p.rate, at:p.paidAt || p.at, by:p.by}] : []; }
+function paidFx(rc){ return pays(rc).reduce((a, p) => a + p.amt, 0); }
+function effRate(rc){ if (!rc.price) return null; if (rc.price.cur === 'EGP') return 1; const ps = pays(rc), t = ps.reduce((a, p) => a + p.amt, 0); return t ? ps.reduce((a, p) => a + p.amt * p.rate, 0) / t : null; }
+function extraShare(rc, l){ const ex = rc.extra; if (!ex || !(ex.amt > 0)) return 0; if (ex.method === 'manual') return Number(ex.manual?.[l.code]) || 0;
+  const w = x => ex.method === 'value' ? buyQty(x) * (rc.price?.unit[x.code] || 0) : storeQty(x); const tot = rc.lines.reduce((a, x) => a + w(x), 0); return tot ? ex.amt * w(l) / tot : 0; }
+function unitCost(rc, l){ const r = effRate(rc); if (r == null) return null; const q = storeQty(l); return Math.round(((rc.price.unit[l.code] || 0) * r / base(l.code).factor + (q ? extraShare(rc, l) / q : 0)) * 100) / 100; }
+function prSt(rc){ if (isCust(rc.wh)) return 'na'; if (!rc.price) return 'none'; const t = fxTotal(rc), p = paidFx(rc); return t > 0 && p >= t - 0.01 ? 'paid' : p > 0 ? 'partial' : 'priced'; }
+const curSym = c => CURS[c]?.n || c;
+const fxTxt = (v, cur) => `${n(v, 2)} ${curSym(cur)}`;
+function toast(msg, bad){ const t = document.getElementById('toast'); t.textContent = msg; t.className = 'show' + (bad ? ' bad' : ''); clearTimeout(toast._t); toast._t = setTimeout(() => t.className = '', 3000); }
+
+/* store */
+function saveLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch(e){} }
+function loadLocal(){ mode = 'local'; try { const raw = localStorage.getItem(LS_KEY); if (raw){ S = JSON.parse(raw); S.jobs = S.jobs || {}; } } catch(e){} render(); }
+async function retry(fn){ try { return await fn(); } catch(e){ if (e && e.code === 'unavailable'){ await new Promise(r => setTimeout(r, 500)); return await fn(); } throw e; } }
+async function patch(key, p){
+  deepMerge(S[key], clone(p));
+  if (mode === 'db'){ const ref = db.doc('app/' + key); try { await retry(() => ref.update(p)); } catch(e){ if (e && e.code === 'invalid_argument') await retry(() => ref.set(S[key])); else throw e; } }
+  else saveLocal();
+}
+async function setDoc(key, v){ S[key] = v; if (mode === 'db') await retry(() => db.doc('app/' + key).set(v)); else saveLocal(); }
+async function put(coll, o){ S[coll][o.id] = o; if (mode === 'db') await retry(() => db.doc(coll + '/' + o.id).set(o)); else saveLocal(); }
+async function seedAll(){
+  const s = clone(SEED);
+  if (mode === 'db'){
+    for (const c of COLLS) for (const id of Object.keys(S[c])) if (!s[c][id]) await retry(() => db.doc(c + '/' + id).delete());
+    for (const k of DOCS) await retry(() => db.doc('app/' + k).set(s[k]));
+    for (const c of COLLS) for (const o of Object.values(s[c])) await retry(() => db.doc(c + '/' + o.id).set(o));
+  } else { S = s; saveLocal(); render(); }
+}
+async function act(fn, ok){ try { await fn(); if (ok) toast(ok); } catch(e){ console.error(e); toast('ماتحفظش، جرّب تاني', true); } render(); }
+async function boot(){
+  render();
+  if (!window.claude || typeof window.claude.use !== 'function'){ loadLocal(); return; }
+  let d = null; try { d = await window.claude.use('db'); } catch(e){}
+  if (!d){ loadLocal(); return; }
+  db = d; mode = 'db-loading';
+  const got = {};
+  const slow = setTimeout(() => { if (mode === 'db-loading'){ ui.dbSlow = true; render(); } }, 10000);
+  const ready = k => { got[k] = true; if (mode === 'db-loading' && [...DOCS, ...COLLS].every(x => got[x])){ mode = 'db'; clearTimeout(slow); } scheduleRender(); };
+  const fail = () => { clearTimeout(slow); if (mode !== 'db') loadLocal(); else toast('الاتصال بالبيانات وقف', true); };
+  const defs = {catalog:null, stock:{byWh:{}, cost:{}}, rolls:{rolls:{}}, settings:{delegate:false}, parties:{customers:{}, suppliers:{}}};
+  for (const k of DOCS) db.doc('app/' + k).onSnapshot(s => { S[k] = s.exists ? clone(s.data()) : clone(defs[k]); ready(k); }, fail);
+  for (const c of COLLS) db.collection(c).onSnapshot(q => { const o = {}; q.docs.forEach(x => o[x.id] = clone(x.data())); S[c] = o; ready(c); }, fail);
+}
+let pendingR = false;
+function typing(){ const a = document.activeElement; return a && root.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox'; }
+function scheduleRender(){ if (typing()) pendingR = true; else render(); }
+root.addEventListener('focusout', () => { if (pendingR) setTimeout(() => { if (pendingR && !typing()){ pendingR = false; render(); } }, 350); });
+
+/* derived */
+function salesTotal(s){
+  return s.lines.reduce((a, l) => {
+    if (l.kind === 'roll'){ const dr = s.done?.rolls?.filter(r => S.rolls.rolls[r.id]?.code === l.code); const m = dr && dr.length ? dr.reduce((x, r) => x + r.m, 0) : l.n * avgRoll(s.wh, l.code); return a + m * l.price; }
+    return a + l.qty * l.price;
+  }, 0);
+}
+function avgRoll(wh, code){ const rs = rollsAt(wh, code); return rs.length ? rs.reduce((a, r) => a + r.rem, 0) / rs.length : 50; }
+function rcDiffs(rc){
+  return rc.lines.map(l => {
+    if (l.kind === 'roll'){ const sup = l.rolls.reduce((a, r) => a + Number(r.sup), 0), act = l.rolls.reduce((a, r) => a + Number(r.act), 0); return {code:l.code, exp:sup, act, d:act - sup}; }
+    const f = base(l.code).factor; return {code:l.code, exp:l.invBuy * f, act:l.actBuy * f, d:(l.actBuy - l.invBuy) * f};
+  });
+}
+function rcValue(rc){ const r = effRate(rc); return r == null ? 0 : fxTotal(rc) * r + (rc.extra?.amt || 0); }
+function rcValueTxt(rc){ if (!rc.price) return '—'; return effRate(rc) == null ? fxTxt(fxTotal(rc), rc.price.cur) : money(rcValue(rc)); }
+function trQty(l, field){ return l.kind === 'roll' ? l.rolls.reduce((a, r) => a + Number(r[field] ?? r.m), 0) : Number(l[field] ?? l.qty); }
+function moves(){
+  const m = [];
+  for (const rc of Object.values(S.receipts).filter(POSTED)) for (const l of rc.lines) m.push({at:rc.at, t:'استلام', c:'ok', doc:docNo('R', rc), ref:['rc', rc.id], code:l.code, wh:rc.wh, q: l.kind === 'roll' ? l.rolls.reduce((a, r) => a + r.act, 0) : l.actBuy * base(l.code).factor, who:rc.by, party:rc.supplier});
+  for (const s of Object.values(S.sales)) if (s.status === 'done') for (const l of s.lines) m.push({at:s.done.at, t:'بيع', c:'navy', doc:docNo('G', s, 'gateNo'), ref:['sale', s.id], code:l.code, wh:s.wh, q: -(l.kind === 'roll' ? s.done.rolls.filter(r => S.rolls.rolls[r.id]?.code === l.code).reduce((a, r) => a + r.m, 0) : l.qty), who:s.done.by, party:s.customer});
+  for (const t of Object.values(S.transfers)){
+    if (t.sentAt) for (const l of t.lines) m.push({at:t.sentAt, t:'تحويل خارج', c:'tape', doc:docNo('T', t), ref:['tr', t.id], code:l.code, wh:t.from, q:-trQty(l, 'sent'), who:t.sentBy, party:whFull(t.to)});
+    if (t.recvAt) for (const l of t.lines) m.push({at:t.recvAt, t:'تحويل داخل', c:'tape', doc:docNo('T', t), ref:['tr', t.id], code:l.code, wh:t.to, q:trQty(l, 'recv'), who:t.recvBy, party:whFull(t.from)});
+  }
+  for (const c of Object.values(S.counts)) if (c.status === 'approved') for (const l of c.lines){ const d = l.kind === 'roll' ? (l.rolls || []).reduce((a, r) => a + ((r.found ? Number(r.meas ?? r.sys) : 0) - r.sys), 0) : l.cnt - l.sys; if (d) m.push({at:c.approvedAt, t:'تسوية جرد', c:'warn', doc:docNo('C', c), ref:['ct', c.id], code:l.code, wh:c.wh, q:d, who:'owner', party:''}); }
+  return m.sort((a, b) => b.at - a.at);
+}
+function tasks(){
+  const t = [];
+  if (canApprove()){
+    Object.values(S.sales).filter(s => s.status === 'pending').forEach(s => t.push({k:'sale', id:s.id, ic:'🧾', title:`موافقة بيع لـ ${s.customer}`, sub:whFull(s.wh), at:s.at, val:salesTotal(s)}));
+    Object.values(S.transfers).filter(x => x.status === 'pending').forEach(x => t.push({k:'tr', id:x.id, ic:'🔁', title:`موافقة تحويل ${whObj(x.from).name} ← ${whObj(x.to).name}`, sub:`${fname(whObj(x.from).f)} إلى ${fname(whObj(x.to).f)}`, at:x.at}));
+  }
+  if (ui.role === 'owner'){
+    Object.values(S.counts).filter(c => c.status === 'review').forEach(c => t.push({k:'ct', id:c.id, ic:'📋', title:`اعتماد فروق جرد ${whObj(c.wh).name}`, sub:fname(c.f), at:c.at}));
+    Object.values(S.receipts).filter(r => r.status === 'diff').forEach(r => t.push({k:'rc', id:r.id, ic:'⚖️', title:`عجز في استلام ${r.supplier}`, sub:whFull(r.wh), at:r.at}));
+    Object.values(S.transfers).filter(x => x.status === 'diff').forEach(x => t.push({k:'tr', id:x.id, ic:'⚖️', title:`فرق في تحويل ${docNo('T', x)}`, sub:whFull(x.to), at:x.recvAt}));
+  }
+  if (isWM()){
+    Object.values(S.receipts).filter(r => r.status === 'confirm' && inMyF(r.wh)).forEach(r => t.push({k:'rc', id:r.id, ic:'✔️', title:`تأكيد استلام سجّله ${person(r.by)} من ${r.supplier}`, sub:whObj(r.wh).name, at:r.at}));
+    Object.values(S.sales).filter(s => s.status === 'approved' && inMyF(s.wh)).forEach(s => t.push({k:'sale', id:s.id, ic:'🚚', title:`تسليم بيع لـ ${s.customer}`, sub:whObj(s.wh).name, at:s.approvedAt}));
+    Object.values(S.transfers).filter(x => x.status === 'approved' && inMyF(x.from)).forEach(x => t.push({k:'tr', id:x.id, ic:'📤', title:`إرسال تحويل إلى ${whFull(x.to)}`, sub:whObj(x.from).name, at:x.approvedAt}));
+    Object.values(S.transfers).filter(x => x.status === 'transit' && inMyF(x.to)).forEach(x => t.push({k:'tr', id:x.id, ic:'📥', title:`استلام تحويل من ${whFull(x.from)}`, sub:whObj(x.to).name, at:x.sentAt}));
+  }
+  if (isKeeper()) Object.values(S.receipts).filter(r => r.status === 'returned' && r.by === ui.role).forEach(r => t.push({k:'rc', id:r.id, ic:'↩️', title:`استلام اترجّعلك: ${r.supplier}`, sub:r.reason2 || '', at:r.decidedAt || r.at}));
+  if (ui.role === 'mohamed') Object.values(S.receipts).filter(r => prSt(r) === 'none' && POSTED(r)).forEach(r => t.push({k:'rc', id:r.id, ic:'💲', title:`تسعير استلام ${r.supplier}`, sub:whFull(r.wh), at:r.at}));
+  return t.sort((a, b) => a.at - b.at);
+}
+
+/* ---------- components ---------- */
+function kpis(list){ return `<div class="kpis">${list.map(k => `<div class="kpi ${k.c || ''}" ${k.go ? `data-a="nav" data-k="${k.go}" role="button" tabindex="0"` : ''}><span>${k.l}</span><b>${k.v}</b>${k.s ? `<small>${k.s}</small>` : ''}</div>`).join('')}</div>`; }
+function pageHead(title, sub, actions){ return `<div class="phead"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="pacts">${actions || ''}</div></div>`; }
+function sel(key, opts, label){ const v = ui.flt[key] ?? 'all'; return `<label class="fsel"><span>${label}</span><select data-in="flt" data-k="${key}">${opts.map(([val, t]) => `<option value="${esc(val)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`; }
+const F = k => ui.flt[k] ?? 'all';
+function search(id, ph){ return `<label class="fsearch"><span aria-hidden="true">🔎</span><input type="search" data-in="q" data-k="${id}" value="${esc(ui.q[id] || '')}" placeholder="${ph}"></label>`; }
+const Q = id => (ui.q[id] || '').trim().toLowerCase();
+function toolbar(id, parts, exportable){ return `<div class="toolbar">${parts.join('')}${exportable ? `<button class="btn ghost sm" data-a="csv" data-k="${id}">⬇ تصدير إكسيل</button>` : ''}</div>`; }
+function factorySel(){ return isMgr() ? '' : sel('f', [['all', 'كل المصانع'], ...C().factories.map(f => [f.id, f.name])], 'المصنع'); }
+function whSel(kinds){ const ws = myWhs().filter(w => (F('f') === 'all' || w.f === F('f')) && (!kinds || kinds.includes(w.kind))); return sel('wh', [['all', 'كل المخازن'], ...ws.map(w => [w.id, isMgr() ? w.name : whFull(w.id)])], 'المخزن'); }
+function passWh(wh){ return inMyF(wh) && (F('f') === 'all' || whObj(wh).f === F('f')) && (F('wh') === 'all' || F('wh') === wh); }
+function table(id, cols, rows, open, empty){
+  const s = ui.sort[id];
+  if (s && cols[s.i]?.k){ const k = cols[s.i].k; rows = [...rows].sort((a, b) => { const x = k(a), y = k(b); return (x > y ? 1 : x < y ? -1 : 0) * s.d; }); }
+  ui.tables[id] = {cols, rows};
+  if (!rows.length) return `<div class="empty">${empty || 'مافيش بيانات'}</div>`;
+  return `<div class="tbl"><table><thead><tr>${cols.map((c, i) => `<th class="${c.num ? 'num' : ''}" ${c.k ? `data-a="sort" data-k="${id}" data-i="${i}" role="button"` : ''}>${c.h}${s && s.i === i ? (s.d > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead>
+  <tbody>${rows.map(r => `<tr ${open ? open(r) : ''}>${cols.map(c => `<td class="${c.num ? 'num' : ''}">${c.r(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="count">${n(rows.length)} سجل</p>`;
+}
+async function exportCsv(id){
+  const t = ui.tables[id]; if (!t) return;
+  const strip = h => String(h).replace(/<[^>]*>/g, '').replace(/[\u2066-\u2069]/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+  const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const lines = [t.cols.map(c => q(strip(c.h))).join(','), ...t.rows.map(r => t.cols.map(c => q(c.x ? c.x(r) : strip(c.r(r)))).join(','))];
+  try { const d = await window.claude?.use?.('downloads'); if (!d) return toast('التصدير مش متاح هنا', true);
+    await d.save({filename:`${id}-${new Date().toISOString().slice(0, 10)}.csv`, data:'\ufeff' + lines.join('\r\n')}); toast('اتصدّر، افتحه بإكسيل'); }
+  catch(e){ if (e && e.code !== 'declined') toast('ماتصدّرش، جرّب تاني', true); }
+}
+const openAttr = (t, id) => `data-a="dr" data-t="${t}" data-id="${esc(id)}" tabindex="0"`;
+function linesSummary(lines, field){ return lines.slice(0, 2).map(l => esc(item(l.code).variant ? iname(l.code) : l.code)).join('، ') + (lines.length > 2 ? ` +${lines.length - 2}` : ''); }
+function info(pairs){ return `<dl class="info">${pairs.filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`; }
+
+/* ---------- nav ---------- */
+function navItems(){
+  const T = tasks().length;
+  const ap = tasks().filter(t => ['sale', 'tr', 'ct', 'rc'].includes(t.k) && (t.title.startsWith('موافقة') || t.title.startsWith('اعتماد') || t.ic === '⚖️')).length;
+  const unpriced = Object.values(S.receipts).filter(r => prSt(r) === 'none' && POSTED(r)).length;
+  const r = ui.role;
+  const I = (k, t, ic, b) => ({k, t, ic, b});
+  if (r === 'owner') return [I('dash', 'الرئيسية', '🏠', T), I('approvals', 'الموافقات والقرارات', '✅', ap), null, I('receipts', 'الاستلامات', '📥'), I('sales', 'المبيعات', '🧾'), I('transfers', 'التحويلات', '🔁'), I('counts', 'الجرد', '📋'), I('outwork', 'الشغل في الورش', '🪡'), null, I('stock', 'الرصيد', '📦'), I('rolls', 'الأتواب', '🧶'), I('moves', 'سجل الحركة', '🕘'), null, I('items', 'الأصناف', '🏷️'), I('parties', 'العملاء والموردين', '👥'), I('users', 'المستخدمين والصلاحيات', '🔐'), I('settings', 'الإعدادات', '⚙️')];
+  if (r === 'mohamed') return [I('dash', 'الرئيسية', '🏠', T), S.settings.delegate ? I('approvals', 'موافقات بالتفويض', '✅', ap) : null, I('sales', 'المبيعات', '🧾'), I('pricing', 'تسعير الاستلامات', '💲', unpriced), I('receipts', 'الاستلامات', '📥'), null, I('stock', 'الرصيد والقيمة', '📦'), I('parties', 'العملاء والموردين', '👥')].filter((x, i, a) => x || a[i - 1]);
+  if (r === 'acct') return [I('dash', 'الرئيسية', '🏠'), I('stock', 'الرصيد والقيمة', '📦'), I('receipts', 'الاستلامات', '📥'), I('sales', 'المبيعات', '🧾'), I('transfers', 'التحويلات', '🔁'), I('outwork', 'الشغل في الورش', '🪡'), I('moves', 'سجل الحركة', '🕘')];
+  if (isKeeper()) return [I('dash', 'الرئيسية', '🏠', T), null, I('receipts', 'الاستلامات', '📥'), I('counts', 'الجرد', '📋'), null, I('stock', 'الرصيد', '📦'), I('rolls', 'الأتواب', '🧶')];
+  return [I('dash', 'الرئيسية', '🏠', T), null, I('receipts', 'الاستلامات', '📥'), I('sales', 'أذون التسليم', '🚚', Object.values(S.sales).filter(s => s.status === 'approved' && inMyF(s.wh)).length), I('transfers', 'التحويلات', '🔁', Object.values(S.transfers).filter(x => (x.status === 'approved' && inMyF(x.from)) || (x.status === 'transit' && inMyF(x.to))).length), I('counts', 'الجرد', '📋'), I('outwork', 'الشغل في الورش', '🪡'), null, I('stock', 'الرصيد', '📦'), I('rolls', 'الأتواب', '🧶'), I('gates', 'أذون البوابة', '🚪'), I('moves', 'سجل الحركة', '🕘')];
+}
+function shell(content){
+  const r = R();
+  const nav = navItems().map(x => x ? `<button class="nv ${ui.page === x.k && !ui.form ? 'on' : ''}" data-a="nav" data-k="${x.k}"><span class="ic">${x.ic}</span><span class="tx">${x.t}</span>${x.b ? `<span class="badge">${n(x.b)}</span>` : ''}</button>` : '<hr>').join('');
+  return `<div class="app ${ui.navOpen ? 'navopen' : ''}"><aside class="side"><div class="brand"><b>مخازن المراكبي</b><small>${isMgr() ? esc(fname(r.f)) : 'كل المصانع'}</small></div><nav>${nav}</nav>
+  <div class="me"><span class="ava">${r.icon}</span><div><b>${r.person}</b><small>${r.name}</small></div><button class="btn ghost sm inv" data-a="logout">خروج</button></div></aside>
+  <div class="scrim" data-a="navToggle"></div>
+  <div class="main"><div class="topbar"><button class="btn ghost sm menu" data-a="navToggle" aria-label="القائمة">☰</button><span class="sync ${mode === 'db' ? 'on' : ''}">${mode === 'db' ? '● متزامن مع كل الأجهزة' : '● محفوظ على الجهاز ده بس'}</span><span class="today">${day(Date.now())}</span></div>
+  <main class="content">${content}</main></div>${drawer()}</div>`;
+}
+
+/* ---------- render ---------- */
+function render(){
+  pendingR = false;
+  let h;
+  if (mode === 'loading' || mode === 'db-loading') h = `<div class="center"><div class="spin"></div><p>جاري تحميل البيانات…</p>${ui.dbSlow ? `<p class="muted">البيانات مش واصلة.</p><button class="btn" data-a="goLocal">اشتغل على الجهاز ده بس</button>` : ''}</div>`;
+  else if (!S.catalog) h = `<div class="center"><h1>مخازن المراكبي</h1><p>مافيش بيانات لسه.</p><button class="btn primary" data-a="seed">ابدأ ببيانات تجريبية</button></div>`;
+  else if (!ui.role) h = viewLogin();
+  else h = shell(ui.form ? FORMS[ui.form.type]() : (PAGES[ui.page] || PAGES.dash)());
+  root.innerHTML = h;
+  document.body.classList.toggle('lock', !!ui.dr);
+}
+function viewLogin(){
+  return `<div class="login"><div class="lcard"><h1>مخازن المراكبي</h1><p class="muted">اختار حسابك للتجربة. في النسخة الحقيقية الدخول باسم مستخدم وكلمة مرور، وكل حركة بتتسجل باسم اللي عملها ووقتها.</p>
+  <div class="roles">${Object.entries(ROLES).map(([k, r]) => `<button class="role" data-a="login" data-k="${k}"><span class="ava">${r.icon}</span><span><b>${r.person}</b><small>${r.name}</small><em>${r.desc}</em></span></button>`).join('')}</div></div></div>`;
+}
+
+/* ---------- pages ---------- */
+const PAGES = {};
+PAGES.dash = () => {
+  const r = ui.role, t = tasks();
+  let k;
+  const lowCount = C().items.filter(i => totalQty(i.code, myWhs()) < i.min).length;
+  if (r === 'owner' || r === 'acct') k = [...C().factories.map(f => ({l:'قيمة مخزون ' + f.name, v:money(whsOf(f.id).reduce((a, w) => a + C().items.reduce((x, i) => x + valueAt(w.id, i.code), 0), 0)), go:'stock'})),
+    {l:'مستني قرارك', v:n(t.length), c:t.length ? 'hot' : '', go: r === 'owner' ? 'approvals' : null}, {l:'أصناف تحت الحد الأدنى', v:n(lowCount), c:lowCount ? 'warnk' : '', go:'stock'}];
+  else if (r === 'mohamed'){ const month = Object.values(S.sales).filter(s => s.status === 'done' && s.done.at > Date.now() - 30 * 864e5);
+    k = [{l:'طلبات بيع مستنية', v:n(Object.values(S.sales).filter(s => s.status === 'pending').length), go:'sales'}, {l:'استلامات مش متسعّرة', v:n(Object.values(S.receipts).filter(x => prSt(x) === 'none' && POSTED(x)).length), c:'hot', go:'pricing'},
+      {l:'مبيعات آخر 30 يوم', v:money(month.reduce((a, s) => a + salesTotal(s), 0)), s:n(month.length) + ' عملية', go:'sales'}, {l:'العملاء', v:n(Object.keys(S.parties.customers).length), go:'parties'}]; }
+  else { const myRolls = allRolls().filter(x => x.rem > 0 && !x.transit && inMyF(x.wh));
+    k = [{l:'مهام مستنياك', v:n(t.length), c:t.length ? 'hot' : ''}, {l:'أتواب في مخازنك', v:n(myRolls.length), s:n(myRolls.reduce((a, x) => a + x.rem, 0)) + ' متر/ياردة', go:'rolls'},
+      {l:'استلامات آخر 7 أيام', v:n(Object.values(S.receipts).filter(x => inMyF(x.wh) && x.at > Date.now() - 7 * 864e5).length), go:'receipts'}, {l:'أصناف تحت الحد', v:n(lowCount), c:lowCount ? 'warnk' : '', go:'stock'}]; }
+  const acts = isKeeper() ? `<button class="btn primary" data-a="form" data-k="rcNew">📥 استلام جديد</button><button class="btn" data-a="form" data-k="ctNew">📋 جرد جديد</button>` : isMgr() ? `<button class="btn primary" data-a="form" data-k="rcNew">📥 استلام جديد</button><button class="btn" data-a="form" data-k="trNew">🔁 تحويل جديد</button><button class="btn" data-a="form" data-k="ctNew">📋 جرد جديد</button>`
+    : r === 'mohamed' ? `<button class="btn primary" data-a="form" data-k="saleNew">🧾 طلب بيع جديد</button>` : '';
+  const taskTbl = table('tasks', [{h:'', r:x => x.ic}, {h:'المطلوب', r:x => `<b>${esc(x.title)}</b>`, k:x => x.title}, {h:'المكان', r:x => esc(x.sub)}, {h:'من امتى', r:x => when(x.at), k:x => x.at},
+    ...(canPrice() ? [{h:'القيمة', num:true, r:x => x.val ? money(x.val) : '', k:x => x.val || 0}] : []), {h:'', r:() => '<span class="go">افتح ›</span>'}], t, x => openAttr(x.k, x.id), 'مافيش حاجة مستنياك دلوقتي 👌');
+  const mv = moves().filter(m => inMyF(m.wh)).slice(0, 8);
+  return pageHead(`أهلاً ${R().person.split(' ').slice(-2).join(' ')}`, R().name, acts) + kpis(k) +
+    `<section class="sec"><h2>مطلوب منك دلوقتي</h2>${taskTbl}</section>
+    <section class="sec"><div class="sech"><h2>آخر الحركات</h2><button class="btn ghost sm" data-a="nav" data-k="${ui.role === 'mohamed' ? 'sales' : 'moves'}">كل الحركات ›</button></div>${mvTable('dashmv', mv)}</section>`;
+};
+function mvTable(id, rows){
+  return table(id, [{h:'التاريخ', r:m => when(m.at), k:m => m.at}, {h:'النوع', r:m => `<span class="chip ${m.c}">${m.t}</span>`, k:m => m.t}, {h:'المستند', r:m => m.doc, k:m => m.doc},
+    {h:'الصنف', r:m => `<span class="cell">${sw(m.code)}${esc(iname(m.code))}</span>`, k:m => iname(m.code), x:m => iname(m.code)}, {h:'المخزن', r:m => esc(isMgr() ? whObj(m.wh).name : whFull(m.wh)), k:m => m.wh},
+    {h:'الكمية', num:true, r:m => `<b class="${m.q < 0 ? 'neg' : 'pos'}">${ltr((m.q > 0 ? '+' : '') + n(m.q))}</b> <small>${esc(unit(m.code))}</small>`, k:m => m.q, x:m => m.q},
+    {h:'الطرف', r:m => esc(m.party)}, {h:'بواسطة', r:m => esc(person(m.who))}], rows, m => openAttr(m.ref[0], m.ref[1]), 'مافيش حركة');
+}
+PAGES.approvals = () => {
+  const t = tasks().filter(x => x.title.startsWith('موافقة') || x.title.startsWith('اعتماد') || x.ic === '⚖️');
+  return pageHead('الموافقات والقرارات', 'البيع والتحويل محتاجين موافقة دايماً، وفروق الجرد والعجز محتاجين قرار المالك') +
+    table('appr', [{h:'', r:x => x.ic}, {h:'المطلوب', r:x => `<b>${esc(x.title)}</b>`, k:x => x.title}, {h:'المكان', r:x => esc(x.sub)}, {h:'من امتى', r:x => when(x.at), k:x => x.at}, {h:'القيمة', num:true, r:x => x.val ? money(x.val) : ''}, {h:'', r:() => '<span class="go">راجع ›</span>'}], t, x => openAttr(x.k, x.id), 'مافيش حاجة مستنية قرارك 👌');
+};
+PAGES.receipts = () => {
+  let rows = Object.values(S.receipts).filter(r => passWh(r.wh) && (F('st') === 'all' || r.status === F('st')) && (F('pr') === 'all' || prSt(r) === F('pr')));
+  const q = Q('rc'); if (q) rows = rows.filter(r => (r.supplier + ' ' + r.inv + ' ' + r.po).toLowerCase().includes(q) || r.lines.some(l => iname(l.code).includes(q)));
+  const cols = [{h:'رقم الإذن', r:x => `<b>${docNo('R', x)}</b>`, k:x => x.at}, {h:'التاريخ', r:x => when(x.at), k:x => x.at}, {h:'المورد', r:x => esc(x.supplier), k:x => x.supplier}, {h:'الفاتورة', r:x => esc(x.inv)},
+    {h:'المخزن', r:x => esc(isMgr() ? whObj(x.wh).name : whFull(x.wh))}, {h:'الأصناف', r:x => linesSummary(x.lines)},
+    {h:'الأتواب', num:true, r:x => n(x.lines.reduce((a, l) => a + (l.rolls?.length || 0), 0)) || '—'}, {h:'الحالة', r:x => chip('rc', x.status), k:x => x.status},
+    ...(canPrice() ? [{h:'التسعير', r:x => chip('pr', prSt(x))}, {h:'القيمة', num:true, r:x => rcValueTxt(x), k:x => rcValue(x), x:x => Math.round(rcValue(x))}] : []), {h:'استلمه', r:x => esc(person(x.by))}];
+  return pageHead('الاستلامات', 'كل البضاعة اللي دخلت المخازن من الموردين', isMgr() ? `<button class="btn primary" data-a="form" data-k="rcNew">📥 استلام جديد</button>` : '') +
+    toolbar('rc', [search('rc', 'مورد، فاتورة، أو صنف'), factorySel(), whSel(['fab', 'acc', 'fin', 'cust']), sel('st', [['all', 'كل الحالات'], ['confirm', 'مستني تأكيد'], ['done', 'اتسجل'], ['diff', 'فيه عجز'], ['closed', 'اتقفل']], 'الحالة'), canPrice() ? sel('pr', [['all', 'الكل'], ['none', 'مستني التسعير'], ['priced', 'مستني الدفع'], ['partial', 'مدفوع جزء'], ['paid', 'اتدفع']], 'التسعير') : ''], true) +
+    table('rc', cols, rows.sort((a, b) => b.at - a.at), x => openAttr('rc', x.id), 'مافيش استلامات بالفلتر ده');
+};
+PAGES.sales = () => {
+  let rows = Object.values(S.sales).filter(s => passWh(s.wh) && (F('sst') === 'all' || s.status === F('sst')));
+  const q = Q('sl'); if (q) rows = rows.filter(s => s.customer.toLowerCase().includes(q) || s.lines.some(l => iname(l.code).includes(q)));
+  const cols = [{h:'رقم الطلب', r:x => `<b>${docNo('S', x)}</b>`, k:x => x.at}, {h:'التاريخ', r:x => when(x.at), k:x => x.at}, {h:'العميل', r:x => esc(x.customer), k:x => x.customer},
+    ...(canPrice() ? [{h:'النوع', r:x => esc(x.ctype)}] : []), {h:'من مخزن', r:x => esc(isMgr() ? whObj(x.wh).name : whFull(x.wh))},
+    {h:'الأصناف', r:x => x.lines.map(l => `${esc(iname(l.code))} <small>(${l.kind === 'roll' ? n(l.n) + ' توب' : n(l.qty)})</small>`).join('<br>')},
+    ...(canPrice() ? [{h:'الإجمالي', num:true, r:x => money(salesTotal(x)), k:x => salesTotal(x), x:x => Math.round(salesTotal(x))}] : []), {h:'الحالة', r:x => chip('sale', x.status), k:x => x.status},
+    {h:'إذن البوابة', r:x => x.gateNo ? docNo('G', x, 'gateNo') : '—'}];
+  const st = isMgr() ? [['all', 'الكل'], ['approved', 'مستني التسليم'], ['done', 'اتسلّم']] : [['all', 'كل الحالات'], ...Object.entries(ST.sale).map(([k, v]) => [k, v[0]])];
+  if (isMgr()) rows = rows.filter(s => ['approved', 'done'].includes(s.status));
+  return pageHead(isMgr() ? 'أذون التسليم' : 'المبيعات', isMgr() ? 'طلبات البيع اللي اتوافق عليها ومستنية تطلع من مخازنك' : 'طلبات البيع وحالتها، والبيع محتاج موافقة الحج دايماً',
+    ['mohamed', 'owner'].includes(ui.role) ? `<button class="btn primary" data-a="form" data-k="saleNew">🧾 طلب بيع جديد</button>` : '') +
+    toolbar('sl', [search('sl', 'عميل أو صنف'), factorySel(), whSel(['fab', 'fin']), sel('sst', st, 'الحالة')], true) +
+    table('sl', cols, rows.sort((a, b) => b.at - a.at), x => openAttr('sale', x.id), 'مافيش طلبات بالفلتر ده');
+};
+PAGES.transfers = () => {
+  let rows = Object.values(S.transfers).filter(t => (inMyF(t.from) || inMyF(t.to)) && (F('tst') === 'all' || t.status === F('tst')));
+  const cols = [{h:'رقم التحويل', r:x => `<b>${docNo('T', x)}</b>`, k:x => x.at}, {h:'التاريخ', r:x => when(x.at), k:x => x.at}, {h:'من', r:x => esc(whFull(x.from))}, {h:'إلى', r:x => esc(whFull(x.to))},
+    {h:'الأصناف', r:x => x.lines.map(l => `${esc(iname(l.code))} <small>(${l.kind === 'roll' ? n(l.rolls.length) + ' توب' : n(l.qty)})</small>`).join('<br>')}, {h:'السبب', r:x => (x.order ? `<span class="chip tape">أوردر ${esc(x.order)}</span> ` : '') + esc(x.reason)},
+    {h:'طلبه', r:x => esc(person(x.by))}, {h:'الحالة', r:x => chip('tr', x.status), k:x => x.status}];
+  return pageHead('التحويلات', 'نقل بضاعة بين المخازن أو بين المصنعين. كل تحويل محتاج موافقة، والمخزن المستلم يأكد اللي وصله', isWM() || ui.role === 'owner' ? `<button class="btn primary" data-a="form" data-k="trNew">🔁 تحويل جديد</button>` : '') +
+    toolbar('tr', [sel('tst', [['all', 'كل الحالات'], ...Object.entries(ST.tr).map(([k, v]) => [k, v[0]])], 'الحالة')], true) + table('tr', cols, rows.sort((a, b) => b.at - a.at), x => openAttr('tr', x.id), 'مافيش تحويلات');
+};
+PAGES.counts = () => {
+  const rows = Object.values(S.counts).filter(c => inMyF(c.wh));
+  const diffs = c => c.lines.filter(l => l.kind === 'roll' ? (l.rolls || []).some(r => !r.found || (r.meas != null && Number(r.meas) !== r.sys)) : l.cnt !== l.sys).length;
+  return pageHead('الجرد', 'العدّ بيتعمل من غير ما المخزن يشوف رصيد السيستم، والمالك بس اللي يعتمد الفروق', isMgr() ? `<button class="btn primary" data-a="form" data-k="ctNew">📋 جرد جديد</button>` : '') +
+    table('ct', [{h:'رقم الجرد', r:x => `<b>${docNo('C', x)}</b>`, k:x => x.at}, {h:'التاريخ', r:x => when(x.at), k:x => x.at}, {h:'المخزن', r:x => esc(whFull(x.wh))}, {h:'النوع', r:x => esc(x.cat === 'all' ? 'كل الأصناف' : CATS[x.cat].name)},
+      {h:'الأصناف', num:true, r:x => n(x.lines.length)}, {h:'فيها فرق', num:true, r:x => { const d = diffs(x); return d ? `<b class="neg">${n(d)}</b>` : '0'; }}, {h:'عمله', r:x => esc(person(x.by))}, {h:'الحالة', r:x => chip('ct', x.status)}],
+      rows.sort((a, b) => b.at - a.at), x => openAttr('ct', x.id), 'لسه مافيش جرد. ابدأ بمخزن صغير زي الزراير.');
+};
+PAGES.stock = () => {
+  const whs = myWhs().filter(w => (F('f') === 'all' || w.f === F('f')) && (F('wh') === 'all' || w.id === F('wh')) && (w.kind !== 'cust' || F('wh') === w.id));
+  const q = Q('st');
+  let rows = C().items.filter(i => (F('cat') === 'all' || base(i.code).cat === F('cat')) && (!q || iname(i.code).toLowerCase().includes(q) || i.code.toLowerCase().includes(q)))
+    .map(i => ({i, qty:whs.reduce((a, w) => a + qtyAt(w.id, i.code), 0), rolls:isRoll(i.code) ? whs.reduce((a, w) => a + rollsAt(w.id, i.code).length, 0) : null, val:whs.reduce((a, w) => a + valueAt(w.id, i.code), 0), low:totalQty(i.code, myWhs()) < i.min}));
+  if (F('low') === '1') rows = rows.filter(x => x.low); else if (!q) rows = rows.filter(x => x.qty > 0);
+  const oneWh = whs.length === 1 ? whs[0].id : null;
+  const cols = [{h:'الكود', r:x => `<b>${esc(x.i.code)}</b>`, k:x => x.i.code}, {h:'الصنف', r:x => `<span class="cell">${sw(x.i.code)}${esc(iname(x.i.code))}</span>`, k:x => iname(x.i.code), x:x => iname(x.i.code)},
+    {h:'النوع', r:x => CATS[base(x.i.code).cat].name, k:x => base(x.i.code).cat}, {h:'المنشأ', r:x => esc(base(x.i.code).origin)},
+    {h:'الرصيد', num:true, r:x => `<b>${n(x.qty)}</b> <small>${esc(unit(x.i.code))}</small>`, k:x => x.qty, x:x => x.qty}, {h:'الأتواب', num:true, r:x => x.rolls == null ? '—' : n(x.rolls), k:x => x.rolls || 0},
+    {h:'الحد الأدنى', num:true, r:x => n(x.i.min)}, ...(oneWh ? [{h:'المكان', r:x => esc(x.i.locs?.[oneWh] || '—')}] : []),
+    ...(canPrice() ? [{h:'القيمة', num:true, r:x => money(x.val), k:x => x.val, x:x => Math.round(x.val)}] : []), {h:'', r:x => x.low ? '<span class="chip warn">تحت الحد</span>' : ''}];
+  const totalVal = rows.reduce((a, x) => a + x.val, 0);
+  return pageHead(canPrice() ? 'الرصيد والقيمة' : 'الرصيد', 'اضغط على أي صنف تشوف رصيده في كل مخزن وأتوابه وحركته') +
+    (canPrice() ? kpis(C().factories.map(f => ({l:f.name, v:money(whsOf(f.id).reduce((a, w) => a + C().items.reduce((x, i) => x + valueAt(w.id, i.code), 0), 0))})).concat([{l:'قيمة المعروض', v:money(totalVal), s:n(rows.length) + ' صنف'}])) : '') +
+    toolbar('st', [search('st', 'اسم أو كود'), factorySel(), whSel(), sel('cat', [['all', 'كل الأنواع'], ...Object.entries(CATS).map(([k, c]) => [k, c.name])], 'النوع'), sel('low', [['all', 'الكل'], ['1', 'تحت الحد بس']], 'عرض'), sel('grp', [['all', 'كل لون لوحده'], ['base', 'مجمّع بالصنف الأساسي']], 'طريقة العرض')], true) +
+    (F('grp') === 'base' ? baseTable(rows) : table('st', cols, rows, x => openAttr('item', x.i.code), 'مافيش رصيد بالفلتر ده'));
+};
+function baseTable(rows){
+  const g = {}; rows.forEach(x => { const b = base(x.i.code); const o = g[b.id] = g[b.id] || {b, qty:0, rolls:0, val:0, vars:0, low:0}; o.qty += x.qty; o.rolls += x.rolls || 0; o.val += x.val; o.vars++; if (x.low) o.low++; });
+  return table('stb', [{h:'الصنف الأساسي', r:o => `<b>${esc(o.b.name)}</b> <small>${esc(o.b.id)}</small>`, k:o => o.b.name, x:o => o.b.name}, {h:'النوع', r:o => CATS[o.b.cat].name}, {h:'المنشأ', r:o => esc(o.b.origin)}, {h:'ألوان / مقاسات', num:true, r:o => n(o.vars)},
+    {h:'الرصيد الإجمالي', num:true, r:o => `<b>${n(o.qty)}</b> <small>${esc(o.b.unit)}</small>`, k:o => o.qty, x:o => o.qty}, {h:'الأتواب', num:true, r:o => CATS[o.b.cat].roll ? n(o.rolls) : '—', x:o => o.rolls},
+    ...(canPrice() ? [{h:'القيمة', num:true, r:o => money(o.val), k:o => o.val, x:o => Math.round(o.val)}] : []), {h:'', r:o => o.low ? `<span class="chip warn">${n(o.low)} تحت الحد</span>` : ''}, {h:'', r:() => '<span class="go">الألوان ›</span>'}],
+    Object.values(g), o => openAttr('base', o.b.id), 'مافيش رصيد بالفلتر ده');
+}
+function rollStatus(r){ return r.transit ? ['في الطريق', 'navy'] : r.lost ? ['مفقود', 'warn'] : r.sold ? ['اتباع', 'muted'] : r.rem <= 0 ? ['خلص', 'muted'] : r.remnant ? ['فضلة', 'tape'] : r.rem < r.len ? ['جزئي', 'tape'] : ['كامل', 'ok']; }
+PAGES.rolls = () => {
+  const q = Q('rl');
+  let rows = allRolls().filter(r => passWh(r.wh) && (!q || (r.id + ' ' + r.lot + ' ' + iname(r.code) + ' ' + r.code).toLowerCase().includes(q)));
+  const st = F('rst'); rows = rows.filter(r => st === 'all' ? r.rem > 0 || r.transit : rollStatus(r)[0] === st);
+  return pageHead('الأتواب', 'كل توب برقمه ولوطه وطوله. دوّر برقم التوب أو اللوط') +
+    toolbar('rl', [search('rl', 'رقم توب، لوط، أو صنف'), factorySel(), whSel(['fab', 'wip', 'cust']), sel('rst', [['all', 'الموجود'], ['كامل', 'كامل'], ['جزئي', 'جزئي'], ['فضلة', 'فضلة'], ['في الطريق', 'في الطريق'], ['اتباع', 'اتباع'], ['مفقود', 'مفقود']], 'الحالة')], true) +
+    table('rl', [{h:'التوب', r:r => `<b>${esc(r.id)}</b>`, k:r => r.id}, {h:'الصنف', r:r => `<span class="cell">${sw(r.code)}${esc(iname(r.code))}</span>`, k:r => iname(r.code), x:r => iname(r.code)}, {h:'اللوط', r:r => esc(r.lot), k:r => r.lot},
+      {h:'المخزن', r:r => esc(isMgr() ? whObj(r.wh).name : whFull(r.wh)) + (r.owner ? `<br><small>ملك ${esc(r.owner)}</small>` : ''), x:r => whFull(r.wh)}, {h:'المتبقي', num:true, r:r => `<b>${n(r.rem)}</b> <small>${esc(unit(r.code))}</small>`, k:r => r.rem, x:r => r.rem}, {h:'الأصلي', num:true, r:r => n(r.len), k:r => r.len, x:r => r.len},
+      {h:'الحالة', r:r => { const s = rollStatus(r); return `<span class="chip ${s[1]}">${s[0]}</span>`; }}, {h:'المصدر', r:r => r.rc === 'OPEN' ? 'رصيد افتتاحي' : S.receipts[r.rc] ? docNo('R', S.receipts[r.rc]) : '—'}, {h:'دخل', r:r => day(r.at), k:r => r.at},
+      ...(canPrice() ? [{h:'التكلفة/الوحدة', num:true, r:r => r.cost != null ? money(r.cost) : '<span class="neg">لسه</span>', k:r => r.cost || 0}] : [])], rows, r => openAttr('roll', r.id), 'مافيش أتواب بالفلتر ده');
+};
+PAGES.moves = () => {
+  const q = Q('mv');
+  let rows = moves().filter(m => passWh(m.wh) && (F('mt') === 'all' || m.t === F('mt')) && (!q || (iname(m.code) + ' ' + m.code + ' ' + m.party).toLowerCase().includes(q)));
+  return pageHead('سجل الحركة', 'كل حركة دخول وخروج: مين عملها وامتى ومن فين لفين') +
+    toolbar('mv', [search('mv', 'صنف أو طرف'), factorySel(), whSel(), sel('mt', [['all', 'كل الأنواع'], ...['استلام', 'بيع', 'تحويل خارج', 'تحويل داخل', 'تسوية جرد'].map(x => [x, x])], 'النوع')], true) + mvTable('mv', rows);
+};
+PAGES.gates = () => {
+  const rows = Object.values(S.sales).filter(s => s.status === 'done' && inMyF(s.wh));
+  return pageHead('أذون البوابة', 'إذن الخروج بيطلع أوتوماتيك بعد تأكيد التسليم، ومن غير أسعار') +
+    table('gt', [{h:'رقم الإذن', r:s => `<b>${docNo('G', s, 'gateNo')}</b>`, k:s => s.done.at}, {h:'التاريخ', r:s => when(s.done.at), k:s => s.done.at}, {h:'العميل', r:s => esc(s.customer)}, {h:'المخزن', r:s => esc(whObj(s.wh).name)},
+      {h:'الكمية', r:s => s.lines.map(l => `${esc(iname(l.code))} <small>(${l.kind === 'roll' ? n(l.n) + ' توب' : n(l.qty)})</small>`).join('<br>')}, {h:'السائق', r:s => esc(s.done.driver || '—')}, {h:'العربية', r:s => esc(s.done.vehicle || '—')}],
+      rows.sort((a, b) => b.done.at - a.done.at), s => openAttr('gate', s.id), 'لسه مافيش أذون بوابة');
+};
+PAGES.pricing = () => {
+  const st = F('pst') === 'all' ? 'none' : F('pst');
+  const rows = Object.values(S.receipts).filter(r => prSt(r) === st && POSTED(r));
+  return pageHead('تسعير الاستلامات', 'كل شحنة بتكلفتها لوحدها. السعر بيتسجل بعملة الفاتورة، والتكلفة بالجنيه بتتحسب من سعر صرف كل دفعة يوم دفعها') +
+    `<div class="tabs">${Object.entries(ST.pr).filter(([k]) => k !== 'na').map(([k, v]) => `<button class="${st === k ? 'on' : ''}" data-a="setF" data-k="pst" data-v="${k}">${v[0]} <span class="badge soft">${n(Object.values(S.receipts).filter(r => prSt(r) === k && POSTED(r)).length)}</span></button>`).join('')}</div>` +
+    table('pr', [{h:'رقم الإذن', r:x => `<b>${docNo('R', x)}</b>`}, {h:'التاريخ', r:x => when(x.at), k:x => x.at}, {h:'المورد', r:x => esc(x.supplier)}, {h:'الفاتورة', r:x => esc(x.inv)}, {h:'المخزن', r:x => esc(whFull(x.wh))},
+      {h:'الأصناف', r:x => linesSummary(x.lines)}, {h:'العملة', r:x => x.price ? curSym(x.price.cur) : '—'}, {h:'القيمة', num:true, r:x => rcValueTxt(x)}, {h:'الباقي', num:true, r:x => x.price ? fxTxt(fxTotal(x) - paidFx(x), x.price.cur) : '—'}, {h:'', r:() => `<span class="go">${st === 'none' ? 'سعّر' : ['priced', 'partial'].includes(st) ? 'سجّل دفعة' : 'افتح'} ›</span>`}],
+      rows.sort((a, b) => a.at - b.at), x => openAttr('rc', x.id), 'مافيش استلامات هنا 👌');
+};
+PAGES.outwork = () => {
+  const ws = Object.values(S.parties.workshops || {}), jobs = Object.values(S.jobs || {}).filter(j => !isMgr() || j.f === R().f);
+  const left = j => j.qty - (j.rets || []).reduce((a, r) => a + r.qty, 0);
+  const rows = jobs.filter(j => (F('jst') === 'all' || j.status === F('jst')) && (F('jw') === 'all' || j.ws === F('jw')));
+  const btns = (isWM() ? `<button class="btn primary" data-a="dr" data-t="newJob" data-id="x">🪡 إذن خروج لورشة</button>` : '') + (isWM() || ui.role === 'owner' ? `<button class="btn" data-a="dr" data-t="newWs" data-id="x">+ ورشة</button>` : '');
+  return pageHead('الشغل في الورش', 'الشغل اللي بيطلع لورش برة (تطريز، كي) ويرجع، وكل ورشة عندها كام قطعة دلوقتي', btns) +
+    kpis(ws.map(w => ({l:`عند ${w.name}`, v:n(jobs.filter(j => j.ws === w.id).reduce((a, j) => a + left(j), 0)) + ' قطعة', s:w.job}))) +
+    toolbar('jb', [sel('jw', [['all', 'كل الورش'], ...ws.map(w => [w.id, w.name])], 'الورشة'), sel('jst', [['all', 'الكل'], ...Object.entries(ST.job).map(([k, v]) => [k, v[0]])], 'الحالة')], true) +
+    table('jb', [{h:'رقم الإذن', r:j => `<b>${docNo('W', j)}</b>`, k:j => j.at}, {h:'التاريخ', r:j => when(j.at), k:j => j.at}, {h:'الورشة', r:j => esc(S.parties.workshops?.[j.ws]?.name || j.ws), k:j => j.ws}, {h:'الأوردر', r:j => esc(j.order), k:j => j.order}, {h:'الشغل', r:j => esc(j.desc)},
+      {h:'طلع', num:true, r:j => n(j.qty), x:j => j.qty}, {h:'رجع', num:true, r:j => n(j.qty - left(j)), x:j => j.qty - left(j)}, {h:'عند الورشة', num:true, r:j => left(j) ? `<b>${n(left(j))}</b>` : '0', k:j => left(j), x:j => left(j)},
+      ...(isMgr() ? [] : [{h:'المصنع', r:j => esc(fname(j.f))}]), {h:'الحالة', r:j => chip('job', j.status), k:j => j.status}],
+      rows.sort((a, b) => b.at - a.at), j => openAttr('job', j.id), 'مافيش شغل في الورش');
+};
+PAGES.items = () => {
+  const q = Q('it');
+  const rows = C().items.filter(i => (F('cat') === 'all' || base(i.code).cat === F('cat')) && (!q || (iname(i.code) + i.code).toLowerCase().includes(q)));
+  return pageHead('الأصناف', 'كل صنف أساسي تحته ألوانه أو مقاساته، وكل واحدة ليها كود ورصيد لوحدها. الكود واحد في المصنعين',
+    `<button class="btn primary" data-a="dr" data-t="newVar" data-id="x">+ لون أو مقاس</button><button class="btn" data-a="dr" data-t="newBase" data-id="x">+ صنف أساسي</button>`) +
+    toolbar('it', [search('it', 'اسم أو كود'), sel('cat', [['all', 'كل الأنواع'], ...Object.entries(CATS).map(([k, c]) => [k, c.name])], 'النوع')], true) +
+    table('it', [{h:'الكود', r:i => `<b>${esc(i.code)}</b>`, k:i => i.code}, {h:'الصنف الأساسي', r:i => `<span class="cell">${sw(i.code)}${esc(base(i.code).name)}</span>`, k:i => base(i.code).name, x:i => base(i.code).name}, {h:'اللون / المقاس', r:i => esc(i.variant)},
+      {h:'النوع', r:i => CATS[base(i.code).cat].name}, {h:'المنشأ', r:i => esc(base(i.code).origin)}, {h:'وحدة المخزن', r:i => esc(unit(i.code))}, {h:'وحدة الشراء', r:i => base(i.code).factor > 1 ? `${esc(base(i.code).buyUnit)} = ${n(base(i.code).factor)}` : esc(base(i.code).buyUnit)},
+      {h:'الحد الأدنى', num:true, r:i => n(i.min), k:i => i.min}, {h:'الرصيد الكلي', num:true, r:i => n(totalQty(i.code)), k:i => totalQty(i.code), x:i => totalQty(i.code)}], rows, i => openAttr('item', i.code));
+};
+PAGES.parties = () => {
+  const cs = Object.values(S.parties.customers), vs = Object.values(S.parties.suppliers);
+  const cSales = c => Object.values(S.sales).filter(s => s.customer === c.name && s.status === 'done');
+  const vRc = v => Object.values(S.receipts).filter(r => r.supplier === v.name);
+  return pageHead('العملاء والموردين', 'أسعار البيع بتختلف حسب نوع العميل', `<button class="btn primary" data-a="dr" data-t="newCust" data-id="x">+ عميل</button><button class="btn" data-a="dr" data-t="newSup" data-id="x">+ مورد</button>`) +
+    `<section class="sec"><h2>العملاء</h2>${table('cs', [{h:'الاسم', r:c => `<b>${esc(c.name)}</b>`, k:c => c.name}, {h:'النوع', r:c => esc(c.type), k:c => c.type}, {h:'الموبايل', r:c => ltr(esc(c.phone || '—'))},
+      {h:'عمليات', num:true, r:c => n(cSales(c).length), k:c => cSales(c).length}, ...(canPrice() ? [{h:'إجمالي المشتريات', num:true, r:c => money(cSales(c).reduce((a, s) => a + salesTotal(s), 0)), k:c => cSales(c).reduce((a, s) => a + salesTotal(s), 0)}] : [])], cs)}</section>
+    <section class="sec"><h2>الموردين</h2>${table('vs', [{h:'الاسم', r:v => `<b>${esc(v.name)}</b>`, k:v => v.name}, {h:'البلد', r:v => esc(v.country)}, {h:'العملة', r:v => CURS[v.cur]?.n || '—'},
+      {h:'استلامات', num:true, r:v => n(vRc(v).length), k:v => vRc(v).length}, ...(canPrice() ? [{h:'القيمة', num:true, r:v => money(vRc(v).reduce((a, r) => a + rcValue(r), 0))}] : [])], vs)}</section>`;
+};
+PAGES.users = () => {
+  const P = [['يشوف كل المصانع', 'owner mohamed acct'], ['يشوف مصنعه بس', 'gamal sameh keeper1 keeper2'], ['يشوف الأسعار والتكلفة', 'owner mohamed acct'], ['يسجل استلام', 'gamal sameh keeper1 keeper2'], ['يأكد استلام سجّله الأمين', 'gamal sameh'],
+    ['يطلب بيع', 'owner mohamed'], ['يوافق على البيع والتحويل', 'owner mohamed*'], ['يسلّم ويطلّع إذن البوابة', 'gamal sameh'], ['يطلب تحويل أو صرف لتحت التشغيل', 'owner gamal sameh'], ['يأكد استلام تحويل', 'gamal sameh'],
+    ['يعمل جرد', 'gamal sameh keeper1 keeper2'], ['يعتمد فروق الجرد والعجز', 'owner'], ['يسعّر ويسجل الدفعات', 'owner mohamed'], ['يوزّع مصاريف الشحن والجمارك', 'owner'], ['يطلّع شغل لورشة ويسجل رجوعه', 'gamal sameh'],
+    ['يحوّل توب لفضلة', 'owner gamal sameh'], ['يضيف أصناف', 'owner'], ['يصدّر لإكسيل', 'owner mohamed acct gamal sameh']];
+  return pageHead('المستخدمين والصلاحيات', 'مين يقدر يعمل إيه. * محمد يوافق بس لما التفويض يكون شغال') +
+    `<div class="tbl"><table><thead><tr><th>الصلاحية</th>${Object.values(ROLES).map(r => `<th class="num">${r.person}<br><small>${r.name}</small></th>`).join('')}</tr></thead><tbody>${P.map(([t, who]) => `<tr><td>${t}</td>${Object.keys(ROLES).map(k => `<td class="num">${who.split(' ').includes(k) ? '<span class="okt">✓</span>' : who.includes(k + '*') ? '<span class="tapet">✓*</span>' : '<span class="muted">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+};
+PAGES.settings = () => pageHead('الإعدادات') +
+  `<div class="panel"><label class="toggle"><input type="checkbox" data-a="delegate" ${S.settings.delegate ? 'checked' : ''}><span><b>تفويض الموافقات لمحمد المراكبي</b><small>شغّله وانت مسافر أو مشغول. محمد هيقدر يوافق على البيع والتحويل، وكل موافقة هتتعلّم إنها بالتفويض.</small></span></label></div>
+  <div class="panel"><b>بيانات التجربة</b><p class="muted">بيمسح كل اللي اتعمل في التجربة ويرجّع البيانات الأصلية.</p><button class="btn ghost" data-a="reseed">ارجع للبيانات التجريبية</button></div>`;
+
+/* ---------- drawers ---------- */
+const DRAWERS = {};
+function drawer(){
+  if (!ui.dr) return '';
+  const fn = DRAWERS[ui.dr.t]; if (!fn) return '';
+  const d = fn(ui.dr.id); if (!d) return '';
+  return `<div class="dscrim" data-a="closeDr"></div><aside class="drawer ${d.wide ? 'wide' : ''}" role="dialog" aria-modal="true"><div class="dh"><div><h2>${d.title}</h2>${d.sub ? `<p>${d.sub}</p>` : ''}</div><button class="x" data-a="closeDr" aria-label="اقفل">✕</button></div><div class="db">${d.body}</div>${d.foot ? `<div class="df">${d.foot}</div>` : ''}</aside>`;
+}
+function rejectBox(kind, id){
+  return ui.rejecting ? `<div class="rej"><label class="lbl">سبب الرفض<input data-in="why" value="${esc(ui.why)}" placeholder="اكتب السبب علشان اللي طلب يعرف"></label><div class="row"><button class="btn danger" data-a="doReject" data-k="${kind}" data-id="${id}">تأكيد الرفض</button><button class="btn ghost" data-a="rejCancel">رجوع</button></div></div>`
+    : `<button class="btn ok" data-a="approve" data-k="${kind}" data-id="${id}">✓ موافق</button><button class="btn ghost" data-a="rejStart">رفض</button>`;
+}
+DRAWERS.sale = id => {
+  const s = S.sales[id]; if (!s) return null;
+  const p = canPrice();
+  const rows = s.lines.map(l => {
+    const dr = s.done?.rolls?.filter(r => S.rolls.rolls[r.id]?.code === l.code) || [];
+    const m = dr.reduce((a, r) => a + r.m, 0);
+    const av = l.kind === 'roll' ? saleRolls(s.wh, l.code).length : qtyAt(s.wh, l.code), need = l.kind === 'roll' ? l.n : l.qty;
+    return `<tr><td><span class="cell">${sw(l.code)}<span>${esc(iname(l.code))}<br><small>${esc(l.code)}</small></span></span></td><td class="num">${l.kind === 'roll' ? n(l.n) + ' توب' : n(l.qty) + ' ' + esc(unit(l.code))}${dr.length ? `<br><small>${n(m)} ${esc(unit(l.code))}: ${dr.map(r => esc(r.id)).join('، ')}</small>` : ''}</td>
+    ${s.status === 'pending' || s.status === 'approved' ? `<td class="num ${av < need ? 'neg' : ''}">${n(av)}${l.kind === 'roll' ? ' توب' : ''}</td>` : ''}
+    ${p ? `<td class="num">${n(l.price, 2)}</td><td class="num">${n(l.kind === 'roll' ? costOfRolls(s.wh, l.code) : costOf(l.code), 2)}</td>` : ''}</tr>`;
+  }).join('');
+  let foot = '';
+  if (s.status === 'pending' && canApprove()) foot = rejectBox('sale', id);
+  else if (s.status === 'pending' && ui.role === 'mohamed') foot = `<button class="btn ghost" data-a="cancelSale" data-id="${id}">إلغاء الطلب</button>`;
+  else if (s.status === 'approved' && isWM() && inMyF(s.wh)) foot = `<button class="btn primary" data-a="form" data-k="exec" data-id="${id}">🚚 ابدأ التسليم</button>`;
+  else if (s.status === 'done') foot = `<button class="btn primary" data-a="dr" data-t="gate" data-id="${id}">🚪 إذن البوابة</button>`;
+  return {title:`طلب بيع ${docNo('S', s)}`, sub:chip('sale', s.status), body:
+    info([['العميل', esc(s.customer)], p && ['نوع العميل', esc(s.ctype)], ['من مخزن', esc(whFull(s.wh))], ['طلبه', `${esc(person(s.by))} · ${when(s.at)}`],
+      s.approvedBy && [s.status === 'rejected' ? 'رفضه' : 'وافق', `${esc(person(s.approvedBy))}${s.approvedBy === 'mohamed' ? ' (بتفويض)' : ''} · ${when(s.approvedAt)}`],
+      s.done && ['سلّمه', `${esc(person(s.done.by))} · ${when(s.done.at)}`], s.reason && ['سبب الرفض', `<span class="neg">${esc(s.reason)}</span>`], s.note && ['ملاحظة', esc(s.note)]]) +
+    `<div class="tbl"><table><thead><tr><th>الصنف</th><th class="num">الكمية</th>${s.status === 'pending' || s.status === 'approved' ? '<th class="num">المتاح</th>' : ''}${p ? '<th class="num">سعر البيع</th><th class="num">التكلفة</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>` +
+    (p ? `<p class="total">الإجمالي ${s.status === 'done' ? '' : 'التقريبي '}${money(salesTotal(s))}</p>` : ''), foot};
+};
+function costOfRolls(wh, code){ const rs = rollsAt(wh, code); return rs.length ? rs.reduce((a, r) => a + (r.cost ?? base(code).cost), 0) / rs.length : base(code).cost; }
+function gateHTML(s){
+  const rows = s.lines.map(l => { if (l.kind === 'roll'){ const dr = s.done.rolls.filter(r => S.rolls.rolls[r.id]?.code === l.code); return `<tr><td>${esc(iname(l.code))}<br><small>${esc(l.code)}</small></td><td>${n(dr.length)} توب<br><small>${dr.map(r => esc(r.id)).join('، ')}</small></td><td>${n(dr.reduce((a, r) => a + r.m, 0))} ${esc(unit(l.code))}</td></tr>`; }
+    return `<tr><td>${esc(iname(l.code))}<br><small>${esc(l.code)}</small></td><td>—</td><td>${n(l.qty)} ${esc(unit(l.code))}</td></tr>`; }).join('');
+  return `<div class="paper"><div class="pph"><div><b class="co">شركة المراكبي</b><small>${esc(fname(s.f))}</small></div><div class="pno"><b>إذن خروج من البوابة</b><span>رقم ${docNo('G', s, 'gateNo')}</span><small>${day(s.done.at)}</small></div></div>
+  <div class="pmeta"><span>من: ${esc(whFull(s.wh))}</span><span>إلى: ${esc(s.customer)}</span><span>طلب بيع ${docNo('S', s)}</span></div>
+  <table><thead><tr><th>الصنف</th><th>الأتواب</th><th>الكمية</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="pmeta"><span>السائق: ${esc(s.done.driver || '..........')}</span><span>العربية: ${esc(s.done.vehicle || '..........')}</span></div>
+  <div class="signs"><div>مدير المخزن<br><b>${esc(person(s.done.by))}</b></div><div>الأمن على البوابة</div><div>المستلم</div></div></div>`;
+}
+DRAWERS.gate = id => { const s = S.sales[id]; if (!s?.done) return null; return {title:`إذن بوابة ${docNo('G', s, 'gateNo')}`, sub:'من غير أسعار. السعر في فاتورة البيع بس', wide:true, body:gateHTML(s), foot:`<button class="btn primary" data-a="dlGate" data-id="${id}">⬇ نزّل للطباعة</button><button class="btn ghost" data-a="dr" data-t="sale" data-id="${id}">طلب البيع</button>`}; };
+async function dlGate(id){
+  const s = S.sales[id];
+  const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>إذن بوابة</title><style>body{font-family:Tahoma,Arial,sans-serif;padding:24px;color:#000}${document.querySelector('style').textContent.match(/\/\*paper\*\/[\s\S]*?\/\*endpaper\*\//)?.[0] || ''}</style></head><body>${gateHTML(s)}<script>window.onload=()=>window.print()<\/script></body></html>`;
+  try { const d = await window.claude?.use?.('downloads'); if (!d) return toast('التنزيل مش متاح هنا', true); await d.save({filename:`gate-${s.f}-${s.gateNo}.html`, data:html}); toast('اتنزّل، افتحه وهيطبع'); }
+  catch(e){ if (e && e.code !== 'declined') toast('ماتنزلش، جرّب تاني', true); }
+}
+DRAWERS.rc = id => {
+  const rc = S.receipts[id]; if (!rc) return null;
+  const diffs = rcDiffs(rc);
+  const lines = rc.lines.map(l => {
+    const d = diffs.find(x => x.code === l.code), u = unit(l.code);
+    const head = `<tr class="grp"><td colspan="5"><span class="cell">${sw(l.code)}<b>${esc(iname(l.code))}</b> <small>${esc(l.code)}</small></span></td></tr>`;
+    if (l.kind === 'roll') return head + l.rolls.map(r => `<tr><td>${esc(r.id || '—')}</td><td>${esc(r.lot)}</td><td class="num">${n(r.sup)}</td><td class="num">${n(r.act)}</td><td class="num ${r.act < r.sup ? 'neg' : ''}">${r.act !== r.sup ? ltr(n(r.act - r.sup)) : '—'}</td></tr>`).join('') + `<tr class="sumr"><td colspan="2">الإجمالي (${esc(u)})</td><td class="num">${n(d.exp)}</td><td class="num">${n(d.act)}</td><td class="num ${d.d < 0 ? 'neg' : ''}">${d.d ? ltr(n(d.d)) : '—'}</td></tr>`;
+    return head + `<tr><td colspan="2">بالـ${esc(base(l.code).buyUnit)}</td><td class="num">${n(l.invBuy)}</td><td class="num">${n(l.actBuy)}</td><td class="num ${d.d < 0 ? 'neg' : ''}">${d.d ? ltr(n(l.actBuy - l.invBuy)) : '—'}</td></tr>`;
+  }).join('');
+  let pricing = '', foot = '';
+  const cust = isCust(rc.wh);
+  if (canPrice() && POSTED(rc) && !cust){
+    const ps = prSt(rc), canEdit = ['owner', 'mohamed'].includes(ui.role);
+    if (ps === 'none' && canEdit){
+      const f = ui.pf && ui.pf.id === id && !ui.pf.pay ? ui.pf : (ui.pf = {id, cur:Object.values(S.parties.suppliers).find(v => v.name === rc.supplier)?.cur || 'USD', unit:{}});
+      const tot = rc.lines.reduce((a, l) => a + buyQty(l) * (Number(f.unit[l.code]) || 0), 0);
+      pricing = `<section class="dsec"><h3>💲 التسعير بعملة الفاتورة</h3><p class="muted small">الشحنة بتتسجل بعملتها لحد يوم الدفع. التكلفة بالجنيه بتتحسب من سعر الصرف الفعلي لكل دفعة.</p><div class="row wrap">${Object.entries(CURS).map(([k, c]) => `<button class="chipbtn ${f.cur === k ? 'on' : ''}" data-a="pfCur" data-k="${k}">${c.n}</button>`).join('')}</div>
+      ${rc.lines.map(l => `<label class="lbl">${esc(iname(l.code))}: السعر لكل ${esc(base(l.code).buyUnit)} بالـ${esc(curSym(f.cur))}<input type="number" step="0.01" data-in="pfu" data-k="${l.code}" value="${esc(f.unit[l.code] ?? '')}"></label>`).join('')}
+      <p class="total">قيمة الفاتورة ${fxTxt(tot, f.cur)}</p></section>`;
+      foot = `<button class="btn primary" data-a="savePrice" data-id="${id}">احفظ التسعير</button>`;
+    } else if (rc.price){
+      const pr = rc.price, fx = fxTotal(rc), paid = paidFx(rc), er = effRate(rc), pl = pays(rc), egp = pr.cur === 'EGP';
+      pricing = `<section class="dsec"><h3>💲 التسعير والدفع</h3>${info([['العملة', curSym(pr.cur)], ...rc.lines.map(l => [esc(iname(l.code)), `${n(pr.unit[l.code], 2)} ${curSym(pr.cur)} / ${esc(base(l.code).buyUnit)}`]),
+        ['قيمة الفاتورة', `<b>${fxTxt(fx, pr.cur)}</b>`], ['اتدفع', fxTxt(paid, pr.cur)], ['الباقي', fx - paid > 0.01 ? `<span class="neg">${fxTxt(fx - paid, pr.cur)}</span>` : '0'],
+        !egp && ['متوسط سعر الصرف', er ? n(er, 3) : 'لسه مافيش دفع'], ['القيمة بالجنيه', er != null ? `<b>${money(rcValue(rc))}</b>${ps === 'partial' ? ' <small>(على سعر اللي اتدفع لحد دلوقتي)</small>' : ''}` : '<span class="muted">هتتحسب يوم الدفع</span>']])}${chip('pr', ps)}
+        ${pl.length ? `<div class="tbl" style="margin-top:12px"><table><thead><tr><th>الدفعة</th><th>التاريخ</th><th class="num">المبلغ</th>${egp ? '' : '<th class="num">سعر الصرف</th>'}<th class="num">بالجنيه</th><th>سجّلها</th></tr></thead><tbody>${pl.map((p, i) => `<tr><td>${i + 1}</td><td>${day(p.at)}</td><td class="num">${fxTxt(p.amt, pr.cur)}</td>${egp ? '' : `<td class="num">${n(p.rate, 3)}</td>`}<td class="num">${money(p.amt * p.rate)}</td><td>${esc(person(p.by))}</td></tr>`).join('')}</tbody></table></div>` : ''}</section>`;
+      if (ps !== 'paid' && canEdit){ const f = ui.pf && ui.pf.id === id && ui.pf.pay ? ui.pf : (ui.pf = {id, pay:true, amt:String(Math.round((fx - paid) * 100) / 100), rate:egp ? '1' : String(CURS[pr.cur]?.r || '')});
+        pricing += `<section class="dsec"><h3>تسجيل دفعة</h3><p class="muted small">لو الدفع على دفعات، كل دفعة بتتسجل بسعر صرف يومها، والتكلفة بتتعدّل على كل توب.</p><div class="two"><label class="lbl">المبلغ بالـ${esc(curSym(pr.cur))}<input type="number" step="0.01" data-in="pf" data-f="amt" value="${esc(f.amt)}"></label>${egp ? '' : `<label class="lbl">سعر الصرف يوم الدفع<input type="number" step="0.001" data-in="pf" data-f="rate" value="${esc(f.rate)}"></label>`}</div></section>`;
+        foot = `<button class="btn primary" data-a="payRc" data-id="${id}">سجّل الدفعة</button>`; }
+    }
+    if (rc.price){ const ex = rc.extra || {};
+      if (ui.role === 'owner'){ const e = ui.ex && ui.ex.id === id ? ui.ex : (ui.ex = {id, amt:String(ex.amt ?? ''), method:ex.method || 'qty', manual:{...(ex.manual || {})}});
+        pricing += `<section class="dsec"><h3>🚢 مصاريف الشحن والجمارك والتخليص</h3><p class="muted small">انت بتحدد طريقة التوزيع لكل شحنة.</p><label class="lbl">إجمالي المصاريف بالجنيه<input type="number" step="0.01" data-in="ex" data-f="amt" value="${esc(e.amt)}"></label>
+        <div class="row wrap" style="margin-top:10px">${[['qty', 'بالكمية (متر / قطعة)'], ['value', 'بقيمة الفاتورة'], ['manual', 'أحددها بنفسي']].map(([k, t]) => `<button class="chipbtn ${e.method === k ? 'on' : ''}" data-a="exMethod" data-k="${k}">${t}</button>`).join('')}</div>
+        ${e.method === 'manual' ? rc.lines.map(l => `<label class="lbl">نصيب ${esc(iname(l.code))} (جنيه)<input type="number" step="0.01" data-in="exm" data-k="${l.code}" value="${esc(e.manual[l.code] ?? '')}"></label>`).join('') : ''}
+        <div class="row" style="margin-top:10px"><button class="btn" data-a="saveExtra" data-id="${id}">احفظ المصاريف</button></div></section>`; }
+      else if (ex.amt) pricing += `<section class="dsec"><h3>🚢 مصاريف الشحن والجمارك</h3>${info([['الإجمالي', money(ex.amt)], ['طريقة التوزيع', {qty:'بالكمية', value:'بقيمة الفاتورة', manual:'الحج حددها بنفسه'}[ex.method] || '']])}</section>`;
+      if (effRate(rc) != null || ex.amt) pricing += `<div class="tbl" style="margin-top:12px"><table><thead><tr><th>الصنف</th><th class="num">نصيبه من المصاريف</th><th class="num">التكلفة لكل وحدة</th></tr></thead><tbody>${rc.lines.map(l => { const c = unitCost(rc, l); return `<tr><td>${esc(iname(l.code))}</td><td class="num">${money(extraShare(rc, l))}</td><td class="num">${c != null ? n(c, 2) + ' ج / ' + esc(unit(l.code)) : '<span class="muted">بعد الدفع</span>'}</td></tr>`; }).join('')}</tbody></table></div>`;
+    }
+  }
+  if (cust) pricing = `<p class="muted small" style="margin-top:12px">دي خامة ملك العميل، متسجلة في مخزن منفصل ومش داخلة في قيمة مخزون الشركة.</p>`;
+  if (rc.status === 'confirm' && isWM() && inMyF(rc.wh)) foot = ui.rejecting ? rejectBox('rc', id) : `<button class="btn ok" data-a="rcConfirm" data-id="${id}">✓ أكّد الاستلام ودخّله المخزن</button><button class="btn ghost" data-a="rejStart">رجّعه للأمين</button>`;
+  if (rc.status === 'diff' && ui.role === 'owner') foot = `<button class="btn ok" data-a="decide" data-k="accept" data-id="${id}">قبول الفرق</button><button class="btn ghost" data-a="decide" data-k="claim" data-id="${id}">مطالبة المورد بالفرق</button>`;
+  return {title:`إذن استلام ${docNo('R', rc)}`, sub:chip('rc', rc.status), body:
+    info([[cust ? 'العميل صاحب الخامة' : 'المورد', esc(rc.supplier)], [cust ? 'المرجع' : 'الفاتورة', esc(rc.inv)], rc.po && ['أمر الشراء', esc(rc.po)], ['المخزن', esc(whFull(rc.wh))], ['استلمه', `${esc(person(rc.by))} · ${when(rc.at)}`],
+      rc.postedBy && rc.postedBy !== rc.by && ['أكّده', `${esc(person(rc.postedBy))} · ${when(rc.postedAt)}`], rc.reason2 && ['سبب الرجوع', `<span class="neg">${esc(rc.reason2)}</span>`],
+      rc.decision && ['قرار المالك', rc.decision === 'accept' ? 'قبول الفرق' : 'مطالبة المورد']]) +
+    `<div class="tbl"><table><thead><tr><th>التوب</th><th>اللوط</th><th class="num">المورد</th><th class="num">الفعلي</th><th class="num">الفرق</th></tr></thead><tbody>${lines}</tbody></table></div>` + pricing, foot};
+};
+DRAWERS.tr = id => {
+  const t = S.transfers[id]; if (!t) return null;
+  const rows = t.lines.map(l => { const u = unit(l.code);
+    if (l.kind === 'roll') return `<tr class="grp"><td colspan="4"><span class="cell">${sw(l.code)}<b>${esc(iname(l.code))}</b></span></td></tr>` + l.rolls.map(r => `<tr><td>${esc(r.id)}</td><td class="num">${n(r.m)}</td><td class="num">${r.recv != null ? n(r.recv) : '—'}</td><td class="num ${r.recv != null && r.recv < (r.sent ?? r.m) ? 'neg' : ''}">${r.recv != null && r.recv !== (r.sent ?? r.m) ? ltr(n(r.recv - (r.sent ?? r.m))) : '—'}</td></tr>`).join('');
+    return `<tr><td><span class="cell">${sw(l.code)}${esc(iname(l.code))}</span></td><td class="num">${n(l.qty)} ${esc(u)}</td><td class="num">${l.recv != null ? n(l.recv) : '—'}</td><td class="num ${l.recv != null && l.recv < l.qty ? 'neg' : ''}">${l.recv != null && l.recv !== l.qty ? ltr(n(l.recv - l.qty)) : '—'}</td></tr>`; }).join('');
+  let foot = '';
+  if (t.status === 'pending' && canApprove()) foot = rejectBox('tr', id);
+  else if (t.status === 'approved' && isWM() && inMyF(t.from)) foot = `<button class="btn primary" data-a="sendTr" data-id="${id}">📤 تأكيد الإرسال</button>`;
+  else if (t.status === 'transit' && isWM() && inMyF(t.to)) foot = `<button class="btn primary" data-a="form" data-k="trRecv" data-id="${id}">📥 تأكيد الاستلام</button>`;
+  else if (t.status === 'diff' && ui.role === 'owner') foot = `<button class="btn ok" data-a="trAccept" data-id="${id}">قبول الفرق وقفل التحويل</button>`;
+  return {title:`تحويل ${docNo('T', t)}`, sub:chip('tr', t.status), body:
+    info([['من', esc(whFull(t.from))], ['إلى', esc(whFull(t.to))], t.order && ['رقم الأوردر', `<b>${esc(t.order)}</b>`], ['السبب', esc(t.reason)], ['طلبه', `${esc(person(t.by))} · ${when(t.at)}`], t.approvedBy && [t.status === 'rejected' ? 'رفضه' : 'وافق', `${esc(person(t.approvedBy))} · ${when(t.approvedAt)}`],
+      t.reason2 && ['سبب الرفض', `<span class="neg">${esc(t.reason2)}</span>`], t.sentAt && ['أرسله', `${esc(person(t.sentBy))} · ${when(t.sentAt)}`], t.recvAt && ['استلمه', `${esc(person(t.recvBy))} · ${when(t.recvAt)}`]]) +
+    `<div class="tbl"><table><thead><tr><th>الصنف / التوب</th><th class="num">المبعوت</th><th class="num">اللي وصل</th><th class="num">الفرق</th></tr></thead><tbody>${rows}</tbody></table></div>`, foot};
+};
+DRAWERS.ct = id => {
+  const c = S.counts[id]; if (!c) return null;
+  const showSys = ui.role === 'owner' || c.status !== 'review';
+  const rows = c.lines.map(l => { if (l.kind === 'roll') return `<tr class="grp"><td colspan="4"><span class="cell">${sw(l.code)}<b>${esc(iname(l.code))}</b></span></td></tr>` + l.rolls.map(r => { const got = r.found ? Number(r.meas ?? r.sys) : 0, d = got - r.sys;
+      return `<tr><td>${esc(r.id)}</td><td class="num">${showSys ? n(r.sys) : '•••'}</td><td class="num">${r.found ? n(got) : '<span class="neg">مش موجود</span>'}</td><td class="num ${d < 0 ? 'neg' : ''}">${showSys && d ? ltr(n(d)) : '—'}</td></tr>`; }).join('');
+    const d = l.cnt - l.sys; return `<tr><td><span class="cell">${sw(l.code)}${esc(iname(l.code))}</span></td><td class="num">${showSys ? n(l.sys) : '•••'}</td><td class="num">${n(l.cnt)}</td><td class="num ${d < 0 ? 'neg' : d > 0 ? 'pos' : ''}">${showSys && d ? ltr((d > 0 ? '+' : '') + n(d)) : '—'}</td></tr>`; }).join('');
+  return {title:`جرد ${docNo('C', c)}`, sub:chip('ct', c.status), body:info([['المخزن', esc(whFull(c.wh))], ['النوع', c.cat === 'all' ? 'كل الأصناف' : CATS[c.cat].name], ['عمله', `${esc(person(c.by))} · ${when(c.at)}`], c.approvedAt && ['قرار المالك', when(c.approvedAt)]]) +
+    `<div class="tbl"><table><thead><tr><th>الصنف / التوب</th><th class="num">السيستم</th><th class="num">العدّ</th><th class="num">الفرق</th></tr></thead><tbody>${rows}</tbody></table></div>` +
+    (c.status === 'review' && ui.role === 'owner' ? '<p class="muted small">لو اعتمدت، الرصيد هيتعدّل على اللي اتعدّ، والأتواب اللي مالقوهاش هتتسجل مفقودة.</p>' : ''),
+    foot: c.status === 'review' && ui.role === 'owner' ? rejectBox('ct', id).replace('✓ موافق', '✓ اعتمد الفروق') : ''};
+};
+DRAWERS.item = code => {
+  const i = item(code), b = base(code), whs = myWhs();
+  const canLoc = ui.role === 'owner' || isWM();
+  const bal = whs.filter(w => qtyAt(w.id, code) > 0 || i.locs?.[w.id] || KIND_CATS[w.kind].includes(b.cat) && !['wip', 'cust'].includes(w.kind)).map(w => `<tr><td>${esc(isMgr() ? w.name : whFull(w.id))}</td><td class="num"><b>${n(qtyAt(w.id, code))}</b> ${esc(b.unit)}</td>${isRoll(code) ? `<td class="num">${n(rollsAt(w.id, code).length)}</td>` : ''}
+    <td>${canLoc ? `<input class="sm" data-in="loc" data-k="${w.id}" value="${esc(ui.locEdit?.[w.id] ?? i.locs?.[w.id] ?? '')}" placeholder="مثلاً رف أ-3">` : esc(i.locs?.[w.id] || '—')}</td>${canPrice() ? `<td class="num">${money(valueAt(w.id, code))}</td>` : ''}</tr>`).join('');
+  const rs = isRoll(code) ? allRolls().filter(r => r.code === code && r.rem > 0 && whs.some(w => w.id === r.wh)).sort((a, c) => a.lot.localeCompare(c.lot)) : [];
+  const mv = moves().filter(m => m.code === code && inMyF(m.wh)).slice(0, 10);
+  return {title:esc(iname(code)), sub:`${esc(code)} · ${esc(b.origin)} · ${esc(b.spec)}`, wide:true, body:
+    info([['وحدة المخزن', esc(b.unit)], b.factor > 1 && ['وحدة الشراء', `${esc(b.buyUnit)} = ${n(b.factor)} ${esc(b.unit)}`], ['الحد الأدنى', ui.role === 'owner' ? `<input class="sm" type="number" data-in="minEdit" value="${esc(ui.minEdit ?? i.min)}">` : n(i.min)], ['الرصيد الكلي', `<b>${n(totalQty(code, whs))}</b> ${esc(b.unit)}`]]) +
+    `<h3>الرصيد والمكان في كل مخزن</h3><div class="tbl"><table><thead><tr><th>المخزن</th><th class="num">الرصيد</th>${isRoll(code) ? '<th class="num">أتواب</th>' : ''}<th>المكان</th>${canPrice() ? '<th class="num">القيمة</th>' : ''}</tr></thead><tbody>${bal}</tbody></table></div>` +
+    (rs.length ? `<h3>الأتواب (${n(rs.length)})</h3><div class="tbl short"><table><thead><tr><th>التوب</th><th>اللوط</th><th class="num">المتبقي</th><th>المخزن</th>${canPrice() ? '<th class="num">التكلفة</th>' : ''}</tr></thead><tbody>${rs.map(r => `<tr ${openAttr('roll', r.id)}><td><b>${esc(r.id)}</b></td><td>${esc(r.lot)}</td><td class="num">${n(r.rem)}${r.rem < r.len ? ' <span class="chip tape">جزئي</span>' : ''}</td><td>${esc(whObj(r.wh).name)}${isMgr() ? '' : '، ' + esc(fname(whObj(r.wh).f))}</td>${canPrice() ? `<td class="num">${r.cost != null ? money(r.cost) : '—'}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '') +
+    `<h3>آخر الحركات</h3>${mv.length ? mvTable('itmv', mv) : '<p class="muted">مافيش حركة غير الرصيد الافتتاحي.</p>'}`,
+    foot: (canLoc ? `<button class="btn primary" data-a="saveItem" data-k="${code}">احفظ التعديلات</button>` : '') + `<button class="btn ghost" data-a="dr" data-t="base" data-id="${esc(b.id)}">كل ألوان ${esc(b.name)}</button>`};
+};
+DRAWERS.base = id => {
+  const b = C().bases.find(x => x.id === id); if (!b) return null;
+  const whs = myWhs().filter(w => w.kind !== 'cust'), fs = C().factories.filter(f => !isMgr() || f.id === R().f), its = C().items.filter(i => i.base === id);
+  const tot = its.reduce((a, i) => a + totalQty(i.code, whs), 0);
+  return {title:esc(b.name), sub:`${esc(b.id)} · ${esc(b.origin)} · ${esc(b.spec)}`, wide:true, body:info([['الرصيد الإجمالي لكل الألوان', `<b>${n(tot)}</b> ${esc(b.unit)}`], ['ألوان / مقاسات', n(its.length)],
+      canPrice() && ['القيمة', money(its.reduce((a, i) => a + whs.reduce((x, w) => x + valueAt(w.id, i.code), 0), 0))]]) +
+    `<h3>كل لون لوحده</h3><div class="tbl"><table><thead><tr><th>الكود</th><th>اللون / المقاس</th>${fs.map(f => `<th class="num">${esc(f.name)}</th>`).join('')}<th class="num">الإجمالي</th>${CATS[b.cat].roll ? '<th class="num">أتواب</th>' : ''}${canPrice() ? '<th class="num">القيمة</th>' : ''}</tr></thead>
+    <tbody>${its.map(i => `<tr ${openAttr('item', i.code)}><td><b>${esc(i.code)}</b></td><td><span class="cell">${sw(i.code)}${esc(i.variant)}</span></td>${fs.map(f => `<td class="num">${n(totalQty(i.code, whsOf(f.id)))}</td>`).join('')}<td class="num"><b>${n(totalQty(i.code, whs))}</b> <small>${esc(b.unit)}</small></td>${CATS[b.cat].roll ? `<td class="num">${n(whs.reduce((a, w) => a + rollsAt(w.id, i.code).length, 0))}</td>` : ''}${canPrice() ? `<td class="num">${money(whs.reduce((a, w) => a + valueAt(w.id, i.code), 0))}</td>` : ''}</tr>`).join('')}</tbody></table></div>`};
+};
+DRAWERS.roll = id => {
+  const r = S.rolls.rolls[id]; if (!r) return null;
+  const st = rollStatus(r), h = [];
+  if (r.rc !== 'OPEN' && S.receipts[r.rc]){ const rc = S.receipts[r.rc]; h.push([rc.at, `دخل في استلام ${docNo('R', rc)} من ${esc(rc.supplier)}`, ['rc', rc.id]]); } else h.push([r.at, 'رصيد افتتاحي', null]);
+  Object.values(S.transfers).forEach(t => t.lines.forEach(l => (l.rolls || []).forEach(x => { if (x.id === id){ if (t.sentAt) h.push([t.sentAt, `اتبعت في تحويل ${docNo('T', t)} إلى ${esc(whFull(t.to))}`, ['tr', t.id]]); if (t.recvAt) h.push([t.recvAt, `وصل ${esc(whFull(t.to))}`, ['tr', t.id]]); } })));
+  if (r.sold && S.sales[r.sold]){ const s = S.sales[r.sold]; h.push([s.done?.at, `اتباع لـ ${esc(s.customer)}، بوابة ${docNo('G', s, 'gateNo')}`, ['sale', s.id]]); }
+  if (r.remnantAt) h.push([r.remnantAt, `اتحوّل فضلة (${esc(person(r.remnantBy))})`, null]);
+  if (r.lost) h.push([S.counts[r.lost]?.approvedAt, 'اتسجل مفقود في الجرد', ['ct', r.lost]]);
+  return {title:`توب ${esc(id)}`, sub:`<span class="chip ${st[1]}">${st[0]}</span>`, body:info([['الصنف', `<span class="cell">${sw(r.code)}${esc(iname(r.code))}</span>`], ['اللوط', esc(r.lot)], ['المخزن', esc(whFull(r.wh))], r.owner && ['ملك', esc(r.owner)], ['المتبقي', `<b>${n(r.rem)}</b> ${esc(unit(r.code))}`], ['الطول الأصلي', n(r.len)], ['طول المورد', n(r.sup)],
+    canPrice() && ['التكلفة لكل ' + esc(unit(r.code)), r.cost != null ? money(r.cost) : 'لسه ماتسعّرش']]) + `<h3>تاريخ التوب</h3><div class="timeline">${h.sort((a, c) => a[0] - c[0]).map(([at, t, ref]) => `<div ${ref ? openAttr(ref[0], ref[1]) : ''}><small>${when(at)}</small><span>${t}</span></div>`).join('')}</div>`,
+    foot:(r.rem > 0 && !r.transit && !r.sold && !r.lost && (ui.role === 'owner' || (isWM() && inMyF(r.wh))) ? `<button class="btn" data-a="remnant" data-id="${esc(id)}">${r.remnant ? 'رجّعه توب عادي' : '✂ حوّله فضلة'}</button>` : '') + `<button class="btn ghost" data-a="dr" data-t="item" data-id="${esc(r.code)}">الصنف كله</button>`};
+};
+DRAWERS.job = id => {
+  const j = S.jobs?.[id]; if (!j) return null; const w = S.parties.workshops?.[j.ws] || {};
+  const back = (j.rets || []).reduce((a, r) => a + r.qty, 0), left = j.qty - back, can = isWM() && j.f === R().f && left > 0;
+  return {title:`إذن خروج لورشة ${docNo('W', j)}`, sub:chip('job', j.status), body:info([['الورشة', `${esc(w.name || j.ws)} <small>(${esc(w.job || '')})</small>`], ['الأوردر', esc(j.order)], ['الشغل', esc(j.desc)], ['المصنع', esc(fname(j.f))], ['طلّعه', `${esc(person(j.by))} · ${when(j.at)}`],
+      ['طلع', n(j.qty) + ' قطعة'], ['رجع', n(back) + ' قطعة'], ['عند الورشة', `<b class="${left ? 'tapet' : ''}">${n(left)} قطعة</b>`]]) +
+    `<h3>اللي رجع من الورشة</h3>${(j.rets || []).length ? `<div class="timeline">${j.rets.map(r => `<div><small>${when(r.at)} · ${esc(person(r.by))}</small><span>رجع ${n(r.qty)} قطعة</span></div>`).join('')}</div>` : '<p class="muted">لسه مارجعش حاجة.</p>'}` +
+    (can ? `<section class="dsec"><label class="lbl">رجع كام قطعة؟<input type="number" min="1" data-in="jr" value="${esc(ui.jr ?? '')}"></label></section>` : ''),
+    foot: can ? `<button class="btn primary" data-a="jobRet" data-id="${id}">سجّل اللي رجع</button>` : ''};
+};
+DRAWERS.newJob = () => { const ws = Object.values(S.parties.workshops || {}); const f = ui.nf || (ui.nf = {ws:ws[0]?.id || '', order:'', desc:'', qty:''});
+  return {title:'إذن خروج لورشة', sub:'الشغل بيطلع لورشة برة ويرجع، والسيستم بيعدّ اللي عند كل ورشة', body:`<label class="lbl">الورشة<select data-in="nf" data-f="ws">${ws.map(w => `<option value="${w.id}" ${f.ws === w.id ? 'selected' : ''}>${esc(w.name)} (${esc(w.job)})</option>`).join('')}</select></label>
+  <label class="lbl">رقم الأوردر<input data-in="nf" data-f="order" value="${esc(f.order)}" placeholder="240"></label><label class="lbl">الشغل<input data-in="nf" data-f="desc" value="${esc(f.desc)}" placeholder="مثلاً: جاكيت سليم أسود، تطريز شعار"></label>
+  <label class="lbl">عدد القطع<input type="number" min="1" data-in="nf" data-f="qty" value="${esc(f.qty)}"></label>`, foot:`<button class="btn primary" data-a="saveJob">طلّع الشغل</button>`}; };
+DRAWERS.newWs = () => { const f = ui.nf || (ui.nf = {name:'', job:'تطريز', phone:''});
+  return {title:'ورشة جديدة', body:`<label class="lbl">الاسم<input data-in="nf" data-f="name" value="${esc(f.name)}"></label><label class="lbl">الشغل<input data-in="nf" data-f="job" value="${esc(f.job)}" placeholder="تطريز، كي، ..."></label><label class="lbl">الموبايل<input data-in="nf" data-f="phone" value="${esc(f.phone)}" inputmode="tel"></label>`, foot:`<button class="btn primary" data-a="saveWs">ضيف</button>`}; };
+DRAWERS.newBase = () => { const f = ui.nf || (ui.nf = {name:'', id:'', cat:'fab', origin:'', spec:'', unit:'متر', buyUnit:'متر', factor:'1'});
+  return {title:'صنف أساسي جديد', sub:'بعد ما تضيفه، ضيف ألوانه أو مقاساته', body:`<label class="lbl">الاسم<input data-in="nf" data-f="name" value="${esc(f.name)}" placeholder="مثلاً: صوف تركي ثقيل"></label>
+  <label class="lbl">كود مختصر (2 أو 3 حروف إنجليزي)<input data-in="nf" data-f="id" value="${esc(f.id)}" placeholder="TH"></label>
+  <label class="lbl">النوع<select data-in="nf" data-f="cat">${Object.entries(CATS).map(([k, c]) => `<option value="${k}" ${f.cat === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select></label>
+  <div class="two"><label class="lbl">بلد المنشأ<input data-in="nf" data-f="origin" value="${esc(f.origin)}" placeholder="تركي"></label><label class="lbl">المواصفات<input data-in="nf" data-f="spec" value="${esc(f.spec)}" placeholder="الخامة، العرض، الوزن"></label></div>
+  <div class="three"><label class="lbl">وحدة المخزن<input data-in="nf" data-f="unit" value="${esc(f.unit)}"></label><label class="lbl">وحدة الشراء<input data-in="nf" data-f="buyUnit" value="${esc(f.buyUnit)}"></label><label class="lbl">فيها كام؟<input type="number" data-in="nf" data-f="factor" value="${esc(f.factor)}"></label></div>`,
+  foot:`<button class="btn primary" data-a="saveBase">ضيف</button>`}; };
+DRAWERS.newVar = () => { const f = ui.nf || (ui.nf = {base:C().bases[0].id, variant:'', hex:'#3D4F7A', min:''});
+  return {title:'لون أو مقاس جديد', body:`<label class="lbl">تحت الصنف الأساسي<select data-in="nf" data-f="base">${C().bases.map(b => `<option value="${b.id}" ${f.base === b.id ? 'selected' : ''}>${esc(b.name)} (${esc(b.id)})</option>`).join('')}</select></label>
+  <label class="lbl">اللون أو المقاس<input data-in="nf" data-f="variant" value="${esc(f.variant)}" placeholder="مثلاً: نبيتي"></label>
+  <div class="two"><label class="lbl">لون العينة<input type="color" data-in="nf" data-f="hex" value="${esc(f.hex)}"></label><label class="lbl">نبّه لما يقل عن<input type="number" data-in="nf" data-f="min" value="${esc(f.min)}"></label></div>
+  <p class="muted small">الكود هيتعمل لوحده، مثلاً ${esc(f.base)}-${String(C().items.filter(i => i.base === f.base).length + 1).padStart(2, '0')}</p>`, foot:`<button class="btn primary" data-a="saveVar">ضيف</button>`}; };
+DRAWERS.newCust = () => { const f = ui.nf || (ui.nf = {name:'', type:'جملة', phone:''});
+  return {title:'عميل جديد', body:`<label class="lbl">الاسم<input data-in="nf" data-f="name" value="${esc(f.name)}"></label><label class="lbl">النوع<select data-in="nf" data-f="type">${['جملة', 'قطاعي', 'شركات'].map(t => `<option ${f.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label class="lbl">الموبايل<input data-in="nf" data-f="phone" value="${esc(f.phone)}" inputmode="tel"></label>`, foot:`<button class="btn primary" data-a="saveCust">ضيف</button>`}; };
+DRAWERS.newSup = () => { const f = ui.nf || (ui.nf = {name:'', country:'', cur:'USD'});
+  return {title:'مورد جديد', body:`<label class="lbl">الاسم<input data-in="nf" data-f="name" value="${esc(f.name)}"></label><label class="lbl">البلد<input data-in="nf" data-f="country" value="${esc(f.country)}"></label><label class="lbl">عملة التعامل<select data-in="nf" data-f="cur">${Object.entries(CURS).map(([k, c]) => `<option value="${k}" ${f.cur === k ? 'selected' : ''}>${c.n}</option>`).join('')}</select></label>`, foot:`<button class="btn primary" data-a="saveSup">ضيف</button>`}; };
+
+/* ---------- forms ---------- */
+const FORMS = {};
+function formShell(title, sub, body, summary, saveLabel){
+  return pageHead(title, sub) + body + `<div class="fbar"><span>${summary || ''}</span><div class="row"><button class="btn ghost" data-a="formCancel">إلغاء</button><button class="btn primary" data-a="formSave">${saveLabel}</button></div></div>`;
+}
+function picker(wh, kinds, selected, action){
+  const q = (ui.pq || '').trim().toLowerCase(), cats = kinds || KIND_CATS[whObj(wh).kind];
+  const list = C().items.filter(i => cats.includes(base(i.code).cat) && (ui.pcat === 'all' || !ui.pcat || base(i.code).cat === ui.pcat) && (!q || (iname(i.code) + ' ' + i.code).toLowerCase().includes(q))).slice(0, 40);
+  return `<div class="picker"><div class="toolbar"><label class="fsearch"><span>🔎</span><input type="search" data-in="pq" value="${esc(ui.pq || '')}" placeholder="دوّر على الصنف بالاسم أو الكود"></label>
+  <label class="fsel"><span>النوع</span><select data-in="pcat"><option value="all">الكل</option>${cats.map(c => `<option value="${c}" ${ui.pcat === c ? 'selected' : ''}>${CATS[c].name}</option>`).join('')}</select></label></div>
+  <div class="plist">${list.map(i => { const on = selected.includes(i.code); return `<div class="prow">${sw(i.code)}<span class="grow"><b>${esc(iname(i.code))}</b><small>${esc(i.code)} · متاح ${isRoll(i.code) ? n(rollsAt(wh, i.code).length) + ' توب' : n(qtyAt(wh, i.code)) + ' ' + esc(unit(i.code))}</small></span><button class="btn sm ${on ? 'ghost' : ''}" data-a="${action}" data-k="${i.code}" ${on ? 'disabled' : ''}>${on ? '✓ مضاف' : '+ ضيف'}</button></div>`; }).join('') || '<p class="muted">مافيش نتايج</p>'}</div></div>`;
+}
+const whOpts = (list, v) => list.map(w => `<option value="${w.id}" ${v === w.id ? 'selected' : ''}>${esc(isMgr() && w.f === R().f ? w.name : whFull(w.id))}</option>`).join('');
+FORMS.rcNew = () => {
+  const d = ui.form.d, whs = myWhs().filter(w => w.kind !== 'wip');
+  const lines = d.lines.map((l, li) => { const b = base(l.code);
+    if (l.kind === 'roll'){ const sup = l.rolls.reduce((a, r) => a + (Number(r.sup) || 0), 0), act = l.rolls.reduce((a, r) => a + (Number(r.act) || 0), 0);
+      return `<div class="fline"><div class="flh"><span class="cell">${sw(l.code)}<b>${esc(iname(l.code))}</b><small>${esc(l.code)} · بالـ${esc(b.unit)}</small></span><button class="x" data-a="rmLine" data-i="${li}" aria-label="شيل">✕</button></div>
+      <div class="tbl"><table class="inputs"><thead><tr><th>#</th><th>رقم اللوط</th><th>طول المورد (${esc(b.unit)})</th><th>الطول بعد القياس</th><th class="num">الفرق</th><th></th></tr></thead><tbody>${l.rolls.map((r, ri) => { const d2 = r.act !== '' && r.sup !== '' ? Number(r.act) - Number(r.sup) : 0;
+        return `<tr><td>${ri + 1}</td><td><input data-in="rr" data-f="lot" data-li="${li}" data-ri="${ri}" value="${esc(r.lot)}" placeholder="A-118"></td><td><input type="number" step="0.1" data-in="rr" data-f="sup" data-li="${li}" data-ri="${ri}" value="${esc(r.sup)}"></td><td><input type="number" step="0.1" data-in="rr" data-f="act" data-li="${li}" data-ri="${ri}" value="${esc(r.act)}" class="${d2 < 0 ? 'badin' : ''}"></td><td class="num ${d2 < 0 ? 'neg' : ''}">${d2 ? ltr(n(d2)) : '—'}</td><td><button class="x" data-a="rmRoll" data-li="${li}" data-ri="${ri}" aria-label="شيل">✕</button></td></tr>`; }).join('')}</tbody></table></div>
+      <div class="flf"><button class="btn sm" data-a="addRoll" data-li="${li}">+ توب</button><button class="btn sm ghost" data-a="addRolls" data-li="${li}">+ 5 أتواب بنفس اللوط</button><span class="sum">${n(l.rolls.length)} توب · المورد ${n(sup)} · الفعلي ${n(act)}${act < sup ? ` · <b class="neg">عجز ${ltr(n(act - sup))}</b>` : ''}</span></div></div>`; }
+    return `<div class="fline"><div class="flh"><span class="cell">${sw(l.code)}<b>${esc(iname(l.code))}</b><small>${esc(l.code)} · ${b.factor > 1 ? `الـ${esc(b.buyUnit)} = ${n(b.factor)} ${esc(b.unit)}` : 'بالـ' + esc(b.unit)}</small></span><button class="x" data-a="rmLine" data-i="${li}">✕</button></div>
+    <div class="three"><label class="lbl">في الفاتورة (${esc(b.buyUnit)})<input type="number" data-in="ql" data-f="invBuy" data-li="${li}" value="${esc(l.invBuy)}"></label><label class="lbl">اتعدّ فعلاً (${esc(b.buyUnit)})<input type="number" data-in="ql" data-f="actBuy" data-li="${li}" value="${esc(l.actBuy)}"></label><div class="lbl"><span>هيدخل المخزن</span><b class="big">${n((Number(l.actBuy) || 0) * b.factor)} ${esc(b.unit)}</b>${Number(l.actBuy) < Number(l.invBuy) ? '<span class="neg small">عجز</span>' : ''}</div></div></div>`; }).join('');
+  const nRolls = d.lines.reduce((a, l) => a + (l.rolls?.length || 0), 0);
+  return formShell('📥 استلام جديد', isKeeper() ? 'سجّل الطول المكتوب والطول بعد القياس لكل توب. الاستلام هيروح لمدير المخزن يأكده قبل ما يدخل الرصيد' : 'سجّل الطول المكتوب من المورد والطول بعد القياس لكل توب. لو فيه عجز هيوصل للحج على طول',
+    `<div class="panel"><div class="three"><label class="lbl">المخزن<select data-in="fd" data-f="wh">${whOpts(whs, d.wh)}</select></label>
+    <label class="lbl">${isCust(d.wh) ? 'العميل صاحب الخامة' : 'المورد'}<input list="sups" data-in="fd" data-f="supplier" value="${esc(d.supplier)}" placeholder="اختار أو اكتب"><datalist id="sups">${Object.values(isCust(d.wh) ? S.parties.customers : S.parties.suppliers).map(v => `<option value="${esc(v.name)}">`).join('')}</datalist></label>
+    <div class="two"><label class="lbl">رقم الفاتورة<input data-in="fd" data-f="inv" value="${esc(d.inv)}"></label><label class="lbl">أمر الشراء<input data-in="fd" data-f="po" value="${esc(d.po)}" placeholder="اختياري"></label></div></div></div>
+    <div class="fgrid"><div class="panel">${lines || '<div class="empty">ضيف الأصناف اللي وصلت من القايمة</div>'}</div><div class="panel">${picker(d.wh, null, d.lines.map(l => l.code), 'addLine')}</div></div>`,
+    `${n(d.lines.length)} صنف · ${n(nRolls)} توب`, 'سجّل الاستلام');
+};
+FORMS.saleNew = () => {
+  const d = ui.form.d, whs = C().warehouses.filter(w => ['fab', 'fin'].includes(w.kind));
+  const lines = d.lines.map((l, li) => { const u = unit(l.code);
+    const av = l.kind === 'roll' ? saleRolls(d.wh, l.code).length : qtyAt(d.wh, l.code), est = l.kind === 'roll' ? Number(l.n) * avgRoll(d.wh, l.code) : Number(l.qty);
+    return `<tr><td><span class="cell">${sw(l.code)}<span>${esc(iname(l.code))}<br><small>${esc(l.code)}</small></span></span></td><td class="num">${n(av)} ${l.kind === 'roll' ? 'توب' : esc(u)}</td>
+    <td><input type="number" min="1" data-in="sl" data-f="${l.kind === 'roll' ? 'n' : 'qty'}" data-li="${li}" value="${esc(l.kind === 'roll' ? l.n : l.qty)}" class="${Number(l.kind === 'roll' ? l.n : l.qty) > av ? 'badin' : ''}"> <small>${l.kind === 'roll' ? 'توب' : esc(u)}</small></td>
+    <td><input type="number" step="0.01" data-in="sl" data-f="price" data-li="${li}" value="${esc(l.price)}"> <small>ج/${esc(u)}</small></td><td class="num"><small>تكلفة ${n(l.kind === 'roll' ? costOfRolls(d.wh, l.code) : costOf(l.code), 2)}</small></td>
+    <td class="num">${money(est * (Number(l.price) || 0))}${l.kind === 'roll' ? `<br><small>≈ ${n(est)} ${esc(u)}</small>` : ''}</td><td><button class="x" data-a="rmLine" data-i="${li}">✕</button></td></tr>`; }).join('');
+  const tot = salesTotal({wh:d.wh, lines:d.lines.map(l => ({...l, n:Number(l.n), qty:Number(l.qty), price:Number(l.price) || 0}))});
+  return formShell('🧾 طلب بيع جديد', 'القماش بيتباع بالتوب الكامل والسعر بالمتر أو الياردة. الطلب هيروح للحج للموافقة',
+    `<div class="panel"><div class="three"><label class="lbl">من مخزن<select data-in="fd" data-f="wh">${whOpts(whs, d.wh)}</select></label>
+    <label class="lbl">العميل<input list="custs" data-in="fd" data-f="customer" value="${esc(d.customer)}" placeholder="اختار أو اكتب"><datalist id="custs">${Object.values(S.parties.customers).map(c => `<option value="${esc(c.name)}">`).join('')}</datalist></label>
+    <label class="lbl">نوع العميل<select data-in="fd" data-f="ctype">${['جملة', 'قطاعي', 'شركات'].map(t => `<option ${d.ctype === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+    <label class="lbl">ملاحظة<input data-in="fd" data-f="note" value="${esc(d.note)}" placeholder="اختياري"></label></div>
+    <div class="fgrid"><div class="panel">${lines ? `<div class="tbl"><table class="inputs"><thead><tr><th>الصنف</th><th class="num">المتاح</th><th>الكمية</th><th>سعر البيع</th><th></th><th class="num">الإجمالي</th><th></th></tr></thead><tbody>${lines}</tbody></table></div>` : '<div class="empty">ضيف الأصناف من القايمة</div>'}</div>
+    <div class="panel">${picker(d.wh, null, d.lines.map(l => l.code), 'addLine')}</div></div>`, `الإجمالي التقريبي <b>${money(tot)}</b>`, 'ابعت للموافقة');
+};
+FORMS.trNew = () => {
+  const d = ui.form.d, from = myWhs(), to = C().warehouses.filter(w => w.id !== d.from);
+  const lines = d.lines.map((l, li) => { const u = unit(l.code);
+    if (l.kind === 'roll'){ const rs = rollsAt(d.from, l.code);
+      return `<div class="fline"><div class="flh"><span class="cell">${sw(l.code)}<b>${esc(iname(l.code))}</b><small>اختار الأتواب اللي هتتحول · ${n(l.rolls.length)} مختار · ${n(l.rolls.reduce((a, id) => a + (S.rolls.rolls[id]?.rem || 0), 0))} ${esc(u)}</small></span><button class="x" data-a="rmLine" data-i="${li}">✕</button></div>
+      <div class="rollpick">${rs.map(r => `<button class="rp ${l.rolls.includes(r.id) ? 'on' : ''}" data-a="trRoll" data-li="${li}" data-k="${r.id}"><b>${esc(r.id)}</b><small>لوط ${esc(r.lot)}</small><span>${n(r.rem)} ${esc(u)}</span></button>`).join('')}</div></div>`; }
+    return `<div class="fline"><div class="flh"><span class="cell">${sw(l.code)}<b>${esc(iname(l.code))}</b><small>متاح ${n(qtyAt(d.from, l.code))} ${esc(u)}</small></span><button class="x" data-a="rmLine" data-i="${li}">✕</button></div><label class="lbl">الكمية (${esc(u)})<input type="number" data-in="ql" data-f="qty" data-li="${li}" value="${esc(l.qty)}"></label></div>`; }).join('');
+  return formShell('🔁 تحويل جديد', 'التحويل محتاج موافقة الحج، وبعدها تبعته، والمخزن المستلم يأكد اللي وصله. الصرف لتحت التشغيل بيتعمل بعد ما الأوردر يجهز وعلى رقمه',
+    `<div class="panel"><div class="three"><label class="lbl">من مخزن<select data-in="fd" data-f="from">${whOpts(from, d.from)}</select></label><label class="lbl">إلى مخزن<select data-in="fd" data-f="to"><option value="">اختار</option>${to.map(w => `<option value="${w.id}" ${d.to === w.id ? 'selected' : ''}>${esc(whFull(w.id))}</option>`).join('')}</select></label>
+    <label class="lbl">السبب<input data-in="fd" data-f="reason" value="${esc(d.reason)}" placeholder="مثلاً: أوردر 240 في المصنع التاني"></label></div>${whObj(d.to).kind === 'wip' ? `<label class="lbl">رقم الأوردر (لازم في الصرف لتحت التشغيل)<input data-in="fd" data-f="order" value="${esc(d.order || '')}" placeholder="240"></label>` : ''}</div>
+    <div class="fgrid"><div class="panel">${lines || '<div class="empty">ضيف الأصناف من القايمة</div>'}</div><div class="panel">${picker(d.from, KIND_CATS.wip, d.lines.map(l => l.code), 'addLine')}</div></div>`, `${n(d.lines.length)} صنف`, 'ابعت للموافقة');
+};
+FORMS.ctNew = () => {
+  const d = ui.form.d, whs = myWhs();
+  const lines = d.lines.map((l, li) => {
+    if (l.kind === 'roll') return `<div class="fline"><div class="flh"><span class="cell">${sw(l.code)}<b>${esc(iname(l.code))}</b><small>علّم على كل توب لقيته، ولو قسته اكتب طوله</small></span></div>
+      <div class="tbl"><table class="inputs"><thead><tr><th>التوب</th><th>اللوط</th><th>لقيته؟</th><th>الطول بعد القياس (اختياري)</th></tr></thead><tbody>${l.rolls.map((r, ri) => `<tr><td><b>${esc(r.id)}</b></td><td>${esc(S.rolls.rolls[r.id]?.lot)}</td><td><label class="cb"><input type="checkbox" data-a="ctFound" data-li="${li}" data-ri="${ri}" ${r.found ? 'checked' : ''}> لقيته</label></td><td><input type="number" step="0.1" data-in="ctm" data-li="${li}" data-ri="${ri}" value="${esc(r.meas ?? '')}" ${r.found ? '' : 'disabled'}></td></tr>`).join('')}</tbody></table></div></div>`;
+    return `<div class="crow">${sw(l.code)}<span class="grow"><b>${esc(iname(l.code))}</b><small>${esc(l.code)} · ${esc(item(l.code).locs?.[d.wh] || '')}</small></span><label class="lbl inl">عدّيت كام (${esc(unit(l.code))})<input type="number" data-in="ql" data-f="cnt" data-li="${li}" value="${esc(l.cnt)}"></label></div>`;
+  }).join('');
+  return formShell('📋 جرد جديد', 'اختار المخزن والنوع، وعدّ بإيدك. مش هتشوف رصيد السيستم، وده مقصود علشان العدّ يبقى حقيقي',
+    `<div class="panel"><div class="three"><label class="lbl">المخزن<select data-in="fd" data-f="wh">${whOpts(whs, d.wh)}</select></label><label class="lbl">النوع<select data-in="fd" data-f="cat">${KIND_CATS[whObj(d.wh).kind].map(c => `<option value="${c}" ${d.cat === c ? 'selected' : ''}>${CATS[c].name}</option>`).join('')}</select></label><div class="lbl"><span>&nbsp;</span><button class="btn" data-a="ctLoad">جهّز قايمة العدّ</button></div></div></div>
+    ${d.lines.length ? `<div class="panel">${lines}</div>` : '<div class="empty">اختار المخزن والنوع واضغط «جهّز قايمة العدّ»</div>'}`, `${n(d.lines.length)} صنف`, 'سجّل الجرد وابعته للحج');
+};
+FORMS.exec = () => {
+  const d = ui.form.d, s = S.sales[d.id];
+  const blocks = s.lines.map((l, li) => { const u = unit(l.code);
+    if (l.kind === 'roll'){ const p = d.rolls[li], rs = saleRolls(s.wh, l.code), lots = [...new Set(p.map(id => S.rolls.rolls[id]?.lot))];
+      return `<div class="fline"><div class="flh"><span class="cell">${sw(l.code)}<b>${esc(iname(l.code))}</b><small>مطلوب ${n(l.n)} توب · مختار ${n(p.length)} · ${n(p.reduce((a, id) => a + (S.rolls.rolls[id]?.rem || 0), 0))} ${esc(u)}</small></span></div>
+      ${lots.length > 1 ? '<p class="warnline">⚠ الأتواب المختارة من أكتر من لوط، والألوان ممكن تختلف</p>' : ''}
+      <div class="rollpick">${rs.map(r => `<button class="rp ${p.includes(r.id) ? 'on' : ''}" data-a="exRoll" data-li="${li}" data-k="${r.id}"><b>${esc(r.id)}</b><small>لوط ${esc(r.lot)} · ${esc(item(l.code).locs?.[s.wh] || '')}</small><span>${n(r.rem)} ${esc(u)}${r.rem < r.len ? ' <em>جزئي</em>' : ''}</span></button>`).join('')}</div></div>`; }
+    const av = qtyAt(s.wh, l.code); return `<div class="fline"><div class="flh"><span class="cell">${sw(l.code)}<b>${esc(iname(l.code))}</b><small>مطلوب ${n(l.qty)} ${esc(u)} · الموجود ${n(av)}</small></span>${av < l.qty ? '<span class="chip warn">مش كفاية</span>' : '<span class="chip ok">كفاية</span>'}</div></div>`; }).join('');
+  return formShell(`🚚 تسليم ${docNo('S', s)}: ${esc(s.customer)}`, 'السيستم مقترح أتواب من نفس اللوط. غيّر لو حبيت، وبعد التأكيد إذن البوابة بيطلع',
+    `<div class="panel">${blocks}</div><div class="panel two"><label class="lbl">اسم السائق<input data-in="fd" data-f="driver" value="${esc(d.driver)}"></label><label class="lbl">رقم العربية<input data-in="fd" data-f="vehicle" value="${esc(d.vehicle)}"></label></div>`, esc(whFull(s.wh)), 'تأكيد التسليم وإصدار إذن البوابة');
+};
+FORMS.trRecv = () => {
+  const d = ui.form.d, t = S.transfers[d.id];
+  const rows = t.lines.map((l, li) => { const u = unit(l.code);
+    if (l.kind === 'roll') return `<tr class="grp"><td colspan="3"><span class="cell">${sw(l.code)}<b>${esc(iname(l.code))}</b></span></td></tr>` + l.rolls.map((r, ri) => `<tr><td>${esc(r.id)}</td><td class="num">${n(r.sent ?? r.m)} ${esc(u)}</td><td><input type="number" step="0.1" data-in="tv" data-li="${li}" data-ri="${ri}" value="${esc(d.v[li][ri])}"></td></tr>`).join('');
+    return `<tr><td><span class="cell">${sw(l.code)}${esc(iname(l.code))}</span></td><td class="num">${n(l.sent ?? l.qty)} ${esc(u)}</td><td><input type="number" data-in="tv" data-li="${li}" value="${esc(d.v[li])}"></td></tr>`; }).join('');
+  return formShell(`📥 استلام تحويل ${docNo('T', t)}`, `جاي من ${esc(whFull(t.from))}. اكتب اللي وصل فعلاً، ولو فيه فرق هيتراجع ويوصل للحج`,
+    `<div class="panel"><div class="tbl"><table class="inputs"><thead><tr><th>الصنف / التوب</th><th class="num">المبعوت</th><th>اللي وصل فعلاً</th></tr></thead><tbody>${rows}</tbody></table></div></div>`, esc(whFull(t.to)), 'تأكيد الاستلام');
+};
+
+/* ---------- saves ---------- */
+const SAVE = {};
+SAVE.rcNew = async () => {
+  const d = ui.form.d;
+  if (!d.supplier.trim()) return toast('اكتب اسم المورد', true);
+  if (!d.inv.trim()) return toast('اكتب رقم الفاتورة', true);
+  if (!d.lines.length) return toast('ضيف صنف واحد على الأقل', true);
+  for (const l of d.lines){
+    if (l.kind === 'roll'){ if (!l.rolls.length || l.rolls.some(r => !String(r.lot).trim() || !(Number(r.sup) > 0) || !(Number(r.act) > 0))) return toast('كمّل اللوط والطولين لكل توب في ' + iname(l.code), true); }
+    else if (l.invBuy === '' || l.actBuy === '' || Number(l.invBuy) < 0 || Number(l.actBuy) < 0) return toast('اكتب الكميات لـ ' + iname(l.code), true);
+  }
+  const f = whObj(d.wh).f, id = uid('rc_'), now = Date.now(), cust = isCust(d.wh);
+  const lines = d.lines.map(l => l.kind === 'roll' ? {code:l.code, kind:'roll', rolls:l.rolls.map(r => ({lot:String(r.lot).trim(), sup:Number(r.sup), act:Number(r.act)}))} : {code:l.code, kind:'qty', invBuy:Number(l.invBuy), actBuy:Number(l.actBuy)});
+  const rc = {id, no:nextNo('receipts', f), f, wh:d.wh, supplier:d.supplier.trim(), inv:d.inv.trim(), po:d.po.trim(), at:now, by:ui.role, lines, status:'confirm', price:null, ...(cust ? {cust:true} : {})};
+  const short = rcDiffs(rc).some(x => x.d < 0), list = cust ? 'customers' : 'suppliers', isNew = !Object.values(S.parties[list]).some(v => v.name === rc.supplier), keeper = isKeeper();
+  ui.form = null; ui.page = 'receipts'; ui.dr = {t:'rc', id};
+  await act(async () => {
+    if (isNew){ const vid = uid(cust ? 'c' : 'v'); await patch('parties', {[list]:{[vid]: cust ? {id:vid, name:rc.supplier, type:'شركات', phone:''} : {id:vid, name:rc.supplier, country:'', cur:'USD'}}}); }
+    if (keeper) await put('receipts', rc); else await postReceipt(rc);
+  }, keeper ? 'اتسجل، ومستني مدير المخزن يأكده' : short ? 'اتسجل، والعجز راح للحج' : 'الاستلام اتسجل');
+};
+async function postReceipt(rc){
+  let rn = Object.keys(S.rolls.rolls).reduce((m, k) => Math.max(m, parseInt(k.slice(2)) || 0), 0);
+  const rp = {}, sp = {[rc.wh]:{}}, owner = isCust(rc.wh) ? rc.supplier : null, now = Date.now();
+  rc.lines.forEach(l => {
+    if (l.kind === 'roll') l.rolls = l.rolls.map(r => { const rid = r.id || 'T-' + String(++rn).padStart(4, '0');
+      rp[rid] = {id:rid, code:l.code, wh:rc.wh, lot:r.lot, sup:r.sup, len:r.act, rem:r.act, at:now, rc:rc.id, cost:null, ...(owner ? {owner} : {})}; return {id:rid, lot:r.lot, sup:r.sup, act:r.act}; });
+    else sp[rc.wh][l.code] = qtyAt(rc.wh, l.code) + l.actBuy * base(l.code).factor;
+  });
+  rc.status = rcDiffs(rc).some(x => x.d < 0) ? 'diff' : 'done'; rc.postedAt = now; rc.postedBy = ui.role;
+  if (Object.keys(rp).length) await patch('rolls', {rolls:rp});
+  if (Object.keys(sp[rc.wh]).length) await patch('stock', {byWh:sp});
+  await put('receipts', rc);
+}
+SAVE.saleNew = async () => {
+  const d = ui.form.d;
+  if (!d.customer.trim()) return toast('اكتب اسم العميل', true);
+  if (!d.lines.length) return toast('ضيف صنف', true);
+  for (const l of d.lines){
+    if (!(Number(l.price) > 0)) return toast('اكتب سعر ' + iname(l.code), true);
+    const q = Number(l.kind === 'roll' ? l.n : l.qty), av = l.kind === 'roll' ? saleRolls(d.wh, l.code).length : qtyAt(d.wh, l.code);
+    if (!(q > 0) || q > av) return toast('الكمية مش مظبوطة في ' + iname(l.code), true);
+  }
+  const f = whObj(d.wh).f;
+  const s = {id:uid('sl_'), no:nextNo('sales', f), f, wh:d.wh, customer:d.customer.trim(), ctype:d.ctype, by:ui.role, at:Date.now(), note:d.note.trim(), status:'pending',
+    lines:d.lines.map(l => l.kind === 'roll' ? {code:l.code, kind:'roll', n:Number(l.n), price:Number(l.price)} : {code:l.code, kind:'qty', qty:Number(l.qty), price:Number(l.price)})};
+  if (ui.role === 'owner'){ s.status = 'approved'; s.approvedBy = 'owner'; s.approvedAt = s.at; }
+  const newC = !Object.values(S.parties.customers).some(c => c.name === s.customer);
+  await act(async () => { if (newC){ const cid = uid('c'); await patch('parties', {customers:{[cid]:{id:cid, name:s.customer, type:s.ctype, phone:''}}}); } await put('sales', s); }, s.status === 'approved' ? 'اتسجل ومتوافق عليه، راح لمدير المخزن' : 'الطلب اتبعت للحج');
+  ui.form = null; ui.page = 'sales'; ui.dr = {t:'sale', id:s.id}; render();
+};
+SAVE.trNew = async () => {
+  const d = ui.form.d;
+  if (!d.to) return toast('اختار المخزن اللي هيتحول له', true);
+  if (!d.reason.trim()) return toast('اكتب سبب التحويل', true);
+  if (whObj(d.to).kind === 'wip' && !String(d.order || '').trim()) return toast('اكتب رقم الأوردر اللي هيتصرف له', true);
+  if (!d.lines.length) return toast('ضيف صنف', true);
+  for (const l of d.lines){
+    if (l.kind === 'roll' && !l.rolls.length) return toast('اختار أتواب ' + iname(l.code), true);
+    if (l.kind === 'qty' && !(Number(l.qty) > 0 && Number(l.qty) <= qtyAt(d.from, l.code))) return toast('الكمية مش مظبوطة في ' + iname(l.code), true);
+  }
+  const f = whObj(d.from).f;
+  const t = {id:uid('tr_'), no:nextNo('transfers', f), f, from:d.from, to:d.to, reason:d.reason.trim(), order: whObj(d.to).kind === 'wip' ? String(d.order || '').trim() : '', by:ui.role, at:Date.now(), status:'pending',
+    lines:d.lines.map(l => l.kind === 'roll' ? {code:l.code, kind:'roll', rolls:l.rolls.map(id => ({id, m:S.rolls.rolls[id].rem}))} : {code:l.code, kind:'qty', qty:Number(l.qty)})};
+  if (ui.role === 'owner'){ t.status = 'approved'; t.approvedBy = 'owner'; t.approvedAt = t.at; }
+  await act(() => put('transfers', t), t.status === 'approved' ? 'التحويل اتسجل ومتوافق عليه' : 'التحويل اتبعت للحج');
+  ui.form = null; ui.page = 'transfers'; ui.dr = {t:'tr', id:t.id}; render();
+};
+SAVE.ctNew = async () => {
+  const d = ui.form.d;
+  if (!d.lines.length) return toast('جهّز قايمة العدّ الأول', true);
+  if (d.lines.some(l => l.kind === 'qty' && (l.cnt === '' || Number(l.cnt) < 0))) return toast('اكتب العدد قدام كل صنف', true);
+  const f = whObj(d.wh).f;
+  const c = {id:uid('ct_'), no:nextNo('counts', f), f, wh:d.wh, cat:d.cat, by:ui.role, at:Date.now(), status:'review',
+    lines:d.lines.map(l => l.kind === 'roll' ? {code:l.code, kind:'roll', rolls:l.rolls.map(r => ({id:r.id, sys:S.rolls.rolls[r.id].rem, found:!!r.found, meas: r.found && r.meas !== '' && r.meas != null ? Number(r.meas) : null}))} : {code:l.code, kind:'qty', sys:qtyAt(d.wh, l.code), cnt:Number(l.cnt)})};
+  await act(() => put('counts', c), 'الجرد اتسجل وراح للحج');
+  ui.form = null; ui.page = 'counts'; ui.dr = {t:'ct', id:c.id}; render();
+};
+SAVE.exec = async () => {
+  const d = ui.form.d, s = clone(S.sales[d.id]);
+  const rp = {}, sp = {[s.wh]:{}}, done = [];
+  for (let li = 0; li < s.lines.length; li++){ const l = s.lines[li];
+    if (l.kind === 'roll'){ const p = d.rolls[li]; if (p.length !== l.n) return toast(`اختار ${l.n} توب لـ ${iname(l.code)}`, true); p.forEach(id => { done.push({id, m:S.rolls.rolls[id].rem}); rp[id] = {rem:0, sold:s.id}; }); }
+    else { const av = qtyAt(s.wh, l.code); if (av < l.qty) return toast('الرصيد مش كفاية لـ ' + iname(l.code), true); sp[s.wh][l.code] = av - l.qty; } }
+  s.status = 'done'; s.done = {at:Date.now(), by:ui.role, rolls:done, driver:d.driver.trim(), vehicle:d.vehicle.trim()}; s.gateNo = nextNo('sales', s.f, 'gateNo');
+  await act(async () => { if (done.length) await patch('rolls', {rolls:rp}); if (Object.keys(sp[s.wh]).length) await patch('stock', {byWh:sp}); await put('sales', s); }, 'اتسلّم، وإذن البوابة جاهز');
+  ui.form = null; ui.page = 'gates'; ui.dr = {t:'gate', id:s.id}; render();
+};
+SAVE.trRecv = async () => {
+  const d = ui.form.d, t = clone(S.transfers[d.id]);
+  const rp = {}, sp = {[t.to]:{}}; let diff = false;
+  for (let li = 0; li < t.lines.length; li++){ const l = t.lines[li];
+    if (l.kind === 'roll'){ for (let ri = 0; ri < l.rolls.length; ri++){ const v = d.v[li][ri]; if (v === '' || Number(v) < 0) return toast('اكتب اللي وصل لكل توب', true);
+        const r = l.rolls[ri]; r.recv = Number(v); if (r.recv !== (r.sent ?? r.m)) diff = true; rp[r.id] = {wh:t.to, rem:r.recv, transit:null}; } }
+    else { const v = d.v[li]; if (v === '' || Number(v) < 0) return toast('اكتب الكمية اللي وصلت', true); l.recv = Number(v); if (l.recv !== (l.sent ?? l.qty)) diff = true; sp[t.to][l.code] = qtyAt(t.to, l.code) + l.recv; } }
+  t.status = diff ? 'diff' : 'done'; t.recvAt = Date.now(); t.recvBy = ui.role;
+  await act(async () => { if (Object.keys(rp).length) await patch('rolls', {rolls:rp}); if (Object.keys(sp[t.to]).length) await patch('stock', {byWh:sp}); await put('transfers', t); }, diff ? 'اتستلم، والفرق راح للحج' : 'التحويل اتستلم');
+  ui.form = null; ui.page = 'transfers'; ui.dr = {t:'tr', id:t.id}; render();
+};
+async function sendTr(id){
+  const t = clone(S.transfers[id]); const rp = {}, sp = {[t.from]:{}};
+  for (const l of t.lines){
+    if (l.kind === 'roll'){ for (const r of l.rolls){ const cur = S.rolls.rolls[r.id]; if (!cur || cur.rem <= 0 || cur.wh !== t.from) return toast('التوب ' + r.id + ' مش موجود في المخزن', true); r.sent = cur.rem; rp[r.id] = {transit:id}; } }
+    else { const av = qtyAt(t.from, l.code); if (av < l.qty) return toast('الرصيد مش كفاية لـ ' + iname(l.code), true); l.sent = l.qty; sp[t.from][l.code] = av - l.qty; }
+  }
+  t.status = 'transit'; t.sentAt = Date.now(); t.sentBy = ui.role;
+  await act(async () => { if (Object.keys(rp).length) await patch('rolls', {rolls:rp}); if (Object.keys(sp[t.from]).length) await patch('stock', {byWh:sp}); await put('transfers', t); }, 'اتبعت، مستني المخزن التاني يأكد');
+}
+async function approveCount(id){
+  const c = clone(S.counts[id]); const rp = {}, sp = {[c.wh]:{}};
+  for (const l of c.lines){
+    if (l.kind === 'roll') l.rolls.forEach(r => { if (!r.found) rp[r.id] = {rem:0, lost:id}; else if (r.meas != null && r.meas !== r.sys) rp[r.id] = {rem:r.meas}; });
+    else if (l.cnt !== l.sys) sp[c.wh][l.code] = Math.max(0, qtyAt(c.wh, l.code) + (l.cnt - l.sys));
+  }
+  c.status = 'approved'; c.approvedAt = Date.now();
+  await act(async () => { if (Object.keys(rp).length) await patch('rolls', {rolls:rp}); if (Object.keys(sp[c.wh]).length) await patch('stock', {byWh:sp}); await put('counts', c); }, 'الفروق اتعتمدت والرصيد اتعدّل');
+}
+async function savePrice(id){
+  const rc = clone(S.receipts[id]), f = ui.pf;
+  const unitP = {}; for (const l of rc.lines){ const v = Number(f.unit[l.code]); if (!(v > 0)) return toast('اكتب سعر ' + iname(l.code), true); unitP[l.code] = v; }
+  rc.price = {cur:f.cur, unit:unitP, pays:[], by:ui.role, at:Date.now()};
+  ui.pf = null; await applyCost(rc, f.cur === 'EGP' ? 'التسعير اتحفظ والتكلفة اتحسبت' : 'التسعير اتحفظ بالـ' + curSym(f.cur) + '، والتكلفة بالجنيه هتتحسب يوم الدفع');
+}
+async function payRc(id){
+  const rc = clone(S.receipts[id]), amt = Number(ui.pf?.amt), rate = rc.price.cur === 'EGP' ? 1 : Number(ui.pf?.rate);
+  if (!(amt > 0)) return toast('اكتب مبلغ الدفعة', true); if (!(rate > 0)) return toast('اكتب سعر الصرف يوم الدفع', true);
+  const left = fxTotal(rc) - paidFx(rc); if (amt > left + 0.01) return toast('المبلغ أكبر من الباقي (' + fxTxt(left, rc.price.cur) + ')', true);
+  rc.price.pays = [...pays(rc), {amt, rate, at:Date.now(), by:ui.role}]; delete rc.price.paid; delete rc.price.rate; delete rc.price.paidRate; delete rc.price.paidAt;
+  ui.pf = null; await applyCost(rc, amt >= left - 0.01 ? 'الشحنة اتدفعت كلها والتكلفة اتعدّلت' : 'الدفعة اتسجلت والتكلفة اتعدّلت');
+}
+async function saveExtra(id){
+  const rc = clone(S.receipts[id]), e = ui.ex, amt = Number(e.amt) || 0;
+  if (amt < 0) return toast('المبلغ مش مظبوط', true);
+  if (e.method === 'manual'){ const s = rc.lines.reduce((a, l) => a + (Number(e.manual[l.code]) || 0), 0); if (Math.abs(s - amt) > 0.5) return toast(`مجموع التوزيع ${money(s)} مش زي الإجمالي ${money(amt)}`, true); }
+  rc.extra = {amt, method:e.method, manual:Object.fromEntries(Object.entries(e.manual).map(([k, v]) => [k, Number(v) || 0])), by:ui.role, at:Date.now()};
+  ui.ex = null; await applyCost(rc, 'المصاريف اتوزعت على التكلفة');
+}
+async function applyCost(rc, msg){
+  const rp = {}, cost = {};
+  rc.lines.forEach(l => { const c = unitCost(rc, l); if (c == null) return; if (l.kind === 'roll') l.rolls.forEach(r => { if (S.rolls.rolls[r.id]) rp[r.id] = {cost:c}; }); else cost[l.code] = c; });
+  await act(async () => { if (Object.keys(rp).length) await patch('rolls', {rolls:rp}); if (Object.keys(cost).length) await patch('stock', {cost}); await put('receipts', rc); }, msg);
+}
+
+/* ---------- events ---------- */
+const IN = {
+  q: el => { ui.q[el.dataset.k] = el.value; keepFocus(el); }, pq: el => { ui.pq = el.value; keepFocus(el); },
+  fd: el => { ui.form.d[el.dataset.f] = el.value; },
+  rr: el => { ui.form.d.lines[el.dataset.li].rolls[el.dataset.ri][el.dataset.f] = el.value; },
+  ql: el => { ui.form.d.lines[el.dataset.li][el.dataset.f] = el.value; }, sl: el => { ui.form.d.lines[el.dataset.li][el.dataset.f] = el.value; },
+  ctm: el => { ui.form.d.lines[el.dataset.li].rolls[el.dataset.ri].meas = el.value; },
+  tv: el => { const v = ui.form.d.v[el.dataset.li]; if (el.dataset.ri != null) v[el.dataset.ri] = el.value; else ui.form.d.v[el.dataset.li] = el.value; },
+  why: el => ui.why = el.value, nf: el => ui.nf[el.dataset.f] = el.value, pf: el => ui.pf[el.dataset.f] = el.value, pfu: el => ui.pf.unit[el.dataset.k] = el.value,
+  ex: el => ui.ex[el.dataset.f] = el.value, exm: el => ui.ex.manual[el.dataset.k] = el.value, jr: el => ui.jr = el.value,
+  loc: el => { ui.locEdit = ui.locEdit || {}; ui.locEdit[el.dataset.k] = el.value; }, minEdit: el => ui.minEdit = el.value
+};
+root.addEventListener('input', e => { const f = IN[e.target.dataset.in]; if (f) f(e.target); });
+root.addEventListener('change', e => {
+  const el = e.target, k = el.dataset.in;
+  if (k === 'flt'){ ui.flt[el.dataset.k] = el.value; if (el.dataset.k === 'f') ui.flt.wh = 'all'; render(); return; }
+  if (k === 'pcat'){ ui.pcat = el.value; render(); return; }
+  if (k === 'fd' && el.tagName === 'SELECT'){ const d = ui.form.d, f = el.dataset.f;
+    if (['wh', 'from'].includes(f)){ d.lines = []; if (f === 'from' && d.to === d.from) d.to = ''; if (ui.form.type === 'ctNew') d.cat = KIND_CATS[whObj(d.wh).kind][0]; }
+    if (f === 'cat') d.lines = [];
+    if (f === 'customer'){ const c = Object.values(S.parties.customers).find(x => x.name === el.value); if (c) d.ctype = c.type; }
+    render(); return; }
+  if (k === 'fd' && el.dataset.f === 'customer'){ const c = Object.values(S.parties.customers).find(x => x.name === el.value); if (c){ ui.form.d.ctype = c.type; setTimeout(() => { if (!typing()) render(); }, 0); } return; }
+  if (k === 'nf' && el.tagName === 'SELECT'){ render(); return; }
+  if (['rr', 'ql', 'sl', 'pf', 'pfu'].includes(k)) setTimeout(() => { if (!typing()) render(); }, 0);
+});
+function keepFocus(el){ const k = el.dataset.in, kk = el.dataset.k, pos = el.selectionStart; render(); const a = root.querySelector(`[data-in="${k}"]${kk ? `[data-k="${kk}"]` : ''}`); if (a){ a.focus(); try { a.setSelectionRange(pos, pos); } catch(e){} } }
+root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-a][tabindex], [data-a][role=button]')) e.target.click(); if (e.key === 'Escape' && ui.dr){ ui.dr = null; render(); } });
+function openForm(k, id){
+  let d;
+  const firstWh = kinds => myWhs().find(w => kinds.includes(w.kind))?.id;
+  if (k === 'rcNew') d = {wh:firstWh(['fab']), supplier:'', inv:'', po:'', lines:[]};
+  if (k === 'saleNew') d = {wh:'F1-FAB', customer:'', ctype:'جملة', note:'', lines:[]};
+  if (k === 'trNew') d = {from:myWhs()[0].id, to:'', reason:'', order:'', lines:[]};
+  if (k === 'ctNew'){ const wh = firstWh(['acc', 'fab']); d = {wh, cat:KIND_CATS[whObj(wh).kind][0], lines:[]}; }
+  if (k === 'exec'){ const s = S.sales[id]; d = {id, driver:'', vehicle:'', rolls:s.lines.map(l => l.kind === 'roll' ? suggestRolls(s.wh, l.code, l.n) : [])}; }
+  if (k === 'trRecv'){ const t = S.transfers[id]; d = {id, v:t.lines.map(l => l.kind === 'roll' ? l.rolls.map(r => String(r.sent ?? r.m)) : String(l.sent ?? l.qty))}; }
+  ui.form = {type:k, d}; ui.dr = null; ui.pq = ''; ui.pcat = 'all'; ui.navOpen = false; render(); window.scrollTo(0, 0);
+}
+function suggestRolls(wh, code, k){
+  const rs = saleRolls(wh, code), byLot = {}; rs.forEach(r => (byLot[r.lot] = byLot[r.lot] || []).push(r));
+  const best = Object.values(byLot).sort((a, b) => b.length - a.length)[0] || [];
+  return (best.length >= k ? best : rs).filter(r => r.rem === r.len).concat(rs).filter((r, i, a) => a.findIndex(x => x.id === r.id) === i).slice(0, k).map(r => r.id);
+}
+async function writeCatalog(cat, msg){ await act(() => setDoc('catalog', cat), msg); }
+root.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const a = b.dataset.a, k = b.dataset.k, id = b.dataset.id, d = ui.form?.d;
+  switch (a){
+    case 'goLocal': loadLocal(); break;
+    case 'seed': act(seedAll, 'البيانات التجريبية جاهزة'); break;
+    case 'reseed': if (confirm('هتتمسح كل التجارب وترجع البيانات التجريبية. متأكد؟')) act(seedAll, 'رجعنا للبيانات التجريبية'); break;
+    case 'login': ui.role = k; ui.page = 'dash'; ui.form = null; ui.dr = null; ui.flt = {}; ui.q = {}; render(); break;
+    case 'logout': ui.role = null; ui.dr = null; ui.form = null; render(); break;
+    case 'navToggle': ui.navOpen = !ui.navOpen; render(); break;
+    case 'nav': if (!k || k === 'null') break; ui.page = k; ui.form = null; ui.dr = null; ui.navOpen = false; render(); window.scrollTo(0, 0); break;
+    case 'sort': { const s = ui.sort[k]; const i = Number(b.dataset.i); ui.sort[k] = s && s.i === i ? {i, d:-s.d} : {i, d:1}; render(); break; }
+    case 'csv': exportCsv(k); break;
+    case 'setF': ui.flt[k] = b.dataset.v; render(); break;
+    case 'dr': ui.dr = {t:b.dataset.t, id}; ui.rejecting = false; ui.why = ''; ui.pf = null; ui.ex = null; ui.jr = ''; ui.locEdit = {}; ui.minEdit = null; if (b.dataset.t.startsWith('new')) ui.nf = null; render(); break;
+    case 'closeDr': ui.dr = null; render(); break;
+    case 'form': openForm(k, id); break;
+    case 'formCancel': ui.form = null; render(); break;
+    case 'formSave': SAVE[ui.form.type](); break;
+    case 'addLine': { if (d.lines.some(l => l.code === k)) break; const t = ui.form.type, roll = isRoll(k);
+      d.lines.push(t === 'rcNew' ? (roll ? {code:k, kind:'roll', rolls:[{lot:'', sup:'', act:''}]} : {code:k, kind:'qty', invBuy:'', actBuy:''})
+        : t === 'saleNew' ? (roll ? {code:k, kind:'roll', n:'1', price:''} : {code:k, kind:'qty', qty:'1', price:''}) : (roll ? {code:k, kind:'roll', rolls:[]} : {code:k, kind:'qty', qty:''})); render(); break; }
+    case 'rmLine': d.lines.splice(Number(b.dataset.i), 1); render(); break;
+    case 'addRoll': { const rs = d.lines[b.dataset.li].rolls; rs.push({lot:rs.length ? rs[rs.length - 1].lot : '', sup:'', act:''}); render(); const ins = root.querySelectorAll(`[data-in="rr"][data-f="sup"][data-li="${b.dataset.li}"]`); ins[ins.length - 1]?.focus(); break; }
+    case 'addRolls': { const rs = d.lines[b.dataset.li].rolls; const lot = rs.length ? rs[rs.length - 1].lot : ''; for (let i = 0; i < 5; i++) rs.push({lot, sup:'', act:''}); render(); break; }
+    case 'rmRoll': d.lines[b.dataset.li].rolls.splice(Number(b.dataset.ri), 1); render(); break;
+    case 'trRoll': case 'exRoll': { const arr = a === 'trRoll' ? d.lines[b.dataset.li].rolls : d.rolls[b.dataset.li]; const i = arr.indexOf(k); if (i >= 0) arr.splice(i, 1); else arr.push(k); render(); break; }
+    case 'ctLoad': { const items = C().items.filter(i => base(i.code).cat === d.cat && (qtyAt(d.wh, i.code) > 0 || S.stock.byWh[d.wh]?.[i.code] != null));
+      d.lines = items.map(i => isRoll(i.code) ? {code:i.code, kind:'roll', rolls:rollsAt(d.wh, i.code).map(r => ({id:r.id, found:false, meas:''}))} : {code:i.code, kind:'qty', cnt:''});
+      if (!d.lines.length) toast('مافيش أصناف من النوع ده في المخزن', true); render(); break; }
+    case 'ctFound': { const r = d.lines[b.dataset.li].rolls[b.dataset.ri]; r.found = b.checked; if (!r.found) r.meas = ''; render(); break; }
+    case 'approve': { ui.dr = null; if (k === 'ct'){ approveCount(id); break; } const coll = k === 'sale' ? 'sales' : 'transfers', o = clone(S[coll][id]); o.status = 'approved'; o.approvedBy = ui.role; o.approvedAt = Date.now();
+      act(() => put(coll, o), 'اتوافق، راح لمدير المخزن'); break; }
+    case 'rejStart': ui.rejecting = true; ui.why = ''; render(); break;
+    case 'rejCancel': ui.rejecting = false; render(); break;
+    case 'doReject': { if (!ui.why.trim()) return toast('اكتب سبب الرفض', true); const coll = k === 'sale' ? 'sales' : k === 'tr' ? 'transfers' : k === 'rc' ? 'receipts' : 'counts', o = clone(S[coll][id]);
+      ui.dr = null; o.status = k === 'rc' ? 'returned' : 'rejected'; o.approvedBy = ui.role; o.approvedAt = Date.now(); if (k === 'sale') o.reason = ui.why.trim(); else o.reason2 = ui.why.trim(); ui.rejecting = false; act(() => put(coll, o), 'اترفض'); break; }
+    case 'cancelSale': { ui.dr = null; const o = clone(S.sales[id]); o.status = 'cancelled'; act(() => put('sales', o), 'الطلب اتلغى'); break; }
+    case 'sendTr': sendTr(id); break;
+    case 'trAccept': { ui.dr = null; const o = clone(S.transfers[id]); o.status = 'done'; o.decidedAt = Date.now(); act(() => put('transfers', o), 'الفرق اتقبل والتحويل اتقفل'); break; }
+    case 'decide': { ui.dr = null; const o = clone(S.receipts[id]); o.status = 'closed'; o.decision = k; o.decidedAt = Date.now(); act(() => put('receipts', o), k === 'accept' ? 'الفرق اتقبل' : 'اتسجل إنك هتطالب المورد'); break; }
+    case 'pfCur': ui.pf.cur = k; ui.pf.rate = String(CURS[k].r); render(); break;
+    case 'savePrice': savePrice(id); break;
+    case 'rcConfirm': { const o = clone(S.receipts[id]); act(() => postReceipt(o), 'الاستلام اتأكد ودخل المخزن'); break; }
+    case 'exMethod': ui.ex.method = k; render(); break;
+    case 'saveExtra': saveExtra(id); break;
+    case 'remnant': { const r = S.rolls.rolls[id], on = !r.remnant; act(() => patch('rolls', {rolls:{[id]:{remnant:on, remnantAt:on ? Date.now() : null, remnantBy:on ? ui.role : null}}}), on ? 'التوب بقى فضلة، ومش هيظهر في البيع' : 'رجع توب عادي'); break; }
+    case 'saveJob': { const f = ui.nf; if (!f.ws) return toast('ضيف ورشة الأول', true); if (!f.order.trim() || !f.desc.trim() || !(Number(f.qty) > 0)) return toast('كمّل الأوردر والشغل وعدد القطع', true);
+      const j = {id:uid('jb_'), no:nextNo('jobs', R().f), f:R().f, ws:f.ws, order:f.order.trim(), desc:f.desc.trim(), qty:Number(f.qty), by:ui.role, at:Date.now(), rets:[], status:'out'};
+      ui.nf = null; ui.dr = {t:'job', id:j.id}; act(() => put('jobs', j), 'الشغل طلع للورشة'); break; }
+    case 'jobRet': { const j = clone(S.jobs[id]), q = Number(ui.jr), left = j.qty - j.rets.reduce((a, r) => a + r.qty, 0);
+      if (!(q > 0) || q > left) return toast('العدد لازم يكون من 1 لـ ' + n(left), true);
+      j.rets.push({qty:q, at:Date.now(), by:ui.role}); if (q === left) j.status = 'done'; ui.jr = ''; act(() => put('jobs', j), q === left ? 'الشغل رجع كله' : 'اتسجل، فاضل ' + n(left - q) + ' عند الورشة'); break; }
+    case 'saveWs': { const f = ui.nf; if (!f.name.trim()) return toast('اكتب اسم الورشة', true); const wid = uid('w'); ui.dr = null; ui.nf = null;
+      act(() => patch('parties', {workshops:{[wid]:{id:wid, name:f.name.trim(), job:f.job.trim(), phone:f.phone.trim()}}}), 'الورشة اتضافت'); break; }
+    case 'payRc': payRc(id); break;
+    case 'dlGate': dlGate(id); break;
+    case 'delegate': act(() => patch('settings', {delegate:b.checked}), b.checked ? 'محمد يقدر يوافق دلوقتي' : 'التفويض اتلغى'); break;
+    case 'saveItem': { const cat = clone(C()), it = cat.items.find(i => i.code === k); it.locs = {...(it.locs || {}), ...(ui.locEdit || {})}; if (ui.role === 'owner' && ui.minEdit != null && ui.minEdit !== '') it.min = Number(ui.minEdit); ui.locEdit = {}; ui.minEdit = null; writeCatalog(cat, 'اتحفظ'); break; }
+    case 'saveBase': { const f = ui.nf, bid = f.id.trim().toUpperCase();
+      if (!f.name.trim() || !/^[A-Z]{2,3}$/.test(bid)) return toast('اكتب الاسم وكود من 2 أو 3 حروف إنجليزي', true);
+      if (C().bases.some(x => x.id === bid)) return toast('الكود ده مستخدم', true);
+      const cat = clone(C()); cat.bases.push({id:bid, name:f.name.trim(), cat:f.cat, origin:f.origin.trim(), unit:f.unit.trim() || 'قطعة', buyUnit:f.buyUnit.trim() || f.unit.trim() || 'قطعة', factor:Number(f.factor) || 1, spec:f.spec.trim(), cost:0});
+      ui.nf = {base:bid, variant:'', hex:'#3D4F7A', min:''}; ui.dr = {t:'newVar', id:'x'}; writeCatalog(cat, 'اتضاف، ضيف أول لون أو مقاس'); break; }
+    case 'saveVar': { const f = ui.nf; if (!f.variant.trim()) return toast('اكتب اللون أو المقاس', true);
+      const cat = clone(C()), num = cat.items.filter(i => i.base === f.base).reduce((m, i) => Math.max(m, parseInt(i.code.split('-')[1]) || 0), 0) + 1, code = f.base + '-' + String(num).padStart(2, '0');
+      cat.items.push({code, base:f.base, variant:f.variant.trim(), hex:f.hex, min:Number(f.min) || 0, locs:{}}); ui.dr = {t:'item', id:code}; ui.nf = null; writeCatalog(cat, 'اتضاف بكود ' + code); break; }
+    case 'saveCust': { const f = ui.nf; if (!f.name.trim()) return toast('اكتب الاسم', true); const cid = uid('c'); ui.dr = null; act(() => patch('parties', {customers:{[cid]:{id:cid, name:f.name.trim(), type:f.type, phone:f.phone.trim()}}}), 'العميل اتضاف'); break; }
+    case 'saveSup': { const f = ui.nf; if (!f.name.trim()) return toast('اكتب الاسم', true); const vid = uid('v'); ui.dr = null; act(() => patch('parties', {suppliers:{[vid]:{id:vid, name:f.name.trim(), country:f.country.trim(), cur:f.cur}}}), 'المورد اتضاف'); break; }
+  }
+});
+boot();
+
+</script>
+</body>
+</html>

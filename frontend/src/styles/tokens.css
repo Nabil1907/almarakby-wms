@@ -1,0 +1,123 @@
+/* Design tokens. Source of truth: docs/design/prototype.html (:root). Light by default;
+   dark follows the system unless the user chose a theme (html[data-theme]). */
+:root {
+  --bg: #eef1f5;
+  --surface: #ffffff;
+  --surface2: #f3f5f8;
+  --ink: #18202e;
+  --muted: #5d6779;
+  --navy: #1f2a44;
+  --on-navy: #ffffff;
+  --side: #1b2438;
+  --side-ink: #c9d2e3;
+  --tape: #c9961f;
+  --tape-soft: #fbf1d6;
+  --ok: #257a48;
+  --ok-soft: #e1f2e7;
+  --warn: #b3261e;
+  --warn-soft: #fbe4e1;
+  --line: #dde2ea;
+  --hover: #f5f7fb;
+  /* fixed helper colours used on the sidebar and printed paper */
+  --side-hover: rgba(255, 255, 255, 0.06);
+  --side-on: rgba(255, 255, 255, 0.1);
+  --side-line: rgba(255, 255, 255, 0.08);
+  --side-strong: #ffffff;
+  --scrim: rgba(10, 14, 22, 0.4);
+  --paper: #ffffff;
+  --paper-ink: #111111;
+  --paper-line: #bbbbbb;
+  --paper-head: #f1f1f1;
+  --on-solid: #ffffff;
+  --font: 'Readex Pro', 'Segoe UI', Tahoma, system-ui, sans-serif;
+  --r-input: 10px;
+  --r-card: 14px;
+  --r-table: 12px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0e131c;
+    --surface: #161d2a;
+    --surface2: #1c2433;
+    --ink: #e7ebf2;
+    --muted: #9aa5b8;
+    --navy: #a9c0f0;
+    --on-navy: #0e131c;
+    --side: #0b1019;
+    --side-ink: #aeb9cc;
+    --tape: #e6be55;
+    --tape-soft: #3a311a;
+    --ok: #66c28f;
+    --ok-soft: #163324;
+    --warn: #f28c82;
+    --warn-soft: #3c1e1c;
+    --line: #2a3446;
+    --hover: #1e2738;
+    color-scheme: dark;
+  }
+}
+
+[data-theme='dark'] {
+  --bg: #0e131c;
+  --surface: #161d2a;
+  --surface2: #1c2433;
+  --ink: #e7ebf2;
+  --muted: #9aa5b8;
+  --navy: #a9c0f0;
+  --on-navy: #0e131c;
+  --side: #0b1019;
+  --side-ink: #aeb9cc;
+  --tape: #e6be55;
+  --tape-soft: #3a311a;
+  --ok: #66c28f;
+  --ok-soft: #163324;
+  --warn: #f28c82;
+  --warn-soft: #3c1e1c;
+  --line: #2a3446;
+  --hover: #1e2738;
+  color-scheme: dark;
+}
+
+/* A scoped light panel (the gallery pins each panel's theme) */
+[data-theme='light'] {
+  --bg: #eef1f5;
+  --surface: #ffffff;
+  --surface2: #f3f5f8;
+  --ink: #18202e;
+  --muted: #5d6779;
+  --navy: #1f2a44;
+  --on-navy: #ffffff;
+  --side: #1b2438;
+  --side-ink: #c9d2e3;
+  --tape: #c9961f;
+  --tape-soft: #fbf1d6;
+  --ok: #257a48;
+  --ok-soft: #e1f2e7;
+  --warn: #b3261e;
+  --warn-soft: #fbe4e1;
+  --line: #dde2ea;
+  --hover: #f5f7fb;
+  color-scheme: light;
+}
+
+/* The Elmarakby logo: black on light, white on dark. `ds-brand-logo--on-light` shows only while the
+   page itself is light; `--on-dark` only while dark. See components/brand-logo.tsx. */
+.ds-brand-logo--on-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ds-brand-logo--on-light {
+    display: none;
+  }
+  :root:not([data-theme='light']) .ds-brand-logo--on-dark {
+    display: inline;
+  }
+}
+[data-theme='dark'] .ds-brand-logo--on-light {
+  display: none;
+}
+[data-theme='dark'] .ds-brand-logo--on-dark {
+  display: inline;
+}

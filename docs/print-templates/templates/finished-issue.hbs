@@ -1,0 +1,20 @@
+{{!-- page: A4 landscape --}}
+{{!-- إذن صرف بضاعة — one batch issued to a customer against an order, by size. No prices: Mr. Mohamed Gamal invoices from the stub. --}}
+{{> header titleAr="إذن صرف بضاعة" titleEn="Finished Goods Issue"}}
+<section class="meta c4">
+  <div class="field"><span class="k">التاريخ</span><span class="v num">{{doc.date}}</span></div>
+  <div class="field"><span class="k">اسم العميل</span><span class="v">{{doc.customer}}</span></div>
+  <div class="field"><span class="k">رقم الأوردر</span><span class="v num">{{doc.orderNo}}</span></div>
+  <div class="field"><span class="k">الدفعة</span><span class="v">{{doc.batch}}</span></div>
+  <div class="field"><span class="k">عدد الأطقم</span><span class="v">{{doc.sets}}</span></div>
+  <div class="field"><span class="k">من مخزن</span><span class="v">{{doc.warehouse}}</span></div>
+  <div class="field"><span class="k">رقم الفاتورة</span><span class="v num">{{doc.invoiceNo}}</span></div>
+  <div class="field"><span class="k">باقي على الأوردر</span><span class="v">{{doc.remaining}}</span></div>
+</section>
+{{> size-table}}
+<section class="signs c3">
+  <div class="sign"><div class="line"></div><div class="who">توقيع أمين العهدة</div><div class="hint">{{doc.issuedBy}}</div></div>
+  <div class="sign"><div class="line"></div><div class="who">المستلم</div><div class="hint">{{doc.receivedBy}}</div></div>
+  <div class="sign"><div class="line"></div><div class="who">الفاتورة — أ. محمد جمال</div><div class="hint">بعد الصرف</div></div>
+</section>
+{{> footer}}

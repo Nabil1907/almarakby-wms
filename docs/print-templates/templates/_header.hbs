@@ -1,0 +1,19 @@
+<div class="watermark"><img src="{{assets}}/shield.png" alt=""></div>
+<header class="head">
+  <div class="brand">
+    <img class="shield" src="{{assets}}/shield.png" alt="">
+    <div class="brand-text">
+      <img class="wordmark" src="{{assets}}/wordmark.png" alt="ELMARAKBY SUITS">
+      <div class="legal">{{company.legalNameAr}}</div>
+    </div>
+  </div>
+  <div class="title">
+    <h1>{{titleAr}}</h1>
+    <div class="en">{{titleEn}}</div>
+    <div class="docno num">{{doc.number}}</div>
+  </div>
+  <div class="copy">
+    {{#if copy.labelAr}}<div class="tag">{{copy.labelAr}}<small>{{copy.labelEn}}</small></div>{{/if}}
+    {{#if doc.paperSerialNo}}<div class="paper">رقم الدفتر: <span class="num">{{doc.paperSerialNo}}</span></div>{{/if}}
+  </div>
+</header>

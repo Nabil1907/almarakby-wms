@@ -1,0 +1,51 @@
+{{!-- page: A4 landscape --}}
+{{!-- كارت السري — the cutting plan for one series: fabrics, meters and planned pieces by size. One copy. --}}
+{{> header titleAr="كارت السري" titleEn="Series Card"}}
+<section class="meta c4">
+  <div class="field"><span class="k">رقم السري</span><span class="v num" style="font-size:14pt;font-weight:700">{{doc.seriesNo}}</span></div>
+  <div class="field"><span class="k">المصنع</span><span class="v">{{doc.factory}}</span></div>
+  <div class="field"><span class="k">التاريخ</span><span class="v num">{{doc.date}}</span></div>
+  <div class="field"><span class="k">الموديل</span><span class="v">{{doc.model}}</span></div>
+  {{#if doc.customer}}<div class="field wide"><span class="k">طلبية العميل</span><span class="v">{{doc.customer}}</span></div>{{/if}}
+</section>
+<table class="grid">
+  <thead>
+    <tr>
+      <th rowspan="2">م</th>
+      <th rowspan="2" class="swatch-box">عينة<span class="en">Sample</span></th>
+      <th rowspan="2">الكود<span class="en">Code</span></th>
+      <th rowspan="2">الدسان<span class="en">Design</span></th>
+      <th rowspan="2">اللون<span class="en">Color</span></th>
+      <th rowspan="2">المتراج<span class="en">Meters</span></th>
+      <th rowspan="2">العدد<span class="en">Pieces</span></th>
+      <th colspan="{{sizes.length}}">المقاسات<span class="en">Sizes</span></th>
+    </tr>
+    <tr>{{#each sizes}}<th class="sz num">{{this}}</th>{{/each}}</tr>
+  </thead>
+  <tbody>
+    {{#each lines}}
+    <tr>
+      <td class="n">{{inc @index}}</td>
+      <td class="c"><span class="swatch" style="background:{{hex}}"></span></td>
+      <td class="code num">{{code}}</td>
+      <td class="c num">{{design}}</td>
+      <td class="c">{{color}}</td>
+      <td class="c num">{{fmt meters}}</td>
+      <td class="c num"><b>{{rowTotal bySize}}</b></td>
+      {{#each @root.sizes}}{{{sizeCell ../bySize this}}}{{/each}}
+    </tr>
+    {{/each}}
+  </tbody>
+  <tfoot><tr>
+    <td colspan="5" class="label">الإجمالي</td>
+    <td class="num">{{fmt (sum lines "meters")}}</td>
+    <td class="num">{{gridTotal lines}}</td>
+    {{#each sizes}}<td class="num">{{colTotal @root.lines this}}</td>{{/each}}
+  </tr></tfoot>
+</table>
+<section class="signs c3">
+  <div class="sign"><div class="line"></div><div class="who">مسؤول القص</div><div class="hint">{{doc.cuttingBy}}</div></div>
+  <div class="sign"><div class="line"></div><div class="who">أمين مخزن القماش</div><div class="hint">{{doc.storeBy}}</div></div>
+  <div class="sign"><div class="line"></div><div class="who">اعتماد</div><div class="hint">{{doc.approvedBy}}</div></div>
+</section>
+{{> footer}}

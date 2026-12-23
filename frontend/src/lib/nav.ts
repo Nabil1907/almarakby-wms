@@ -1,0 +1,361 @@
+import {
+  IconArrowsExchange,
+  IconBuildingFactory2,
+  IconChecks,
+  IconClipboardCheck,
+  IconClipboardList,
+  IconCoin,
+  IconCurrencyDollar,
+  IconFileImport,
+  IconFileInvoice,
+  IconHanger,
+  IconHistory,
+  IconHome,
+  IconLock,
+  IconNeedleThread,
+  IconPackage,
+  IconPackageImport,
+  IconReceipt,
+  IconRuler,
+  IconSettings,
+  IconShirt,
+  IconStack2,
+  IconTags,
+  IconUsers,
+  IconUserShield,
+  IconListSearch,
+  IconKey,
+  type Icon,
+} from '@tabler/icons-react';
+import { S } from '../i18n';
+import { allows, type MyPermission } from './permissions';
+
+export interface NavItem {
+  key: string;
+  label: string;
+  to: string;
+  icon: Icon;
+  /** The user sees the item when they hold ANY of these (no perms = everyone). */
+  perms?: readonly string[];
+  /** Matches by prefix (the dashboard matches only "/"). */
+  exact?: boolean;
+}
+export type NavEntry = NavItem | 'sep';
+
+const TRANSFER = [
+  'transfers.create',
+  'transfers.approve',
+  'transfers.send',
+  'transfers.receive',
+  'transfers.decide_diff',
+];
+
+/** Operations area: the order follows the prototype's navItems(), but visibility comes from permissions. */
+export const OPS_NAV: NavEntry[] = [
+  {
+    key: 'dash',
+    get label() {
+      return S.nav.home;
+    },
+    to: '/',
+    icon: IconHome,
+    exact: true,
+  },
+  {
+    key: 'approvals',
+    get label() {
+      return S.nav.approvals;
+    },
+    to: '/approvals',
+    icon: IconChecks,
+    perms: ['series.reconcile', 'transfers.approve', 'counts.approve', 'receipts.decide_shortage'],
+  },
+  'sep',
+  {
+    key: 'receipts',
+    get label() {
+      return S.nav.receipts;
+    },
+    to: '/receipts',
+    icon: IconPackageImport,
+    perms: ['receipts.create', 'receipts.confirm', 'receipts.price'],
+  },
+  {
+    key: 'pricing',
+    get label() {
+      return S.nav.pricing;
+    },
+    to: '/pricing',
+    icon: IconCurrencyDollar,
+    perms: ['receipts.price'],
+  },
+  {
+    key: 'transfers',
+    get label() {
+      return S.nav.transfers;
+    },
+    to: '/transfers',
+    icon: IconArrowsExchange,
+    perms: TRANSFER,
+  },
+  {
+    key: 'counts',
+    get label() {
+      return S.nav.counts;
+    },
+    to: '/counts',
+    icon: IconClipboardList,
+    perms: ['counts.create', 'counts.approve'],
+  },
+  'sep',
+  {
+    key: 'finishedReceipts',
+    get label() {
+      return S.fin.nav.finishedReceipts;
+    },
+    to: '/finished/receipts',
+    icon: IconHanger,
+    perms: ['finished.receive'],
+  },
+  {
+    key: 'series',
+    get label() {
+      return S.fin.nav.series;
+    },
+    to: '/series',
+    icon: IconStack2,
+    perms: ['series.reconcile', 'series.manage'],
+  },
+  {
+    key: 'orders',
+    get label() {
+      return S.fin.nav.orders;
+    },
+    to: '/orders',
+    icon: IconShirt,
+    perms: ['orders.create'],
+  },
+  {
+    key: 'invoices',
+    get label() {
+      return S.fin.nav.invoices;
+    },
+    to: '/invoices',
+    icon: IconReceipt,
+    perms: ['sales.invoice'],
+  },
+  {
+    key: 'outwork',
+    get label() {
+      return S.nav.outwork;
+    },
+    to: '/outwork',
+    icon: IconNeedleThread,
+    perms: ['outwork.dispatch', 'reports.view'],
+  },
+  'sep',
+  {
+    key: 'stock',
+    get label() {
+      return S.nav.stock;
+    },
+    to: '/stock',
+    icon: IconPackage,
+    perms: ['stock.view'],
+  },
+  {
+    key: 'rolls',
+    get label() {
+      return S.nav.rolls;
+    },
+    to: '/rolls',
+    icon: IconStack2,
+    perms: ['rolls.view'],
+  },
+  {
+    key: 'moves',
+    get label() {
+      return S.nav.moves;
+    },
+    to: '/moves',
+    icon: IconHistory,
+    perms: ['reports.view', 'stock.view'],
+  },
+  'sep',
+  {
+    key: 'items',
+    get label() {
+      return S.nav.items;
+    },
+    to: '/items',
+    icon: IconTags,
+    perms: ['stock.view'],
+  },
+  {
+    key: 'parties',
+    get label() {
+      return S.nav.parties;
+    },
+    to: '/parties',
+    icon: IconUsers,
+    perms: ['parties.manage'],
+  },
+];
+
+/** The admin portal: the Sprint 1 screens, then master data. */
+export const ADMIN_NAV: NavEntry[] = [
+  {
+    key: 'users',
+    get label() {
+      return S.nav.users;
+    },
+    to: '/admin/users',
+    icon: IconLock,
+    perms: ['users.manage'],
+  },
+  {
+    key: 'roles',
+    get label() {
+      return S.nav.roles;
+    },
+    to: '/admin/roles',
+    icon: IconUserShield,
+    perms: ['roles.manage'],
+  },
+  {
+    key: 'delegations',
+    get label() {
+      return S.nav.delegations;
+    },
+    to: '/admin/delegations',
+    icon: IconKey,
+    perms: ['permissions.grant'],
+  },
+  {
+    key: 'audit',
+    get label() {
+      return S.nav.audit;
+    },
+    to: '/admin/audit',
+    icon: IconListSearch,
+    perms: ['audit.view'],
+  },
+  'sep',
+  {
+    key: 'structure',
+    get label() {
+      return S.nav.structure;
+    },
+    to: '/admin/structure',
+    icon: IconBuildingFactory2,
+    perms: ['warehouses.manage'],
+  },
+  {
+    key: 'a-items',
+    get label() {
+      return S.nav.items;
+    },
+    to: '/admin/items',
+    icon: IconTags,
+    perms: ['items.manage'],
+  },
+  {
+    key: 'units',
+    get label() {
+      return S.nav.units;
+    },
+    to: '/admin/units',
+    icon: IconRuler,
+    perms: ['items.manage'],
+  },
+  {
+    key: 'a-parties',
+    get label() {
+      return S.nav.parties;
+    },
+    to: '/admin/parties',
+    icon: IconUsers,
+    perms: ['parties.manage'],
+  },
+  {
+    key: 'currencies',
+    get label() {
+      return S.nav.currencies;
+    },
+    to: '/admin/currencies',
+    icon: IconCoin,
+    perms: ['settings.manage'],
+  },
+  {
+    key: 'settings',
+    get label() {
+      return S.nav.settings;
+    },
+    to: '/admin/settings',
+    icon: IconSettings,
+    perms: ['settings.manage'],
+  },
+  {
+    key: 'import',
+    get label() {
+      return S.nav.import;
+    },
+    to: '/admin/import',
+    icon: IconFileImport,
+    perms: ['items.manage', 'parties.manage'],
+  },
+  {
+    key: 'opening',
+    get label() {
+      return S.nav.openingBalance;
+    },
+    to: '/admin/opening-balance',
+    icon: IconClipboardCheck,
+    perms: ['stock.opening_balance', 'stock.opening_balance.post'],
+  },
+  {
+    key: 'prices',
+    get label() {
+      return S.fin.nav.prices;
+    },
+    to: '/admin/prices',
+    icon: IconFileInvoice,
+    perms: ['prices.set'],
+  },
+];
+
+export const ADMIN_ENTRY_PERMS = [
+  'users.manage',
+  'roles.manage',
+  'permissions.grant',
+  'audit.view',
+  'warehouses.manage',
+  'items.manage',
+  'parties.manage',
+  'settings.manage',
+  'stock.opening_balance',
+  'stock.opening_balance.post',
+  'prices.set',
+] as const;
+
+/** Keeps the items the user may see; separators are collapsed so none leads, trails or doubles. */
+export function visibleNav(
+  entries: NavEntry[],
+  permissions: MyPermission[] | undefined,
+): NavEntry[] {
+  const kept = entries.filter(
+    (e) => e === 'sep' || !e.perms || e.perms.some((p) => allows(permissions, p)),
+  );
+  const out: NavEntry[] = [];
+  for (const e of kept) {
+    if (e === 'sep' && (out.length === 0 || out[out.length - 1] === 'sep')) continue;
+    out.push(e);
+  }
+  if (out[out.length - 1] === 'sep') out.pop();
+  return out;
+}
+
+export const isActive = (item: NavItem, pathname: string) =>
+  item.exact ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
+
+export type { Icon };

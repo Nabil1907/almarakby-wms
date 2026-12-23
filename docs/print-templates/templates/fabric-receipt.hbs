@@ -1,0 +1,51 @@
+{{!-- page: A4 landscape --}}
+{{!-- إذن إضافة — fabric and materials received from a supplier or a customer. No prices. --}}
+{{> header titleAr="إذن إضافة" titleEn="Goods Receipt"}}
+<section class="meta c4">
+  <div class="field"><span class="k">التاريخ</span><span class="v num">{{doc.date}}</span></div>
+  <div class="field"><span class="k">{{#if doc.isCustomer}}اسم العميل{{else}}اسم المورد{{/if}}</span><span class="v">{{doc.partyName}}</span></div>
+  <div class="field"><span class="k">رقم إذن المورد</span><span class="v num">{{doc.supplierDeliveryNo}}</span></div>
+  <div class="field"><span class="k">المخزن</span><span class="v">{{doc.warehouse}}</span></div>
+</section>
+<table class="grid">
+  <thead><tr>
+    <th>م</th>
+    <th>الصنف<span class="en">Item</span></th>
+    <th>الدسان<span class="en">Design</span></th>
+    <th>اللون<span class="en">Color</span></th>
+    <th>الكود الداخلي<span class="en">Code</span></th>
+    <th style="width:30%">المتراج<span class="en">Roll lengths (m)</span></th>
+    <th>إجمالي المتراج<span class="en">Total m</span></th>
+    <th>عدد الأتواب<span class="en">Rolls</span></th>
+    <th>ملاحظات<span class="en">Notes</span></th>
+  </tr></thead>
+  <tbody>
+    {{#each lines}}
+    <tr>
+      <td class="n">{{inc @index}}</td>
+      <td>{{itemName}}{{#if owner}}<span class="subcode">{{owner}}</span>{{/if}}</td>
+      <td class="c num">{{design}}</td>
+      <td class="c">{{color}}</td>
+      <td class="code num">{{code}}</td>
+      <td class="rolls">{{join rolls " / "}}</td>
+      <td class="c num"><b>{{fmt totalMeters}}</b></td>
+      <td class="c num">{{rolls.length}}</td>
+      <td class="muted">{{notes}}</td>
+    </tr>
+    {{/each}}
+    {{#each (blank lines 8)}}<tr class="empty">{{#times 9}}<td>.</td>{{/times}}</tr>{{/each}}
+  </tbody>
+  <tfoot><tr>
+    <td colspan="6" class="label">الإجمالي</td>
+    <td class="num">{{fmt (sum lines "totalMeters")}}</td>
+    <td class="num">{{sumLen lines "rolls"}}</td>
+    <td></td>
+  </tr></tfoot>
+</table>
+{{#if doc.notes}}<div class="summary"><div class="note">ملاحظات: {{doc.notes}}</div></div>{{/if}}
+<section class="signs c3">
+  <div class="sign"><div class="line"></div><div class="who">المسلِّم</div><div class="hint">{{doc.deliveredBy}}</div></div>
+  <div class="sign"><div class="line"></div><div class="who">المستلم — أمين المخزن</div><div class="hint">{{doc.receivedBy}}</div></div>
+  <div class="sign"><div class="line"></div><div class="who">اعتماد</div><div class="hint">{{doc.approvedBy}}</div></div>
+</section>
+{{> footer}}

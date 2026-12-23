@@ -1,0 +1,1801 @@
+// Almarakby WMS — Prisma schema (PostgreSQL 16)
+// Rules: uuid PKs (BigInt for audit_log / stock_movements), snake_case tables/columns,
+// Decimal everywhere (never Float), no hard deletes, an index on every foreign key.
+// Constraints Prisma cannot express live in the second migration (append-only triggers,
+// NULLS NOT DISTINCT uniques, CHECKs). See README.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum ScopeType {
+  ALL
+  FACTORY
+  WAREHOUSE
+
+  @@map("scope_type")
+}
+
+enum OverrideEffect {
+  ALLOW
+  DENY
+
+  @@map("override_effect")
+}
+
+enum AuditResult {
+  SUCCESS
+  DENIED
+  FAILED
+
+  @@map("audit_result")
+}
+
+enum WarehouseKind {
+  FABRIC
+  ACCESSORY
+  WIP
+  FINISHED
+  SHOWROOM
+  CUSTOMER_MATERIAL
+
+  @@map("warehouse_kind")
+}
+
+enum TrackingMode {
+  ROLL
+  QUANTITY
+
+  @@map("tracking_mode")
+}
+
+enum CustomerType {
+  WHOLESALE
+  RETAIL
+  CORPORATE
+  /// فرع: the company's own branches. Issued to through the same order/issue flow.
+  BRANCH
+
+  @@map("customer_type")
+}
+
+/// مصنّع خارجي, next to workshops (WorkshopKind). Sprint 5, 0b.7.
+enum WorkshopKind {
+  WORKSHOP
+  OUTSIDE_MAKER
+
+  @@map("workshop_kind")
+}
+
+/// Company fabric's origin, part of the fabric code (002003E/T/C). UNKNOWN is a real, temporary
+/// value used while old Warraq fabric is being classified (Sprint 5, 0b.3 / 0b.5).
+enum FabricOrigin {
+  EGYPTIAN
+  /// Turkish or European: same code letter, same meaning for stock purposes.
+  TURKISH
+  CHINESE
+  UNKNOWN
+
+  @@map("fabric_origin")
+}
+
+enum RollStatus {
+  AVAILABLE
+  IN_TRANSIT
+  SOLD
+  CONSUMED
+  LOST
+  EMPTY
+
+  @@map("roll_status")
+}
+
+enum MovementType {
+  RECEIPT
+  SALE
+  TRANSFER_OUT
+  TRANSFER_IN
+  COUNT_ADJUSTMENT
+  ISSUE_TO_WIP
+  RETURN_IN
+  RETURN_OUT
+  SCRAP
+  REVERSAL
+  OPENING_BALANCE
+  /// Reclassification: moves a roll or quantity from one owner/code to the correct one. Sprint 5, 0b.5.
+  RECLASSIFY_OUT
+  RECLASSIFY_IN
+
+  @@map("movement_type")
+}
+
+enum DocumentType {
+  RECEIPT
+  TRANSFER
+  COUNT
+  OUTWORK
+  CUSTOMER_RETURN
+  SUPPLIER_RETURN
+  SCRAP
+  REVERSAL
+  OPENING_BALANCE
+  /// إذن استلام بضاعة: finished goods received from production, against a series. Sprint 5.
+  FINISHED_RECEIPT
+  /// إذن صرف بضاعة: finished goods issued against a customer order. Sprint 5.
+  FINISHED_ISSUE
+  /// Moves stock from an unknown owner/origin to its real item code. Sprint 5, 0b.5.
+  RECLASSIFICATION
+  /// إذن صرف قماش: fabric leaving the fabric store, one of FabricIssueKind. Sprint 6.
+  FABRIC_ISSUE
+  /// رجوع بواقي من القص: fabric leftovers back from the cutting floor to the fabric store. Sprint 6.
+  CUTTING_RETURN
+
+  @@map("document_type")
+}
+
+/// The kind of a FABRIC_ISSUE document. Sprint 6, section 3.
+enum FabricIssueKind {
+  TO_CUTTING
+  SOLD
+  OUTSIDE_MAKER
+  BACK_TO_CUSTOMER
+
+  @@map("fabric_issue_kind")
+}
+
+enum ApprovalDecision {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("approval_decision")
+}
+
+enum ShortageDecisionType {
+  ACCEPT
+  CLAIM_SUPPLIER
+
+  @@map("shortage_decision_type")
+}
+
+enum LandedCostMethod {
+  BY_QTY
+  BY_VALUE
+  MANUAL
+
+  @@map("landed_cost_method")
+}
+
+enum NotificationChannel {
+  IN_APP
+  WHATSAPP
+
+  @@map("notification_channel")
+}
+
+// ─────────────── 4.1 Users, roles, dynamic permissions ───────────────
+
+model User {
+  currencyRatesCreated CurrencyRateHistory[] @relation("CurrencyRateCreatedBy")
+  importJobsCreated    ImportJob[]           @relation("ImportJobCreatedBy")
+
+  id                 String    @id @default(uuid()) @db.Uuid
+  username           String    @unique
+  fullNameAr         String    @map("full_name_ar")
+  fullNameEn         String    @map("full_name_en")
+  /// `ar` or `en`: the language of the interface for this user.
+  preferredLanguage  String    @default("ar") @map("preferred_language")
+  phone              String?
+  passwordHash       String    @map("password_hash")
+  isActive           Boolean   @default(true) @map("is_active")
+  /// The owner. Cannot lose permissions (enforced by the RBAC engine in Sprint 1).
+  isSuperAdmin       Boolean   @default(false) @map("is_super_admin")
+  lastLoginAt        DateTime? @map("last_login_at") @db.Timestamptz(6)
+  failedLoginCount   Int       @default(0) @map("failed_login_count")
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  lockedUntil        DateTime? @map("locked_until") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions                    Session[]
+  overridesRevoked            UserPermissionOverride[] @relation("OverrideRevokedBy")
+  delegationsFrom             Delegation[]             @relation("DelegationFrom")
+  delegationsTo               Delegation[]             @relation("DelegationTo")
+  delegationsCreated          Delegation[]             @relation("DelegationCreatedBy")
+  delegationsRevoked          Delegation[]             @relation("DelegationRevokedBy")
+  userRoles                   UserRole[]
+  permissionOverrides         UserPermissionOverride[] @relation("OverrideUser")
+  overridesCreated            UserPermissionOverride[] @relation("OverrideCreatedBy")
+  auditLogs                   AuditLog[]
+  notifications               Notification[]
+  attachmentsUploaded         Attachment[]
+  settingsUpdated             Setting[]
+  approvalsDecided            Approval[]
+  documentsPosted             Document[]               @relation("DocumentPostedBy")
+  documentsReturned           Document[]               @relation("DocumentReturnedBy")
+  documentsConfirmed          Document[]               @relation("DocumentConfirmedBy")
+  shortageDecisionsMade       ShortageDecision[]
+  outworkReturnsReceived      OutworkReturn[]          @relation("OutworkReturnReceivedBy")
+  rolesCreated                Role[]                   @relation("RoleCreatedBy")
+  factoriesCreated            Factory[]                @relation("FactoryCreatedBy")
+  warehousesCreated           Warehouse[]              @relation("WarehouseCreatedBy")
+  locationsCreated            Location[]               @relation("LocationCreatedBy")
+  categoriesCreated           Category[]               @relation("CategoryCreatedBy")
+  unitsCreated                Unit[]                   @relation("UnitCreatedBy")
+  itemBasesCreated            ItemBase[]               @relation("ItemBaseCreatedBy")
+  itemsCreated                Item[]                   @relation("ItemCreatedBy")
+  itemMinLevelsCreated        ItemMinLevel[]           @relation("ItemMinLevelCreatedBy")
+  customersCreated            Customer[]               @relation("CustomerCreatedBy")
+  suppliersCreated            Supplier[]               @relation("SupplierCreatedBy")
+  workshopsCreated            Workshop[]               @relation("WorkshopCreatedBy")
+  rollsCreated                Roll[]                   @relation("RollCreatedBy")
+  rollsMarkedRemnant          Roll[]                   @relation("RollRemnantBy")
+  stockMovementsCreated       StockMovement[]          @relation("MovementCreatedBy")
+  documentsCreated            Document[]               @relation("DocumentCreatedBy")
+  outworkReturnsCreated       OutworkReturn[]          @relation("OutworkReturnCreatedBy")
+  approvalRulesCreated        ApprovalRule[]           @relation("ApprovalRuleCreatedBy")
+  receiptPricesCreated        ReceiptPrice[]           @relation("ReceiptPriceCreatedBy")
+  paymentsCreated             Payment[]                @relation("PaymentCreatedBy")
+  landedCostsCreated          LandedCost[]             @relation("LandedCostCreatedBy")
+  designsCreated              Design[]                 @relation("DesignCreatedBy")
+  seriesClosed                Series[]                 @relation("SeriesClosedBy")
+  seriesCreated               Series[]                 @relation("SeriesCreatedBy")
+  seriesVariancesCreated      SeriesVariance[]         @relation("SeriesVarianceCreatedBy")
+  salesOrdersCreated          SalesOrder[]             @relation("SalesOrderCreatedBy")
+  salesInvoicesCreated        SalesInvoice[]           @relation("SalesInvoiceCreatedBy")
+  salesInvoicesSigned         SalesInvoice[]           @relation("SalesInvoiceSignedBy")
+  priceListEntriesCreated     PriceListEntry[]         @relation("PriceListEntryCreatedBy")
+  customerFabricOrdersCreated CustomerFabricOrder[]    @relation("CustomerFabricOrderCreatedBy")
+
+  @@map("users")
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  refreshTokenHash String    @map("refresh_token_hash")
+  userAgent        String?   @map("user_agent")
+  ip               String?
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
+  /// Refresh-token rotation: the session that replaced this one.
+  replacedById     String?   @unique @map("replaced_by_id") @db.Uuid
+  /// rotated | logout | password_changed | token_reuse | user_deactivated | admin
+  revokedReason    String?   @map("revoked_reason")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user       User     @relation(fields: [userId], references: [id])
+  replacedBy Session? @relation("SessionReplacement", fields: [replacedById], references: [id])
+  replaces   Session? @relation("SessionReplacement")
+
+  @@index([userId])
+  @@index([refreshTokenHash])
+  @@map("sessions")
+}
+
+/// Synced from backend/src/common/permissions.ts by the seed. Nobody edits rows by hand.
+model Permission {
+  key         String   @id
+  module      String
+  nameAr      String   @map("name_ar")
+  nameEn      String   @map("name_en")
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  rolePermissions RolePermission[]
+  overrides       UserPermissionOverride[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  nameAr      String   @map("name_ar")
+  nameEn      String   @map("name_en")
+  description String?
+  /// System roles cannot be deleted.
+  isSystem    Boolean  @default(false) @map("is_system")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy       User?            @relation("RoleCreatedBy", fields: [createdById], references: [id])
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  @@index([createdById])
+  @@map("roles")
+}
+
+model RolePermission {
+  roleId        String   @map("role_id") @db.Uuid
+  permissionKey String   @map("permission_key")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionKey], references: [key])
+
+  @@id([roleId, permissionKey])
+  @@index([permissionKey])
+  @@map("role_permissions")
+}
+
+/// A user gets a role inside a scope.
+/// is created in the second migration as UNIQUE NULLS NOT DISTINCT.
+model UserRole {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  roleId      String    @map("role_id") @db.Uuid
+  scopeType   ScopeType @map("scope_type")
+  factoryId   String?   @map("factory_id") @db.Uuid
+  warehouseId String?   @map("warehouse_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user      User       @relation(fields: [userId], references: [id])
+  role      Role       @relation(fields: [roleId], references: [id])
+  factory   Factory?   @relation(fields: [factoryId], references: [id])
+  warehouse Warehouse? @relation(fields: [warehouseId], references: [id])
+
+  /// Migration 2 makes this NULLS NOT DISTINCT (same constraint name, see stock_balances).
+  @@unique([userId, roleId, scopeType, factoryId, warehouseId], map: "user_roles_user_role_scope_key")
+  @@index([userId])
+  @@index([roleId])
+  @@index([factoryId])
+  @@index([warehouseId])
+  @@map("user_roles")
+}
+
+/// ALLOW/DENY of a single key for a single user, optionally in a time window. DENY always wins.
+/// This is also how delegation works.
+model UserPermissionOverride {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @map("user_id") @db.Uuid
+  permissionKey String         @map("permission_key")
+  effect        OverrideEffect
+  scopeType     ScopeType      @map("scope_type")
+  factoryId     String?        @map("factory_id") @db.Uuid
+  warehouseId   String?        @map("warehouse_id") @db.Uuid
+  validFrom     DateTime       @default(now()) @map("valid_from") @db.Timestamptz(6)
+  validTo       DateTime?      @map("valid_to") @db.Timestamptz(6)
+  reason        String
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById   String         @map("created_by_id") @db.Uuid
+  /// Revoking sets revokedAt and validTo = now(); rows are never deleted.
+  revokedAt     DateTime?      @map("revoked_at") @db.Timestamptz(6)
+  revokedById   String?        @map("revoked_by_id") @db.Uuid
+  delegationId  String?        @map("delegation_id") @db.Uuid
+
+  user       User        @relation("OverrideUser", fields: [userId], references: [id])
+  revokedBy  User?       @relation("OverrideRevokedBy", fields: [revokedById], references: [id])
+  delegation Delegation? @relation(fields: [delegationId], references: [id])
+  permission Permission  @relation(fields: [permissionKey], references: [key])
+  factory    Factory?    @relation(fields: [factoryId], references: [id])
+  warehouse  Warehouse?  @relation(fields: [warehouseId], references: [id])
+  createdBy  User        @relation("OverrideCreatedBy", fields: [createdById], references: [id])
+
+  @@index([userId, permissionKey])
+  @@index([permissionKey])
+  @@index([factoryId])
+  @@index([warehouseId])
+  @@index([createdById])
+  @@index([validFrom, validTo])
+  @@index([revokedById])
+  @@index([delegationId])
+  @@map("user_permission_overrides")
+}
+
+/// A time-boxed hand-over of permission keys. Its keys are stored as ALLOW overrides
+/// that point back here through delegationId.
+model Delegation {
+  id          String    @id @default(uuid()) @db.Uuid
+  fromUserId  String    @map("from_user_id") @db.Uuid
+  toUserId    String    @map("to_user_id") @db.Uuid
+  validFrom   DateTime  @map("valid_from") @db.Timestamptz(6)
+  validTo     DateTime  @map("valid_to") @db.Timestamptz(6)
+  reason      String
+  createdById String    @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedById String?   @map("revoked_by_id") @db.Uuid
+
+  fromUser  User                     @relation("DelegationFrom", fields: [fromUserId], references: [id])
+  toUser    User                     @relation("DelegationTo", fields: [toUserId], references: [id])
+  createdBy User                     @relation("DelegationCreatedBy", fields: [createdById], references: [id])
+  revokedBy User?                    @relation("DelegationRevokedBy", fields: [revokedById], references: [id])
+  overrides UserPermissionOverride[]
+
+  @@index([fromUserId])
+  @@index([toUserId])
+  @@index([createdById])
+  @@index([revokedById])
+  @@index([validFrom, validTo])
+  @@map("delegations")
+}
+
+// ───────────────────────────── 4.2 Audit ─────────────────────────────
+
+/// Append-only (trigger in migration 2). In production the app role has no UPDATE/DELETE.
+model AuditLog {
+  id            BigInt      @id @default(autoincrement())
+  occurredAt    DateTime    @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  userId        String?     @map("user_id") @db.Uuid
+  viaDelegation Boolean     @default(false) @map("via_delegation")
+  /// A permission key or an event such as `auth.login`.
+  action        String
+  entityType    String      @map("entity_type")
+  entityId      String?     @map("entity_id")
+  factoryId     String?     @map("factory_id") @db.Uuid
+  before        Json?
+  after         Json?
+  result        AuditResult
+  reason        String?
+  ip            String?
+  userAgent     String?     @map("user_agent")
+  requestId     String?     @map("request_id")
+  prevHash      String?     @map("prev_hash")
+  hash          String
+
+  user    User?    @relation(fields: [userId], references: [id])
+  factory Factory? @relation(fields: [factoryId], references: [id])
+
+  @@index([occurredAt])
+  @@index([userId, occurredAt])
+  @@index([entityType, entityId])
+  @@index([action])
+  @@index([factoryId])
+  @@map("audit_log")
+}
+
+/// Sprint 4 fix 0.5: `POST /audit/verify` checks only the rows after the last checkpoint by
+/// default, instead of walking the whole table every time. One row per completed verification
+/// (history, never overwritten), so the latest by `verifiedAt` is the current checkpoint.
+model AuditCheckpoint {
+  id          String   @id @default(uuid()) @db.Uuid
+  lastId      BigInt   @map("last_id")
+  lastHash    String   @map("last_hash")
+  verifiedAt  DateTime @default(now()) @map("verified_at") @db.Timestamptz(6)
+  rowsChecked Int      @map("rows_checked")
+
+  @@index([verifiedAt])
+  @@map("audit_checkpoints")
+}
+
+// ─────────────────────────── 4.3 Structure ───────────────────────────
+
+model Factory {
+  id            String   @id @default(uuid()) @db.Uuid
+  code          String   @unique
+  nameAr        String   @map("name_ar")
+  nameEn        String   @map("name_en")
+  addressAr     String?  @map("address_ar")
+  phone         String?
+  /// The line printed at the top of every document.
+  printHeaderAr String?  @map("print_header_ar")
+  /// Series numbering (Sprint 5, 0b.8): Warraq is "S" + seriesNextNo, Shubra has no prefix.
+  seriesPrefix  String   @default("") @map("series_prefix")
+  seriesNextNo  Int      @default(1) @map("series_next_no")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById   String?  @map("created_by_id") @db.Uuid
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy            User?                    @relation("FactoryCreatedBy", fields: [createdById], references: [id])
+  warehouses           Warehouse[]
+  userRoles            UserRole[]
+  permissionOverrides  UserPermissionOverride[]
+  auditLogs            AuditLog[]
+  documents            Document[]
+  docSequences         DocSequence[]
+  approvalRules        ApprovalRule[]
+  series               Series[]
+  customerFabricOrders CustomerFabricOrder[]
+
+  @@index([createdById])
+  @@map("factories")
+}
+
+model Warehouse {
+  id          String        @id @default(uuid()) @db.Uuid
+  factoryId   String        @map("factory_id") @db.Uuid
+  code        String        @unique
+  nameAr      String        @map("name_ar")
+  nameEn      String        @map("name_en")
+  kind        WarehouseKind
+  /// Opening balances post before this instant, normal documents after it. Null = not live yet.
+  liveFrom    DateTime?     @map("live_from") @db.Timestamptz(6)
+  /// Normalized Arabic name + code, see common/arabic-search.ts.
+  searchText  String        @default("") @map("search_text")
+  isActive    Boolean       @default(true) @map("is_active")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?       @map("created_by_id") @db.Uuid
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  factory             Factory                  @relation(fields: [factoryId], references: [id])
+  createdBy           User?                    @relation("WarehouseCreatedBy", fields: [createdById], references: [id])
+  locations           Location[]
+  userRoles           UserRole[]
+  permissionOverrides UserPermissionOverride[]
+  itemMinLevels       ItemMinLevel[]
+  rolls               Roll[]
+  stockMovements      StockMovement[]
+  stockBalances       StockBalance[]
+  costLayers          CostLayer[]
+  transitLotsFrom     TransitLot[]
+  documents           Document[]               @relation("DocumentWarehouse")
+  documentsIncoming   Document[]               @relation("DocumentToWarehouse")
+
+  @@index([factoryId])
+  @@index([kind])
+  @@index([createdById])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "warehouses_search_trgm_idx")
+  @@map("warehouses")
+}
+
+model Location {
+  id          String   @id @default(uuid()) @db.Uuid
+  warehouseId String   @map("warehouse_id") @db.Uuid
+  code        String
+  /// A shelf or a drawer, e.g. "رف أ-3".
+  nameAr      String   @map("name_ar")
+  nameEn      String   @map("name_en")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  warehouse         Warehouse          @relation(fields: [warehouseId], references: [id])
+  createdBy         User?              @relation("LocationCreatedBy", fields: [createdById], references: [id])
+  itemLocations     ItemLocation[]
+  documentLines     DocumentLine[]
+  documentLineRolls DocumentLineRoll[]
+  rolls             Roll[]
+
+  @@unique([warehouseId, code])
+  @@index([createdById])
+  @@map("locations")
+}
+
+// ──────────────────────────── 4.4 Catalog ────────────────────────────
+
+model Category {
+  id           String       @id @default(uuid()) @db.Uuid
+  code         String       @unique
+  nameAr       String       @map("name_ar")
+  nameEn       String       @map("name_en")
+  /// Fabrics and linings are ROLL; everything else is QUANTITY.
+  trackingMode TrackingMode @map("tracking_mode")
+  isActive     Boolean      @default(true) @map("is_active")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById  String?      @map("created_by_id") @db.Uuid
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy User?      @relation("CategoryCreatedBy", fields: [createdById], references: [id])
+  itemBases ItemBase[]
+
+  @@index([createdById])
+  @@map("categories")
+}
+
+model Unit {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  nameAr      String   @map("name_ar")
+  nameEn      String   @map("name_en")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy         User?      @relation("UnitCreatedBy", fields: [createdById], references: [id])
+  stockItemBases    ItemBase[] @relation("ItemBaseStockUnit")
+  purchaseItemBases ItemBase[] @relation("ItemBasePurchaseUnit")
+
+  @@index([createdById])
+  @@map("units")
+}
+
+model ItemBase {
+  id             String   @id @default(uuid()) @db.Uuid
+  /// Starts with a letter, then letters/digits/`-`, up to 12 chars, e.g. `TW` or `D2074`.
+  code           String   @unique
+  nameAr         String   @map("name_ar")
+  nameEn         String   @map("name_en")
+  categoryId     String   @map("category_id") @db.Uuid
+  origin         String?
+  spec           String?
+  stockUnitId    String   @map("stock_unit_id") @db.Uuid
+  purchaseUnitId String   @map("purchase_unit_id") @db.Uuid
+  /// How many stock units in one purchase unit (a gross = 144 pieces).
+  purchaseFactor Decimal  @default(1) @map("purchase_factor") @db.Decimal(18, 6)
+  /// Normalized Arabic name + code, see common/arabic-search.ts.
+  searchText     String   @default("") @map("search_text")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById    String?  @map("created_by_id") @db.Uuid
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category     Category @relation(fields: [categoryId], references: [id])
+  stockUnit    Unit     @relation("ItemBaseStockUnit", fields: [stockUnitId], references: [id])
+  purchaseUnit Unit     @relation("ItemBasePurchaseUnit", fields: [purchaseUnitId], references: [id])
+  createdBy    User?    @relation("ItemBaseCreatedBy", fields: [createdById], references: [id])
+  items        Item[]
+
+  @@index([categoryId])
+  @@index([stockUnitId])
+  @@index([purchaseUnitId])
+  @@index([createdById])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_bases_search_trgm_idx")
+  @@map("item_bases")
+}
+
+model Item {
+  id            String        @id @default(uuid()) @db.Uuid
+  /// One code across both factories, e.g. `TW-01`. Balances are per warehouse.
+  code          String        @unique
+  baseId        String        @map("base_id") @db.Uuid
+  /// Color or size.
+  variantNameAr String        @map("variant_name_ar")
+  variantNameEn String        @map("variant_name_en")
+  colorHex      String?       @map("color_hex")
+  /// The factory's design number (الدسان), e.g. "2074". Shown next to the color.
+  designNo      String?       @map("design_no")
+  colorId       String?       @map("color_id") @db.Uuid
+  /// Set when this item is one customer's own material (customer-material codes, see
+  /// common/fabric-code.ts). A CUSTOMER_MATERIAL-warehouse receipt only accepts items
+  /// with no customerId or the same customer as the receipt. Also "ownerCustomerId" in the
+  /// Sprint 5 fabric-code spec (0b.3): the customer who owns this fabric.
+  customerId    String?       @map("customer_id") @db.Uuid
+  /// The design this fabric item is cut from (Sprint 5, 0b.4). Null for non-fabric items.
+  designId      String?       @map("design_id") @db.Uuid
+  /// Company fabric only (no customerId): Egyptian / Turkish / Chinese. Sprint 5, 0b.3.
+  fabricOrigin  FabricOrigin? @map("fabric_origin")
+  /// The style-color parent of a finished-goods size SKU (Sprint 5). Null on the parent itself.
+  parentItemId  String?       @map("parent_item_id") @db.Uuid
+  /// The size of a finished-goods size SKU, e.g. "48" (suits) or "42" (shirts). Sprint 5.
+  size          String?
+  /// Normalized Arabic name + code, see common/arabic-search.ts.
+  searchText    String        @default("") @map("search_text")
+  isActive      Boolean       @default(true) @map("is_active")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById   String?       @map("created_by_id") @db.Uuid
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  base                ItemBase                  @relation(fields: [baseId], references: [id])
+  color               Color?                    @relation(fields: [colorId], references: [id])
+  customer            Customer?                 @relation("ItemCustomer", fields: [customerId], references: [id])
+  design              Design?                   @relation(fields: [designId], references: [id])
+  parentItem          Item?                     @relation("ItemSizeSku", fields: [parentItemId], references: [id])
+  sizeSkus            Item[]                    @relation("ItemSizeSku")
+  createdBy           User?                     @relation("ItemCreatedBy", fields: [createdById], references: [id])
+  locations           ItemLocation[]
+  minLevels           ItemMinLevel[]
+  rolls               Roll[]
+  stockMovements      StockMovement[]
+  stockBalances       StockBalance[]
+  costLayers          CostLayer[]
+  transitLots         TransitLot[]
+  documentLines       DocumentLine[]            @relation("DocumentLineItem")
+  toItemDocumentLines DocumentLine[]            @relation("DocumentLineToItem")
+  receiptPriceLines   ReceiptPriceLine[]
+  salesOrderLines     SalesOrderLine[]
+  salesInvoiceLines   SalesInvoiceLine[]
+  seriesVariances     SeriesVariance[]
+  seriesPlanLines     SeriesPlanLine[]
+  priceListEntries    PriceListEntry[]
+  fabricOrderLines    CustomerFabricOrderLine[]
+
+  @@index([baseId])
+  @@index([createdById])
+  @@index([colorId])
+  @@index([customerId])
+  @@index([designId])
+  @@index([parentItemId])
+  @@index([designNo])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "items_search_trgm_idx")
+  @@map("items")
+}
+
+/// The factory's fixed palette (codes 01-24), seeded from the factory's Excel journal.
+/// Items also keep a free-text variant name for sizes or anything that isn't a color.
+model Color {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  nameAr    String   @map("name_ar")
+  nameEn    String   @map("name_en")
+  hex       String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  items Item[]
+
+  @@map("colors")
+}
+
+model ItemLocation {
+  id         String   @id @default(uuid()) @db.Uuid
+  itemId     String   @map("item_id") @db.Uuid
+  locationId String   @map("location_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  item     Item     @relation(fields: [itemId], references: [id])
+  location Location @relation(fields: [locationId], references: [id])
+
+  @@unique([itemId, locationId])
+  @@index([locationId])
+  @@map("item_locations")
+}
+
+/// warehouseId null = total across the company. Unique (item, warehouse) with NULLs equal
+/// is created in the second migration.
+model ItemMinLevel {
+  id          String   @id @default(uuid()) @db.Uuid
+  itemId      String   @map("item_id") @db.Uuid
+  warehouseId String?  @map("warehouse_id") @db.Uuid
+  minQty      Decimal  @map("min_qty") @db.Decimal(14, 3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  item      Item       @relation(fields: [itemId], references: [id])
+  warehouse Warehouse? @relation(fields: [warehouseId], references: [id])
+  createdBy User?      @relation("ItemMinLevelCreatedBy", fields: [createdById], references: [id])
+
+  /// Migration 2 makes this NULLS NOT DISTINCT (same constraint name, see stock_balances).
+  @@unique([itemId, warehouseId], map: "item_min_levels_item_wh_key")
+  @@index([itemId])
+  @@index([warehouseId])
+  @@index([createdById])
+  @@map("item_min_levels")
+}
+
+// ───────────────────────────── 4.5 Parties ─────────────────────────────
+
+model Customer {
+  id                   String       @id @default(uuid()) @db.Uuid
+  /// The factory's own 2+-digit customer code (e.g. "02"), used in customer-material item codes
+  /// ("fabricCode" in the Sprint 5 spec, 0b.3 — same column, grows a digit when 99 is used up).
+  /// Null for customers that aren't the owner of customer-material (most retail/wholesale buyers).
+  code                 String?      @unique
+  nameAr               String       @map("name_ar")
+  nameEn               String?      @map("name_en")
+  type                 CustomerType
+  phone                String?
+  notes                String?
+  /// A single reserved row standing for "owner not known yet" on stock rows (Sprint 5, 0b.5).
+  /// Not a real customer: excluded from customer pickers, excluded from company stock value.
+  isSystemUnknownOwner Boolean      @default(false) @map("is_system_unknown_owner")
+  /// Normalized Arabic name + code, see common/arabic-search.ts.
+  searchText           String       @default("") @map("search_text")
+  isActive             Boolean      @default(true) @map("is_active")
+  createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById          String?      @map("created_by_id") @db.Uuid
+  updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy      User?                 @relation("CustomerCreatedBy", fields: [createdById], references: [id])
+  rolls          Roll[]
+  stockMovements StockMovement[]
+  stockBalances  StockBalance[]
+  costLayers     CostLayer[]
+  transitLots    TransitLot[]
+  documents      Document[]
+  items          Item[]                @relation("ItemCustomer")
+  salesOrders    SalesOrder[]
+  salesInvoices  SalesInvoice[]
+  series         Series[]
+  fabricOrders   CustomerFabricOrder[]
+
+  @@index([type])
+  @@index([nameAr])
+  @@index([createdById])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "customers_search_trgm_idx")
+  @@map("customers")
+}
+
+model Supplier {
+  id           String   @id @default(uuid()) @db.Uuid
+  nameAr       String   @map("name_ar")
+  nameEn       String?  @map("name_en")
+  country      String?
+  currencyCode String?  @map("currency_code")
+  phone        String?
+  notes        String?
+  /// Normalized Arabic name + code, see common/arabic-search.ts.
+  searchText   String   @default("") @map("search_text")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById  String?  @map("created_by_id") @db.Uuid
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  currency  Currency?  @relation(fields: [currencyCode], references: [code])
+  createdBy User?      @relation("SupplierCreatedBy", fields: [createdById], references: [id])
+  documents Document[]
+  designs   Design[]
+
+  @@index([currencyCode])
+  @@index([nameAr])
+  @@index([createdById])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "suppliers_search_trgm_idx")
+  @@map("suppliers")
+}
+
+model Workshop {
+  id          String       @id @default(uuid()) @db.Uuid
+  nameAr      String       @map("name_ar")
+  nameEn      String?      @map("name_en")
+  /// Workshop (تطريز، كي...) or outside maker (مصنّع خارجي). Sprint 5, 0b.7.
+  kind        WorkshopKind @default(WORKSHOP)
+  /// تطريز، كي...
+  jobType     String?      @map("job_type")
+  phone       String?
+  notes       String?
+  /// Normalized Arabic name + code, see common/arabic-search.ts.
+  searchText  String       @default("") @map("search_text")
+  isActive    Boolean      @default(true) @map("is_active")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?      @map("created_by_id") @db.Uuid
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy User?      @relation("WorkshopCreatedBy", fields: [createdById], references: [id])
+  documents Document[]
+
+  @@index([nameAr])
+  @@index([createdById])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "workshops_search_trgm_idx")
+  @@map("workshops")
+}
+
+// ───────────────────────────── 4.6 Stock ─────────────────────────────
+
+model Roll {
+  id                String     @id @default(uuid()) @db.Uuid
+  /// e.g. `T-0001`
+  code              String     @unique
+  itemId            String     @map("item_id") @db.Uuid
+  warehouseId       String     @map("warehouse_id") @db.Uuid
+  locationId        String?    @map("location_id") @db.Uuid
+  lot               String?
+  supplierLength    Decimal?   @map("supplier_length") @db.Decimal(14, 3)
+  /// Measured on receipt.
+  originalLength    Decimal    @map("original_length") @db.Decimal(14, 3)
+  remainingLength   Decimal    @map("remaining_length") @db.Decimal(14, 3)
+  status            RollStatus @default(AVAILABLE)
+  /// Set by hand; excludes the roll from sale.
+  isRemnant         Boolean    @default(false) @map("is_remnant")
+  /// Set when the roll is customer material.
+  ownerCustomerId   String?    @map("owner_customer_id") @db.Uuid
+  /// Opening balance: owner/origin not known yet (old Warraq stock), until reclassified. Sprint 5, 0b.5.
+  ownerUnknown      Boolean    @default(false) @map("owner_unknown")
+  receiptDocumentId String?    @map("receipt_document_id") @db.Uuid
+  /// Null until the shipment is paid.
+  unitCostEgp       Decimal?   @map("unit_cost_egp") @db.Decimal(14, 2)
+  lastMovementAt    DateTime?  @map("last_movement_at") @db.Timestamptz(6)
+  remnantAt         DateTime?  @map("remnant_at") @db.Timestamptz(6)
+  remnantById       String?    @map("remnant_by_id") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById       String?    @map("created_by_id") @db.Uuid
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  item            Item               @relation(fields: [itemId], references: [id])
+  warehouse       Warehouse          @relation(fields: [warehouseId], references: [id])
+  location        Location?          @relation(fields: [locationId], references: [id])
+  ownerCustomer   Customer?          @relation(fields: [ownerCustomerId], references: [id])
+  receiptDocument Document?          @relation("RollReceiptDocument", fields: [receiptDocumentId], references: [id])
+  createdBy       User?              @relation("RollCreatedBy", fields: [createdById], references: [id])
+  remnantBy       User?              @relation("RollRemnantBy", fields: [remnantById], references: [id])
+  movements       StockMovement[]
+  lineRolls       DocumentLineRoll[]
+
+  @@index([itemId, warehouseId, status])
+  @@index([lot])
+  @@index([locationId])
+  @@index([warehouseId])
+  @@index([ownerCustomerId])
+  @@index([receiptDocumentId])
+  @@index([createdById])
+  @@index([remnantById])
+  @@map("rolls")
+}
+
+/// Append-only ledger (trigger in migration 2). qty is signed: positive in, negative out.
+model StockMovement {
+  id                 BigInt       @id @default(autoincrement())
+  occurredAt         DateTime     @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  documentId         String       @map("document_id") @db.Uuid
+  documentLineId     String?      @map("document_line_id") @db.Uuid
+  itemId             String       @map("item_id") @db.Uuid
+  warehouseId        String       @map("warehouse_id") @db.Uuid
+  rollId             String?      @map("roll_id") @db.Uuid
+  ownerCustomerId    String?      @map("owner_customer_id") @db.Uuid
+  qty                Decimal      @db.Decimal(14, 3)
+  movementType       MovementType @map("movement_type")
+  /// A movement can be reversed at most once.
+  reversesMovementId BigInt?      @unique @map("reverses_movement_id")
+  unitCostEgp        Decimal?     @map("unit_cost_egp") @db.Decimal(14, 2)
+  costLayerId        String?      @map("cost_layer_id") @db.Uuid
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById        String       @map("created_by_id") @db.Uuid
+
+  document         Document       @relation(fields: [documentId], references: [id])
+  documentLine     DocumentLine?  @relation(fields: [documentLineId], references: [id])
+  item             Item           @relation(fields: [itemId], references: [id])
+  warehouse        Warehouse      @relation(fields: [warehouseId], references: [id])
+  roll             Roll?          @relation(fields: [rollId], references: [id])
+  ownerCustomer    Customer?      @relation(fields: [ownerCustomerId], references: [id])
+  reversesMovement StockMovement? @relation("MovementReversal", fields: [reversesMovementId], references: [id])
+  reversedBy       StockMovement? @relation("MovementReversal")
+  createdBy        User           @relation("MovementCreatedBy", fields: [createdById], references: [id])
+  costLayer        CostLayer?     @relation("MovementCostLayer", fields: [costLayerId], references: [id])
+  sourcedLayer     CostLayer?     @relation("LayerSourceMovement")
+
+  @@index([itemId, warehouseId, occurredAt])
+  @@index([documentId])
+  @@index([rollId])
+  @@index([documentLineId])
+  @@index([warehouseId])
+  @@index([ownerCustomerId])
+  @@index([createdById])
+  @@index([costLayerId])
+  @@map("stock_movements")
+}
+
+/// Cached projection of the ledger; always rebuildable from stock_movements.
+/// UNIQUE NULLS NOT DISTINCT (item_id, warehouse_id, owner_customer_id) is added in migration 2.
+model StockBalance {
+  id              String   @id @default(uuid()) @db.Uuid
+  itemId          String   @map("item_id") @db.Uuid
+  warehouseId     String   @map("warehouse_id") @db.Uuid
+  ownerCustomerId String?  @map("owner_customer_id") @db.Uuid
+  qty             Decimal  @default(0) @db.Decimal(14, 3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  item          Item      @relation(fields: [itemId], references: [id])
+  warehouse     Warehouse @relation(fields: [warehouseId], references: [id])
+  ownerCustomer Customer? @relation(fields: [ownerCustomerId], references: [id])
+
+  /// Migration 2 turns this into UNIQUE NULLS NOT DISTINCT (Prisma cannot express that).
+  /// Declared here, with the same constraint name, so Prisma does not see it as drift.
+  @@unique([itemId, warehouseId, ownerCustomerId], map: "stock_balances_item_wh_owner_key")
+  @@index([itemId, warehouseId])
+  @@index([warehouseId])
+  @@index([ownerCustomerId])
+  @@map("stock_balances")
+}
+
+// ─────────────────────────── 4.7 Documents ───────────────────────────
+
+/// All document types share this table. The display number
+/// `{factoryCode}-{typeLetter}-{yy}/{number}` is built in the app, never stored.
+model Document {
+  id                     String           @id @default(uuid()) @db.Uuid
+  type                   DocumentType
+  factoryId              String           @map("factory_id") @db.Uuid
+  year                   Int
+  number                 Int
+  /// Values per type are defined in backend/src/common/enums.ts.
+  status                 String
+  warehouseId            String?          @map("warehouse_id") @db.Uuid
+  toWarehouseId          String?          @map("to_warehouse_id") @db.Uuid
+  customerId             String?          @map("customer_id") @db.Uuid
+  supplierId             String?          @map("supplier_id") @db.Uuid
+  workshopId             String?          @map("workshop_id") @db.Uuid
+  /// Required by the app for issues to WIP.
+  orderNo                String?          @map("order_no")
+  supplierInvoiceNo      String?          @map("supplier_invoice_no")
+  poNo                   String?          @map("po_no")
+  reason                 String?
+  notes                  String?
+  reversesDocumentId     String?          @map("reverses_document_id") @db.Uuid
+  /// A gate pass points at its sale.
+  relatedDocumentId      String?          @map("related_document_id") @db.Uuid
+  /// Receipts: a container can be split across both factories and arrive in batches.
+  containerNo            String?          @map("container_no")
+  /// Receipts: set when a manager sends it back to the creator.
+  returnedReason         String?          @map("returned_reason")
+  returnedAt             DateTime?        @map("returned_at") @db.Timestamptz(6)
+  returnedById           String?          @map("returned_by_id") @db.Uuid
+  confirmedAt            DateTime?        @map("confirmed_at") @db.Timestamptz(6)
+  confirmedById          String?          @map("confirmed_by_id") @db.Uuid
+  /// Receipts: the reason given for "another delivery on the same invoice".
+  duplicateInvoiceReason String?          @map("duplicate_invoice_reason")
+  /// The red serial number from the paper book, while paper and system run side by side.
+  paperSerialNo          String?          @map("paper_serial_no")
+  /// رقم إذن المورد: the supplier's own delivery-note number (distinct from supplierInvoiceNo).
+  supplierDeliveryNo     String?          @map("supplier_delivery_no")
+  /// رقم إذن المنصرف إليه: the recipient's own reference number, on an issue document.
+  recipientDocNo         String?          @map("recipient_doc_no")
+  /// رقم أمر الشغل: FABRIC_ISSUE to cutting (Sprint 6) fills this with the series number automatically.
+  workOrderNo            String?          @map("work_order_no")
+  /// FINISHED_RECEIPT: the cutting series it was received against (required).
+  seriesId               String?          @map("series_id") @db.Uuid
+  /// FINISHED_ISSUE: the customer order it is issued against (always set).
+  salesOrderId           String?          @map("sales_order_id") @db.Uuid
+  /// RECLASSIFICATION: the company origin pieces are being reclassified to (when not a customer).
+  targetFabricOrigin     FabricOrigin?    @map("target_fabric_origin")
+  /// FABRIC_ISSUE: which of the four kinds (Sprint 6, section 3).
+  fabricIssueKind        FabricIssueKind? @map("fabric_issue_kind")
+  /// Receipts/issues/cutting returns linked to the customer fabric order they belong to. Sprint 6.
+  customerFabricOrderId  String?          @map("customer_fabric_order_id") @db.Uuid
+  createdById            String           @map("created_by_id") @db.Uuid
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  postedAt               DateTime?        @map("posted_at") @db.Timestamptz(6)
+  postedById             String?          @map("posted_by_id") @db.Uuid
+
+  factory          Factory           @relation(fields: [factoryId], references: [id])
+  warehouse        Warehouse?        @relation("DocumentWarehouse", fields: [warehouseId], references: [id])
+  toWarehouse      Warehouse?        @relation("DocumentToWarehouse", fields: [toWarehouseId], references: [id])
+  customer         Customer?         @relation(fields: [customerId], references: [id])
+  supplier         Supplier?         @relation(fields: [supplierId], references: [id])
+  workshop         Workshop?         @relation(fields: [workshopId], references: [id])
+  reversesDocument Document?         @relation("DocumentReversal", fields: [reversesDocumentId], references: [id])
+  reversedBy       Document[]        @relation("DocumentReversal")
+  relatedDocument  Document?         @relation("DocumentRelated", fields: [relatedDocumentId], references: [id])
+  relatedFrom      Document[]        @relation("DocumentRelated")
+  createdBy        User              @relation("DocumentCreatedBy", fields: [createdById], references: [id])
+  postedBy         User?             @relation("DocumentPostedBy", fields: [postedById], references: [id])
+  returnedBy       User?             @relation("DocumentReturnedBy", fields: [returnedById], references: [id])
+  confirmedBy      User?             @relation("DocumentConfirmedBy", fields: [confirmedById], references: [id])
+  lines            DocumentLine[]
+  stockMovements   StockMovement[]
+  receivedRolls    Roll[]            @relation("RollReceiptDocument")
+  approvals        Approval[]
+  outworkReturns   OutworkReturn[]
+  receiptPrice     ReceiptPrice?
+  payments         Payment[]
+  landedCost       LandedCost?
+  shortageDecision ShortageDecision?
+
+  costLayersSourced   CostLayer[]
+  transitLots         TransitLot[]
+  series              Series?              @relation(fields: [seriesId], references: [id])
+  salesOrder          SalesOrder?          @relation(fields: [salesOrderId], references: [id])
+  invoice             SalesInvoice?        @relation("InvoiceIssueDocument")
+  customerFabricOrder CustomerFabricOrder? @relation(fields: [customerFabricOrderId], references: [id])
+
+  @@unique([factoryId, type, year, number])
+  @@index([type, status])
+  @@index([factoryId, createdAt])
+  @@index([warehouseId])
+  @@index([toWarehouseId])
+  @@index([customerId])
+  @@index([supplierId])
+  @@index([workshopId])
+  @@index([reversesDocumentId])
+  @@index([containerNo])
+  @@index([relatedDocumentId])
+  @@index([createdById])
+  @@index([postedById])
+  @@index([seriesId])
+  @@index([salesOrderId])
+  @@index([customerFabricOrderId])
+  @@map("documents")
+}
+
+model DocumentLine {
+  id                      String    @id @default(uuid()) @db.Uuid
+  documentId              String    @map("document_id") @db.Uuid
+  lineNo                  Int       @map("line_no")
+  itemId                  String    @map("item_id") @db.Uuid
+  qtyRequested            Decimal?  @map("qty_requested") @db.Decimal(14, 3)
+  /// For fabric sales by roll count.
+  rollsRequested          Int?      @map("rolls_requested")
+  qtyInvoicedPurchaseUnit Decimal?  @map("qty_invoiced_purchase_unit") @db.Decimal(14, 3)
+  qtyActualPurchaseUnit   Decimal?  @map("qty_actual_purchase_unit") @db.Decimal(14, 3)
+  qtyActual               Decimal?  @map("qty_actual") @db.Decimal(14, 3)
+  qtySent                 Decimal?  @map("qty_sent") @db.Decimal(14, 3)
+  qtyReceived             Decimal?  @map("qty_received") @db.Decimal(14, 3)
+  /// Counts only.
+  systemQty               Decimal?  @map("system_qty") @db.Decimal(14, 3)
+  /// Counts only.
+  countedQty              Decimal?  @map("counted_qty") @db.Decimal(14, 3)
+  /// Sale price per stock unit.
+  unitPrice               Decimal?  @map("unit_price") @db.Decimal(14, 2)
+  notes                   String?
+  /// Opening balances: where a quantity line is shelved.
+  locationId              String?   @map("location_id") @db.Uuid
+  /// Opening balances: the optional cost of a quantity line.
+  unitCostEgp             Decimal?  @map("unit_cost_egp") @db.Decimal(14, 2)
+  /// Opening balances: owner isn't known yet (old Warraq stock). Sprint 5, 0b.5.
+  ownerUnknown            Boolean   @default(false) @map("owner_unknown")
+  /// Supplier returns: the reason for this line (defect, wrong color, short length, other). Sprint 6.
+  reason                  String?
+  /// Transfers: the owner's decision on a short/extra line (FOUND_LATER | LOST | SENT_BACK). Sprint 6.
+  diffDecision            String?   @map("diff_decision")
+  diffResolvedAt          DateTime? @map("diff_resolved_at") @db.Timestamptz(6)
+  diffResolvedById        String?   @map("diff_resolved_by_id") @db.Uuid
+  /// Reclassification: the item (correct owner/code) this line's stock is moved to. Sprint 5, 0b.5.
+  toItemId                String?   @map("to_item_id") @db.Uuid
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  location       Location?          @relation(fields: [locationId], references: [id])
+  document       Document           @relation(fields: [documentId], references: [id])
+  item           Item               @relation("DocumentLineItem", fields: [itemId], references: [id])
+  toItem         Item?              @relation("DocumentLineToItem", fields: [toItemId], references: [id])
+  rolls          DocumentLineRoll[]
+  stockMovements StockMovement[]
+
+  @@unique([documentId, lineNo])
+  @@index([itemId])
+  @@index([locationId])
+  @@map("document_lines")
+}
+
+model DocumentLineRoll {
+  id             String   @id @default(uuid()) @db.Uuid
+  lineId         String   @map("line_id") @db.Uuid
+  rollId         String?  @map("roll_id") @db.Uuid
+  lot            String?
+  supplierLength Decimal? @map("supplier_length") @db.Decimal(14, 3)
+  actualLength   Decimal? @map("actual_length") @db.Decimal(14, 3)
+  sentLength     Decimal? @map("sent_length") @db.Decimal(14, 3)
+  receivedLength Decimal? @map("received_length") @db.Decimal(14, 3)
+  systemLength   Decimal? @map("system_length") @db.Decimal(14, 3)
+  /// Counts only.
+  found          Boolean?
+  measuredLength Decimal? @map("measured_length") @db.Decimal(14, 3)
+  /// Opening balances: where the roll will be shelved.
+  locationId     String?  @map("location_id") @db.Uuid
+  /// Opening balances: the optional cost of the roll (per stock unit).
+  unitCostEgp    Decimal? @map("unit_cost_egp") @db.Decimal(14, 2)
+  /// Weighed instead of measured (Sprint 5, 0b.6): the length is then `weightKg * design.metersPerKg`.
+  weightKg       Decimal? @map("weight_kg") @db.Decimal(14, 3)
+  /// Receipts/opening balance: owner isn't known yet (old Warraq stock). Sprint 5, 0b.5.
+  ownerUnknown   Boolean  @default(false) @map("owner_unknown")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  line     DocumentLine @relation(fields: [lineId], references: [id])
+  roll     Roll?        @relation(fields: [rollId], references: [id])
+  location Location?    @relation(fields: [locationId], references: [id])
+
+  @@index([lineId])
+  @@index([rollId])
+  @@index([locationId])
+  @@map("document_line_rolls")
+}
+
+/// Numbering. The numbering service locks the row with SELECT ... FOR UPDATE inside the
+/// posting transaction. Numbers restart at 1 every year.
+model DocSequence {
+  factoryId  String       @map("factory_id") @db.Uuid
+  docType    DocumentType @map("doc_type")
+  year       Int
+  lastNumber Int          @default(0) @map("last_number")
+
+  factory Factory @relation(fields: [factoryId], references: [id])
+
+  @@id([factoryId, docType, year])
+  @@map("doc_sequences")
+}
+
+model OutworkReturn {
+  id           String   @id @default(uuid()) @db.Uuid
+  /// An OUTWORK document.
+  documentId   String   @map("document_id") @db.Uuid
+  qty          Decimal  @db.Decimal(14, 3)
+  returnedAt   DateTime @map("returned_at") @db.Timestamptz(6)
+  receivedById String   @map("received_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById  String?  @map("created_by_id") @db.Uuid
+
+  document   Document @relation(fields: [documentId], references: [id])
+  receivedBy User     @relation("OutworkReturnReceivedBy", fields: [receivedById], references: [id])
+  createdBy  User?    @relation("OutworkReturnCreatedBy", fields: [createdById], references: [id])
+
+  @@index([documentId])
+  @@index([receivedById])
+  @@index([createdById])
+  @@map("outwork_returns")
+}
+
+// ───────────────────────────── 4.8 Approvals ─────────────────────────────
+
+model ApprovalRule {
+  id                         String       @id @default(uuid()) @db.Uuid
+  docType                    DocumentType @map("doc_type")
+  /// Null = all factories.
+  factoryId                  String?      @map("factory_id") @db.Uuid
+  requiredPermission         String       @map("required_permission")
+  skipIfCreatorHasPermission Boolean      @default(false) @map("skip_if_creator_has_permission")
+  escalateAfterHours         Int?         @map("escalate_after_hours")
+  isActive                   Boolean      @default(true) @map("is_active")
+  createdAt                  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById                String?      @map("created_by_id") @db.Uuid
+  updatedAt                  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  factory   Factory?   @relation(fields: [factoryId], references: [id])
+  createdBy User?      @relation("ApprovalRuleCreatedBy", fields: [createdById], references: [id])
+  approvals Approval[]
+
+  @@index([docType, isActive])
+  @@index([factoryId])
+  @@index([createdById])
+  @@map("approval_rules")
+}
+
+model Approval {
+  id            String           @id @default(uuid()) @db.Uuid
+  documentId    String           @map("document_id") @db.Uuid
+  ruleId        String           @map("rule_id") @db.Uuid
+  decision      ApprovalDecision @default(PENDING)
+  decidedById   String?          @map("decided_by_id") @db.Uuid
+  decidedAt     DateTime?        @map("decided_at") @db.Timestamptz(6)
+  viaDelegation Boolean          @default(false) @map("via_delegation")
+  reason        String?
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  document  Document     @relation(fields: [documentId], references: [id])
+  rule      ApprovalRule @relation(fields: [ruleId], references: [id])
+  decidedBy User?        @relation(fields: [decidedById], references: [id])
+
+  @@index([documentId])
+  @@index([ruleId])
+  @@index([decidedById])
+  @@index([decision])
+  @@map("approvals")
+}
+
+/// The owner's decision on a receipt shortage. One per receipt. Stock does not change: the
+/// receipt already holds the measured / counted quantities.
+model ShortageDecision {
+  id               String               @id @default(uuid()) @db.Uuid
+  documentId       String               @unique @map("document_id") @db.Uuid
+  decision         ShortageDecisionType
+  /// Every short line and roll, with the expected and actual quantities, at the moment of the decision.
+  shortageSnapshot Json                 @map("shortage_snapshot")
+  claimNote        String?              @map("claim_note")
+  decidedById      String               @map("decided_by_id") @db.Uuid
+  decidedAt        DateTime             @map("decided_at") @db.Timestamptz(6)
+  viaDelegation    Boolean              @default(false) @map("via_delegation")
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  document  Document @relation(fields: [documentId], references: [id])
+  decidedBy User     @relation(fields: [decidedById], references: [id])
+
+  @@index([decidedById])
+  @@map("shortage_decisions")
+}
+
+// ───────────────────────────── 4.9 Costing ─────────────────────────────
+
+model Currency {
+  code        String   @id
+  nameAr      String   @map("name_ar")
+  nameEn      String   @map("name_en")
+  defaultRate Decimal  @map("default_rate") @db.Decimal(14, 6)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  suppliers     Supplier[]
+  receiptPrices ReceiptPrice[]
+  rateHistory   CurrencyRateHistory[]
+
+  @@map("currencies")
+}
+
+model ReceiptPrice {
+  id           String   @id @default(uuid()) @db.Uuid
+  /// A RECEIPT document.
+  documentId   String   @unique @map("document_id") @db.Uuid
+  currencyCode String   @map("currency_code")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById  String?  @map("created_by_id") @db.Uuid
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  document  Document           @relation(fields: [documentId], references: [id])
+  currency  Currency           @relation(fields: [currencyCode], references: [code])
+  createdBy User?              @relation("ReceiptPriceCreatedBy", fields: [createdById], references: [id])
+  lines     ReceiptPriceLine[]
+
+  @@index([currencyCode])
+  @@index([createdById])
+  @@map("receipt_prices")
+}
+
+model ReceiptPriceLine {
+  id                    String   @id @default(uuid()) @db.Uuid
+  receiptPriceId        String   @map("receipt_price_id") @db.Uuid
+  itemId                String   @map("item_id") @db.Uuid
+  /// In the invoice currency.
+  unitPricePurchaseUnit Decimal  @map("unit_price_purchase_unit") @db.Decimal(14, 2)
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  receiptPrice ReceiptPrice @relation(fields: [receiptPriceId], references: [id])
+  item         Item         @relation(fields: [itemId], references: [id])
+
+  @@unique([receiptPriceId, itemId])
+  @@index([itemId])
+  @@map("receipt_price_lines")
+}
+
+model Payment {
+  id           String   @id @default(uuid()) @db.Uuid
+  /// A RECEIPT document.
+  documentId   String   @map("document_id") @db.Uuid
+  /// In the invoice currency.
+  amount       Decimal  @db.Decimal(14, 2)
+  exchangeRate Decimal  @map("exchange_rate") @db.Decimal(14, 6)
+  paidAt       DateTime @map("paid_at") @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById  String?  @map("created_by_id") @db.Uuid
+
+  document  Document @relation(fields: [documentId], references: [id])
+  createdBy User?    @relation("PaymentCreatedBy", fields: [createdById], references: [id])
+
+  @@index([documentId])
+  @@index([createdById])
+  @@map("payments")
+}
+
+model LandedCost {
+  id               String           @id @default(uuid()) @db.Uuid
+  /// A RECEIPT document.
+  documentId       String           @unique @map("document_id") @db.Uuid
+  totalEgp         Decimal          @map("total_egp") @db.Decimal(14, 2)
+  method           LandedCostMethod
+  /// item id → EGP amount.
+  manualAllocation Json?            @map("manual_allocation")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById      String?          @map("created_by_id") @db.Uuid
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  document  Document @relation(fields: [documentId], references: [id])
+  createdBy User?    @relation("LandedCostCreatedBy", fields: [createdById], references: [id])
+
+  @@index([createdById])
+  @@map("landed_costs")
+}
+
+// ───────────────────────────── 4.10 System ─────────────────────────────
+
+model Setting {
+  key         String   @id
+  value       Json
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation(fields: [updatedById], references: [id])
+
+  @@index([updatedById])
+  @@map("settings")
+}
+
+model Notification {
+  id        String              @id @default(uuid()) @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  type      String
+  payload   Json
+  channel   NotificationChannel
+  sentAt    DateTime?           @map("sent_at") @db.Timestamptz(6)
+  readAt    DateTime?           @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, readAt])
+  @@index([channel, sentAt])
+  @@map("notifications")
+}
+
+model Attachment {
+  id           String   @id @default(uuid()) @db.Uuid
+  entityType   String   @map("entity_type")
+  entityId     String   @map("entity_id")
+  storageKey   String   @map("storage_key")
+  fileName     String   @map("file_name")
+  mimeType     String   @map("mime_type")
+  sizeBytes    Int      @map("size_bytes")
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  uploadedBy User @relation(fields: [uploadedById], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([uploadedById])
+  @@map("attachments")
+}
+
+/// Every change of a currency's default rate adds a row; the old rate is never overwritten silently.
+model CurrencyRateHistory {
+  id            String   @id @default(uuid()) @db.Uuid
+  currencyCode  String   @map("currency_code")
+  rate          Decimal  @db.Decimal(14, 6)
+  effectiveFrom DateTime @default(now()) @map("effective_from") @db.Timestamptz(6)
+  createdById   String?  @map("created_by_id") @db.Uuid
+
+  currency  Currency @relation(fields: [currencyCode], references: [code])
+  createdBy User?    @relation("CurrencyRateCreatedBy", fields: [createdById], references: [id])
+
+  @@index([currencyCode, effectiveFrom])
+  @@index([createdById])
+  @@map("currency_rate_history")
+}
+
+enum ImportType {
+  ITEMS
+  CUSTOMERS
+  SUPPLIERS
+  WORKSHOPS
+  /// Sprint 4 fix 0.8: minimum quantity and locations, one row per item and warehouse.
+  ITEM_WAREHOUSE_SETTINGS
+
+  @@map("import_type")
+}
+
+enum ImportStatus {
+  VALIDATED
+  COMMITTED
+  FAILED
+
+  @@map("import_status")
+}
+
+/// A validated Excel upload. `payload` keeps the parsed valid rows so commit does not need the file again.
+model ImportJob {
+  id          String       @id @default(uuid()) @db.Uuid
+  type        ImportType
+  fileName    String       @map("file_name")
+  status      ImportStatus
+  totalRows   Int          @map("total_rows")
+  validRows   Int          @map("valid_rows")
+  errors      Json
+  payload     Json
+  createdById String       @map("created_by_id") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  committedAt DateTime?    @map("committed_at") @db.Timestamptz(6)
+
+  createdBy User @relation("ImportJobCreatedBy", fields: [createdById], references: [id])
+
+  @@index([createdById])
+  @@index([type, createdAt])
+  @@map("import_jobs")
+}
+
+/// One layer per receipt of a QUANTITY item. Consumed first in, first out; each layer keeps its own cost.
+/// `sourceMovementId` is filled right after the + movement is written (the movement needs the layer id first).
+/// Rows are never deleted and their identity columns never change (trigger in the Sprint 3 migration).
+model CostLayer {
+  id               String   @id @default(uuid()) @db.Uuid
+  itemId           String   @map("item_id") @db.Uuid
+  warehouseId      String   @map("warehouse_id") @db.Uuid
+  ownerCustomerId  String?  @map("owner_customer_id") @db.Uuid
+  sourceDocumentId String   @map("source_document_id") @db.Uuid
+  sourceMovementId BigInt?  @unique @map("source_movement_id")
+  qtyIn            Decimal  @map("qty_in") @db.Decimal(14, 3)
+  qtyRemaining     Decimal  @map("qty_remaining") @db.Decimal(14, 3)
+  /// Null until the shipment is paid.
+  unitCostEgp      Decimal? @map("unit_cost_egp") @db.Decimal(14, 2)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  item           Item            @relation(fields: [itemId], references: [id])
+  warehouse      Warehouse       @relation(fields: [warehouseId], references: [id])
+  ownerCustomer  Customer?       @relation(fields: [ownerCustomerId], references: [id])
+  sourceDocument Document        @relation(fields: [sourceDocumentId], references: [id])
+  sourceMovement StockMovement?  @relation("LayerSourceMovement", fields: [sourceMovementId], references: [id])
+  movements      StockMovement[] @relation("MovementCostLayer")
+  transitLots    TransitLot[]
+
+  @@index([itemId, warehouseId, ownerCustomerId, createdAt])
+  @@index([warehouseId])
+  @@index([ownerCustomerId])
+  @@index([sourceDocumentId])
+  @@map("cost_layers")
+}
+
+/// Quantity that left a warehouse on a transfer and has not arrived yet, per source layer (so cost travels).
+model TransitLot {
+  id              String   @id @default(uuid()) @db.Uuid
+  documentId      String   @map("document_id") @db.Uuid
+  itemId          String   @map("item_id") @db.Uuid
+  fromWarehouseId String   @map("from_warehouse_id") @db.Uuid
+  ownerCustomerId String?  @map("owner_customer_id") @db.Uuid
+  sourceLayerId   String   @map("source_layer_id") @db.Uuid
+  qty             Decimal  @db.Decimal(14, 3)
+  qtyRemaining    Decimal  @map("qty_remaining") @db.Decimal(14, 3)
+  unitCostEgp     Decimal? @map("unit_cost_egp") @db.Decimal(14, 2)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  document      Document  @relation(fields: [documentId], references: [id])
+  item          Item      @relation(fields: [itemId], references: [id])
+  fromWarehouse Warehouse @relation(fields: [fromWarehouseId], references: [id])
+  ownerCustomer Customer? @relation(fields: [ownerCustomerId], references: [id])
+  sourceLayer   CostLayer @relation(fields: [sourceLayerId], references: [id])
+
+  @@index([documentId, itemId])
+  @@index([itemId])
+  @@index([fromWarehouseId])
+  @@index([ownerCustomerId])
+  @@index([sourceLayerId])
+  @@map("transit_lots")
+}
+
+// ───────────────────────────── Sprint 5: finished goods store ─────────────────────────────
+
+/// سجل الدسانات: maps a supplier's long design number to a short serial the factory actually
+/// uses day to day. Created on demand by POST /designs/resolve; the same supplier number always
+/// resolves to the same serial, even if the design comes back after a long gap. Sprint 5, 0b.4.
+model Design {
+  id               String   @id @default(uuid()) @db.Uuid
+  /// Shown padded to 3 digits ("002"), grows past 999 without changing older serials.
+  serialNo         Int      @unique
+  /// Normalized (trimmed, upper case, spaces/dashes removed) so "s8-2074 /000123" always matches.
+  supplierDesignNo String   @unique @map("supplier_design_no")
+  supplierId       String?  @map("supplier_id") @db.Uuid
+  notes            String?
+  /// Set once a roll of this design is weighed instead of measured (Sprint 5, 0b.6).
+  metersPerKg      Decimal? @map("meters_per_kg") @db.Decimal(10, 4)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById      String?  @map("created_by_id") @db.Uuid
+
+  supplier  Supplier? @relation(fields: [supplierId], references: [id])
+  createdBy User?     @relation("DesignCreatedBy", fields: [createdById], references: [id])
+  items     Item[]
+
+  @@index([supplierId])
+  @@index([createdById])
+  @@map("designs")
+}
+
+/// طلبية عميل: customer fabric ordered for cutting. Its number is the same series number the
+/// fabric will be cut in (Sprint 6, section 2). Replaces the old lower-store order book.
+model CustomerFabricOrder {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// The display number, e.g. "S2" (Warraq) or "569" (Shubra) — same scheme as Series.no.
+  number      Int
+  factoryId   String   @map("factory_id") @db.Uuid
+  customerId  String   @map("customer_id") @db.Uuid
+  model       String?
+  date        DateTime @default(now()) @db.Timestamptz(6)
+  status      String   @default("OPEN")
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by_id") @db.Uuid
+
+  factory   Factory                   @relation(fields: [factoryId], references: [id])
+  customer  Customer                  @relation(fields: [customerId], references: [id])
+  createdBy User?                     @relation("CustomerFabricOrderCreatedBy", fields: [createdById], references: [id])
+  lines     CustomerFabricOrderLine[]
+  documents Document[]
+  series    Series[]
+
+  @@unique([factoryId, number])
+  @@index([customerId])
+  @@index([createdById])
+  @@map("customer_fabric_orders")
+}
+
+model CustomerFabricOrderLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  orderId         String   @map("order_id") @db.Uuid
+  itemId          String   @map("item_id") @db.Uuid
+  /// The factory's own format, not yet standardized by the customer.
+  supplierColorNo String?  @map("supplier_color_no")
+  expectedMeters  Decimal? @map("expected_meters") @db.Decimal(14, 3)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  order CustomerFabricOrder @relation(fields: [orderId], references: [id])
+  item  Item                @relation(fields: [itemId], references: [id])
+
+  @@index([orderId])
+  @@index([itemId])
+  @@map("customer_fabric_order_lines")
+}
+
+/// سري: a cutting series, numbered per-factory (Factory.seriesPrefix + seriesNextNo). Sprint 5, 0b.8.
+model Series {
+  id                    String    @id @default(uuid()) @db.Uuid
+  factoryId             String    @map("factory_id") @db.Uuid
+  /// The display number, e.g. "S8" (Warraq) or "569" (Shubra). Built from the factory's prefix + no.
+  no                    Int
+  /// A fabric order's series carries the customer it is cut for (built out in Sprint 6).
+  customerId            String?   @map("customer_id") @db.Uuid
+  /// The customer fabric order it was cut against, if any. Sprint 6, section 2.
+  customerFabricOrderId String?   @map("customer_fabric_order_id") @db.Uuid
+  isClosed              Boolean   @default(false) @map("is_closed")
+  closedAt              DateTime? @map("closed_at") @db.Timestamptz(6)
+  closedById            String?   @map("closed_by_id") @db.Uuid
+  notes                 String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById           String?   @map("created_by_id") @db.Uuid
+
+  factory             Factory              @relation(fields: [factoryId], references: [id])
+  customer            Customer?            @relation(fields: [customerId], references: [id])
+  customerFabricOrder CustomerFabricOrder? @relation(fields: [customerFabricOrderId], references: [id])
+  closedBy            User?                @relation("SeriesClosedBy", fields: [closedById], references: [id])
+  createdBy           User?                @relation("SeriesCreatedBy", fields: [createdById], references: [id])
+  documents           Document[]
+  variances           SeriesVariance[]
+  planLines           SeriesPlanLine[]
+
+  @@unique([factoryId, no])
+  @@index([customerId])
+  @@index([customerFabricOrderId])
+  @@index([createdById])
+  @@map("series")
+}
+
+/// Explains a difference between a series' plan and what the finished goods store received.
+/// Explanations never move stock — they only explain the receipt/plan gap. Sprint 5, section 2.
+model SeriesVariance {
+  id          String   @id @default(uuid()) @db.Uuid
+  seriesId    String   @map("series_id") @db.Uuid
+  /// The size SKU item the difference is on.
+  itemId      String   @map("item_id") @db.Uuid
+  reason      String
+  qty         Decimal  @db.Decimal(14, 3)
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by_id") @db.Uuid
+
+  series    Series @relation(fields: [seriesId], references: [id])
+  item      Item   @relation(fields: [itemId], references: [id])
+  createdBy User?  @relation("SeriesVarianceCreatedBy", fields: [createdById], references: [id])
+
+  @@index([seriesId])
+  @@index([itemId])
+  @@index([createdById])
+  @@map("series_variances")
+}
+
+/// How many pieces of each size SKU the cutting floor plans for a series. Set once when the
+/// series is opened (or edited by `series.manage`); the reconciliation table compares this to
+/// what the finished goods store actually received. Sprint 5, section 2.
+model SeriesPlanLine {
+  id         String @id @default(uuid()) @db.Uuid
+  seriesId   String @map("series_id") @db.Uuid
+  itemId     String @map("item_id") @db.Uuid
+  plannedQty Int    @map("planned_qty")
+
+  series Series @relation(fields: [seriesId], references: [id])
+  item   Item   @relation(fields: [itemId], references: [id])
+
+  @@unique([seriesId, itemId])
+  @@index([itemId])
+  @@map("series_plan_lines")
+}
+
+/// أوردر العميل: a customer order counted in sets of a style-color, or (unit = PIECES) in an
+/// exact size breakdown. The order IS the approval — no separate approval step. Sprint 5, section 3.
+model SalesOrder {
+  id          String   @id @default(uuid()) @db.Uuid
+  year        Int
+  number      Int
+  customerId  String   @map("customer_id") @db.Uuid
+  date        DateTime @default(now()) @db.Timestamptz(6)
+  notes       String?
+  status      String   @default("OPEN")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String   @map("created_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer  Customer         @relation(fields: [customerId], references: [id])
+  createdBy User             @relation("SalesOrderCreatedBy", fields: [createdById], references: [id])
+  lines     SalesOrderLine[]
+  issues    Document[]
+  invoices  SalesInvoice[]
+
+  @@unique([year, number])
+  @@index([customerId])
+  @@index([status])
+  @@index([createdById])
+  @@map("sales_orders")
+}
+
+model SalesOrderLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  salesOrderId    String   @map("sales_order_id") @db.Uuid
+  lineNo          Int      @map("line_no")
+  /// The style-color parent item (not a size SKU).
+  itemId          String   @map("item_id") @db.Uuid
+  unit            String   @default("SETS")
+  qtySets         Int?     @map("qty_sets")
+  /// unit = PIECES: the exact size breakdown, { [size]: qty }.
+  qtyPiecesBySize Json?    @map("qty_pieces_by_size")
+  note            String?
+  setsIssued      Int      @default(0) @map("sets_issued")
+  piecesIssued    Int      @default(0) @map("pieces_issued")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  salesOrder SalesOrder @relation(fields: [salesOrderId], references: [id])
+  item       Item       @relation(fields: [itemId], references: [id])
+
+  @@unique([salesOrderId, lineNo])
+  @@index([itemId])
+  @@map("sales_order_lines")
+}
+
+/// الفاتورة: exactly one invoice per finished-goods issue. Every price field is @PriceField.
+model SalesInvoice {
+  id                            String    @id @default(uuid()) @db.Uuid
+  year                          Int
+  number                        Int
+  /// The FINISHED_ISSUE document this invoice covers (one invoice per issue).
+  issueDocumentId               String    @unique @map("issue_document_id") @db.Uuid
+  salesOrderId                  String    @map("sales_order_id") @db.Uuid
+  customerId                    String    @map("customer_id") @db.Uuid
+  date                          DateTime  @default(now()) @db.Timestamptz(6)
+  status                        String    @default("DRAFT")
+  cancelReason                  String?   @map("cancel_reason")
+  /// إذن تسليم بضاعة: marked once the customer signs.
+  deliveryNoteSignedAt          DateTime? @map("delivery_note_signed_at") @db.Timestamptz(6)
+  deliveryNoteSignedById        String?   @map("delivery_note_signed_by_id") @db.Uuid
+  deliveryNotePhotoAttachmentId String?   @map("delivery_note_photo_attachment_id") @db.Uuid
+  createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById                   String    @map("created_by_id") @db.Uuid
+  updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  issueDocument Document           @relation("InvoiceIssueDocument", fields: [issueDocumentId], references: [id])
+  salesOrder    SalesOrder         @relation(fields: [salesOrderId], references: [id])
+  customer      Customer           @relation(fields: [customerId], references: [id])
+  createdBy     User               @relation("SalesInvoiceCreatedBy", fields: [createdById], references: [id])
+  signedBy      User?              @relation("SalesInvoiceSignedBy", fields: [deliveryNoteSignedById], references: [id])
+  lines         SalesInvoiceLine[]
+
+  @@unique([year, number])
+  @@index([salesOrderId])
+  @@index([customerId])
+  @@index([createdById])
+  @@map("sales_invoices")
+}
+
+model SalesInvoiceLine {
+  id             String  @id @default(uuid()) @db.Uuid
+  salesInvoiceId String  @map("sales_invoice_id") @db.Uuid
+  lineNo         Int     @map("line_no")
+  /// The style-color parent item (pieces are summed across its sizes on the issue).
+  itemId         String  @map("item_id") @db.Uuid
+  pieces         Int
+  unitPrice      Decimal @map("unit_price") @db.Decimal(14, 2)
+  lineTotal      Decimal @map("line_total") @db.Decimal(14, 2)
+
+  salesInvoice SalesInvoice @relation(fields: [salesInvoiceId], references: [id])
+  item         Item         @relation(fields: [itemId], references: [id])
+
+  @@unique([salesInvoiceId, lineNo])
+  @@index([itemId])
+  @@map("sales_invoice_lines")
+}
+
+/// قائمة الأسعار: style-color × customer type → price per piece, with an effective date.
+model PriceListEntry {
+  id            String       @id @default(uuid()) @db.Uuid
+  itemId        String       @map("item_id") @db.Uuid
+  customerType  CustomerType @map("customer_type")
+  unitPrice     Decimal      @map("unit_price") @db.Decimal(14, 2)
+  effectiveFrom DateTime     @map("effective_from") @db.Timestamptz(6)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById   String?      @map("created_by_id") @db.Uuid
+
+  item      Item  @relation(fields: [itemId], references: [id])
+  createdBy User? @relation("PriceListEntryCreatedBy", fields: [createdById], references: [id])
+
+  @@index([itemId, customerType, effectiveFrom])
+  @@index([createdById])
+  @@map("price_list_entries")
+}
+
+/// Company-wide (not per-factory) counters: customer orders (O) and invoices (I). Same locking
+/// pattern as DocSequence (SELECT ... FOR UPDATE inside the posting transaction).
+model GlobalSequence {
+  kind       String
+  year       Int
+  lastNumber Int    @default(0) @map("last_number")
+
+  @@id([kind, year])
+  @@map("global_sequences")
+}

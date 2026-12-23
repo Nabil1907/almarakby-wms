@@ -1,0 +1,191 @@
+import { IconX } from '@tabler/icons-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Field, FormPage } from '../components/form-page';
+import { ItemCell } from '../components/item-cell';
+import { ItemPickerPanel, type PickerItem } from '../components/item-picker-panel';
+import { PageHeader } from '../components/page-header';
+import { PartyPicker, WarehousePicker } from '../components/pickers';
+import { QtyInput } from '../components/qty-input';
+import { RollInputTable, type RollRow } from '../components/roll-input-table';
+import { S } from '../i18n';
+import { formatNumber } from '../lib/format';
+import { useTree } from '../lib/master-data';
+import { useItemName, useName } from '../lib/name';
+import { notifyError, notifyOk } from '../lib/notify';
+import {
+  createReceipt, submitReceipt, updateReceipt, useReceipt, useReceiptPickerItems, type ReceiptLineInput,
+} from '../lib/receipts';
+import { itemKind } from '../lib/stock';
+import type { ItemRow } from '../lib/master-data';
+
+const m = () => S.ds.m;
+
+interface FormLine {
+  item: ItemRow;
+  rolls: RollRow[];
+  qtyInvoiced: string;
+  qtyActual: string;
+}
+
+const toFormLine = (item: ItemRow, existing?: { rolls: { lot: string | null; supplierLength: string | null; actualLength: string | null }[]; qtyInvoicedPurchaseUnit: string | null; qtyActualPurchaseUnit: string | null }): FormLine => ({
+  item,
+  rolls: existing?.rolls.length
+    ? existing.rolls.map((r) => ({ lot: r.lot ?? '', supplierLength: r.supplierLength ?? '', measured: r.actualLength ?? '' }))
+    : [{ lot: '', supplierLength: '', measured: '' }],
+  qtyInvoiced: existing?.qtyInvoicedPurchaseUnit ?? '',
+  qtyActual: existing?.qtyActualPurchaseUnit ?? '',
+});
+
+/** New/edit receipt: warehouse + supplier/customer header, item lines (rolls or quantities), the item picker. */
+export function ReceiptFormRoute() {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { id } = useParams();
+  const itemName = useItemName();
+  const name = useName();
+  const { data: existing } = useReceipt(id);
+  const { data: tree } = useTree('true');
+
+  const [warehouseId, setWarehouseId] = useState(existing?.warehouseId ?? '');
+  const [partyId, setPartyId] = useState(existing?.supplierId ?? existing?.customerId ?? '');
+  const [invoiceNo, setInvoiceNo] = useState(existing?.supplierInvoiceNo ?? '');
+  const [containerNo, setContainerNo] = useState(existing?.containerNo ?? '');
+  const [notes, setNotes] = useState(existing?.notes ?? '');
+  const [lines, setLines] = useState<FormLine[]>(
+    existing ? existing.lines.map((l) => toFormLine(l.item, l)) : [],
+  );
+  const [loaded, setLoaded] = useState(!id);
+  if (existing && !loaded) {
+    setWarehouseId(existing.warehouseId);
+    setPartyId(existing.supplierId ?? existing.customerId ?? '');
+    setInvoiceNo(existing.supplierInvoiceNo ?? '');
+    setContainerNo(existing.containerNo ?? '');
+    setNotes(existing.notes ?? '');
+    setLines(existing.lines.map((l) => toFormLine(l.item, l)));
+    setLoaded(true);
+  }
+
+  const warehouse = (tree?.factories ?? []).flatMap((f) => f.warehouses).find((w) => w.id === warehouseId);
+  const isCustomerMaterial = warehouse?.kind === 'CUSTOMER_MATERIAL';
+  const { data: itemPage } = useReceiptPickerItems(warehouse?.kind);
+  const pickerItems: PickerItem[] = useMemo(
+    () => (itemPage?.items ?? []).map((i) => ({ code: i.code, name: itemName(i), hex: i.colorHex ?? '#8a93a3', kind: itemKind(i.base.category.code) })),
+    [itemPage, itemName],
+  );
+  const addedCodes = lines.map((l) => l.item.code);
+
+  const addItem = (code: string) => {
+    const item = (itemPage?.items ?? []).find((i) => i.code === code);
+    if (item) setLines([...lines, toFormLine(item)]);
+  };
+  const removeItem = (code: string) => setLines(lines.filter((l) => l.item.code !== code));
+  const setLine = (code: string, patch: Partial<FormLine>) => setLines(lines.map((l) => (l.item.code === code ? { ...l, ...patch } : l)));
+
+  const toDto = () => ({
+    factoryId: warehouse?.factoryId ?? '',
+    warehouseId,
+    supplierId: isCustomerMaterial ? null : partyId || null,
+    customerId: isCustomerMaterial ? partyId || null : null,
+    supplierInvoiceNo: invoiceNo || null,
+    containerNo: containerNo || null,
+    notes: notes || null,
+    lines: lines.map<ReceiptLineInput>((l) =>
+      l.item.base.category.trackingMode === 'ROLL'
+        ? { itemId: l.item.id, rolls: l.rolls.filter((r) => r.measured.trim() !== '').map((r) => ({ lot: r.lot || null, supplierLength: r.supplierLength || null, actualLength: r.measured })) }
+        : { itemId: l.item.id, qtyInvoicedPurchaseUnit: l.qtyInvoiced, qtyActualPurchaseUnit: l.qtyActual },
+    ),
+  });
+
+  const save = async () => {
+    try {
+      const saved = existing ? await updateReceipt(existing.id, toDto()) : await createReceipt(toDto());
+      notifyOk(m().saveReceipt);
+      await qc.invalidateQueries({ queryKey: ['receipts'] });
+      navigate(`/receipts/${saved.id}/edit`, { replace: true });
+      return saved;
+    } catch (e) {
+      notifyError(e);
+      return null;
+    }
+  };
+  const saveAndSubmit = async () => {
+    const saved = await save();
+    if (!saved) return;
+    try {
+      await submitReceipt(saved.id);
+      notifyOk(m().saveReceipt);
+      await qc.invalidateQueries({ queryKey: ['receipts'] });
+      navigate('/receipts');
+    } catch (e) {
+      notifyError(e);
+    }
+  };
+
+  const rollCount = lines.reduce((a, l) => a + (l.item.base.category.trackingMode === 'ROLL' ? l.rolls.length : 0), 0);
+
+  return (
+    <>
+      <PageHeader title={S.ds.pages.receiptNew[0]} subtitle={S.ds.pages.receiptNew[1]} />
+      <FormPage
+        header={
+          <>
+            <div className="ds-three">
+              <WarehousePicker label={m().warehouse} kind={['FABRIC', 'LINING', 'ACCESSORY', 'CUSTOMER_MATERIAL']} value={warehouseId} onChange={setWarehouseId} />
+              <PartyPicker type={isCustomerMaterial ? 'customer' : 'supplier'} label={isCustomerMaterial ? m().customer : m().supplier} value={partyId} onChange={setPartyId} />
+              <Field label={m().invoice}><input className="ds-input" dir="ltr" value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} /></Field>
+            </div>
+            <div className="ds-two">
+              <Field label={S.ds.m.containerNo}><input className="ds-input" dir="ltr" value={containerNo} onChange={(e) => setContainerNo(e.target.value)} /></Field>
+              <Field label={S.ds.m.note}><input className="ds-input" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+            </div>
+          </>
+        }
+        lines={
+          <>
+            {lines.map((l) => (
+              <div className="ds-fline" key={l.item.code}>
+                <div className="ds-flh">
+                  <ItemCell name={itemName(l.item)} code={l.item.code} hex={l.item.colorHex ?? '#8a93a3'} kind={itemKind(l.item.base.category.code)} />
+                  <button type="button" className="ds-x" aria-label={S.common.remove} onClick={() => removeItem(l.item.code)}><IconX size={16} /></button>
+                </div>
+                {l.item.base.category.trackingMode === 'ROLL' ? (
+                  <RollInputTable rows={l.rolls} onChange={(rolls) => setLine(l.item.code, { rolls })} unit={name(l.item.base.stockUnit)} />
+                ) : (
+                  <div className="ds-two">
+                    <QtyInput
+                      label={`${m().invoice} (${name(l.item.base.purchaseUnit)})`}
+                      unit={name(l.item.base.purchaseUnit)}
+                      stockUnit={name(l.item.base.stockUnit)}
+                      factor={l.item.base.purchaseFactor}
+                      value={l.qtyInvoiced}
+                      onChange={(v) => setLine(l.item.code, { qtyInvoiced: v })}
+                    />
+                    <QtyInput
+                      label={`${m().actual} (${name(l.item.base.purchaseUnit)})`}
+                      unit={name(l.item.base.purchaseUnit)}
+                      stockUnit={name(l.item.base.stockUnit)}
+                      factor={l.item.base.purchaseFactor}
+                      value={l.qtyActual}
+                      onChange={(v) => setLine(l.item.code, { qtyActual: v })}
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
+          </>
+        }
+        picker={warehouseId ? <ItemPickerPanel items={pickerItems} added={addedCodes} onAdd={addItem} /> : undefined}
+        summary={<span>{formatNumber(lines.length)} · {formatNumber(rollCount)}</span>}
+        actions={
+          <>
+            <button type="button" className="ds-btn primary" disabled={!warehouseId || lines.length === 0} onClick={() => void saveAndSubmit()}>{m().saveReceipt}</button>
+            <button type="button" className="ds-btn" disabled={!warehouseId} onClick={() => void save()}>{S.common.save}</button>
+            <button type="button" className="ds-btn ghost" onClick={() => navigate('/receipts')}>{S.ds.cancel}</button>
+          </>
+        }
+      />
+    </>
+  );
+}

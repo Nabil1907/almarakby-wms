@@ -1,0 +1,21 @@
+node_modules
+dist
+coverage
+.env
+*.log
+.DS_Store
+backend/uploads
+
+# Env files (all of them, templates included)
+.env*
+
+# Real business data: never publish
+/backend/prisma/seed/
+/docs/paper-forms/
+/docs/print-templates/samples/
+/docs/print-templates/preview/
+/docs/print-templates/from-app/
+/docs/print-templates/*.pdf
+
+# Leftover print render files
+/backend/assets/print/.tmp-*
