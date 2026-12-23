@@ -116,7 +116,7 @@ describe('reclassification (e2e)', () => {
 
   it('the code may stay the same when only the owner was unknown', async () => {
     const item = await world.item('fabric');
-    const wh = await fabricWarehouse('K9');
+    const wh = await fabricWarehouse('K10');
     const roll = await receiveUnknownRoll(item.id, wh.id, '30');
     const classify = (rollId: string) =>
       http(app)
@@ -199,6 +199,7 @@ describe('reclassification (e2e)', () => {
     const item = await world.item('fabric');
     const wh = await fabricWarehouse('K5');
     const roll = await receiveUnknownRoll(item.id, wh.id, '10');
+    await h.prisma.roll.update({ where: { id: roll.id }, data: { ownerUnknown: false } });
     await http(app)
       .post('/reclassifications')
       .set(owner.auth)
