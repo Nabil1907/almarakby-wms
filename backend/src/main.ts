@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import 'dotenv/config';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
@@ -11,7 +12,8 @@ async function bootstrap(): Promise<void> {
   const env = validateEnv(process.env); // fail fast with a readable message
   process.env.TZ = env.TZ;
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.set('trust proxy', env.TRUST_PROXY);
   configureApp(app, env);
 
   const swagger = new DocumentBuilder()

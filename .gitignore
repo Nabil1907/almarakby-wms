@@ -22,3 +22,4 @@ backend/uploads
 
 # Local database dumps
 /backups/
+/deploy/private/

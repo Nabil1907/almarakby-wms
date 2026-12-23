@@ -8,6 +8,8 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   TZ: z.literal('Africa/Cairo').default('Africa/Cairo'),
+  /** Proxies in front of the server; the visitor's address is read past them. */
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
 });
 
