@@ -128,6 +128,31 @@ describe('daily work by role (e2e)', () => {
       }).expect(201);
     });
 
+    it('an order waits for the storekeeper whose store has it, until it is issued', async () => {
+      const o = await orderReady();
+      const waiting = async (who: keyof typeof as) =>
+        (
+          (await get(who, '/me/tasks').expect(200)).body as {
+            type: string;
+            documentId: string;
+            factoryId: string;
+          }[]
+        ).filter((t) => t.documentId === o.orderId);
+      expect(await waiting('keeper1')).toMatchObject([
+        { type: 'order.issue', factoryId: world.f1.id },
+      ]);
+      expect(await waiting('keeper2')).toEqual([]);
+      expect(await waiting('owner')).toEqual([]);
+      expect(await waiting('mgamal')).toEqual([]);
+
+      await h.prisma.warehouse.update({ where: { id: o.wh.id }, data: { isDamaged: true } });
+      expect(await waiting('keeper1')).toEqual([]);
+      await h.prisma.warehouse.update({ where: { id: o.wh.id }, data: { isDamaged: false } });
+
+      await issue('keeper1', o).expect(201);
+      expect(await waiting('keeper1')).toEqual([]);
+    });
+
     it('an order issued twice at the same moment leaves once', async () => {
       const o = await orderReady();
       const both = await Promise.all([1, 2].map(() => issue('keeper1', o)));

@@ -39,6 +39,7 @@ import { usePermission } from '../lib/permissions';
 import { useStatusMap } from '../lib/statuses';
 import { itemKind, useRefName } from '../lib/stock';
 import { joinList } from '../lib/lang';
+import { useOpenDoc } from '../lib/open-doc';
 
 const t = S.cyc;
 const c = S.cyc.count;
@@ -50,7 +51,7 @@ export function CountsRoute() {
   const name = useName();
   const status = useStatusMap();
   const { data: tree } = useTree('true');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useOpenDoc();
   const page = Number(f.get('page') || 1);
   const { data, isLoading, error } = useCounts({
     status: f.get('status'),

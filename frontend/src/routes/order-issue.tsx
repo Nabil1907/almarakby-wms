@@ -47,6 +47,7 @@ export function OrderIssueRoute() {
       .filter(
         (w) =>
           w.kind === 'FINISHED' &&
+          !w.isDamaged &&
           allows(perms, 'finished.issue', { factoryId: f.id, warehouseId: w.id }),
       )
       .map((w) => ({ id: w.id, factoryId: f.id, label: `${name(f)} · ${name(w)}` })),

@@ -1031,6 +1031,8 @@ export const en: Dict = {
       piecesLeft: (n: number) => `${n} pieces left on the order`,
       nothingLeft: 'This order has been fully issued',
       noStock: 'This warehouse has no stock of this style',
+      missing: (what: string) => `Still missing: ${what}`,
+      sizeQty: 'a quantity in at least one size',
       noStore: 'There is no finished goods warehouse you can issue from',
       overStock: 'One size has more than is in stock',
       overOrder: 'More than is left on the order',

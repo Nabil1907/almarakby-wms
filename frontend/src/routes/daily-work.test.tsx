@@ -2,7 +2,7 @@ import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyLang } from '../lib/lang';
 import { PERMISSIONS_QUERY_KEY, SCOPES_QUERY_KEY, type MyPermission } from '../lib/permissions';
@@ -12,6 +12,8 @@ import { ownerLabel } from '../lib/item-owner';
 import { InvoicesRoute } from './invoices';
 import { OrdersRoute } from './orders';
 import { OrderIssueRoute } from './order-issue';
+import { NotificationBell } from '../components/notification-bell';
+import { ReceiptsRoute } from './receipts';
 import { SeriesRoute } from './series';
 import { TransferNewRoute, TransferReceiveRoute } from './transfer-form';
 import { TransfersRoute } from './transfers';
@@ -349,6 +351,62 @@ it('the transfers list names the factory at both ends', async () => {
   show(<TransfersRoute />, []);
   expect(await screen.findByText('الوراق')).toBeInTheDocument();
   expect(screen.getByText('شبرا')).toBeInTheDocument();
+});
+
+it('an incomplete finished-goods receipt says what is missing, and saves nothing', async () => {
+  const posted = server([['/series', 200, []]]);
+  show(<FinishedReceiptsRoute />, ['finished.receive'], '/', '*', [
+    { ...ref('f1', 'الوراق'), code: 'F1', warehouses: [] },
+  ]);
+  fireEvent.click(await screen.findByRole('button', { name: 'استلام جديد' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'حفظ' }));
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'لسه ناقص: المصنع، المخزن، السري، الموديل واللون، كمية في مقاس واحد على الأقل',
+  );
+  // The first one is the page's own filter.
+  fireEvent.change(screen.getAllByRole('combobox', { name: 'المصنع' }).at(-1)!, {
+    target: { value: 'f1' },
+  });
+  expect(screen.getByRole('alert')).not.toHaveTextContent('المصنع');
+  expect(posted).toEqual([]);
+});
+
+it('the bell opens the document the notification is about', async () => {
+  const note = (id: string, type: string) => ({
+    id,
+    type,
+    payload: { documentId: `d-${id}`, titleAr: `إشعار ${id}`, titleEn: id },
+    readAt: null,
+    createdAt: '2026-12-23T10:00:00Z',
+  });
+  server([
+    ['/me/notifications', 200, [note('n1', 'count.recount'), note('n2', 'receipt.returned')]],
+  ]);
+  function Where() {
+    const at = useLocation();
+    return <span data-testid="at">{at.pathname + at.search}</span>;
+  }
+  show(
+    <>
+      <NotificationBell />
+      <Where />
+    </>,
+    [],
+  );
+  for (const [title, page] of [
+    ['إشعار n1', '/counts?open=d-n1'],
+    ['إشعار n2', '/receipts?open=d-n2'],
+  ]) {
+    fireEvent.click(await screen.findByRole('button', { name: 'الإشعارات' }));
+    fireEvent.click(await screen.findByText(title));
+    await waitFor(() => expect(screen.getByTestId('at')).toHaveTextContent(page));
+  }
+});
+
+it('a link opens the drawer of its document', async () => {
+  server([['/receipts/r1', 403, refused]]);
+  show(<ReceiptsRoute />, [], '/receipts?open=r1', '/receipts');
+  expect(await screen.findByText(NOT_ALLOWED)).toBeInTheDocument();
 });
 
 it('a transfer is refused only with a reason', async () => {

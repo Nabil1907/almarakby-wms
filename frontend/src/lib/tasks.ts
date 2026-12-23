@@ -11,6 +11,7 @@ const ROUTE_FOR_TYPE: Record<string, string> = {
   'transfer.receive': '/transfers',
   'transfer.difference': '/transfers',
   'receipt.price': '/pricing',
+  'order.issue': '/orders',
   'finished_issue.invoice': '/invoices?tab=waiting',
   'approval.finished_receipt': '/finished/receipts',
   'approval.finished_issue': '/orders',

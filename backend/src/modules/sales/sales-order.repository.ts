@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { BaseRepository } from '../../prisma/base.repository';
+import type { VisibleScope } from '../rbac/visible-scope';
 
 const detailInclude = {
   customer: true,
@@ -55,6 +56,51 @@ export class SalesOrderRepository extends BaseRepository {
 
   findWithLines(id: string) {
     return this.db.salesOrder.findUnique({ where: { id }, include: { lines: true } });
+  }
+
+  /**
+   * Orders with something left to issue, with the sizes of each style on hand in the finished-goods stores of the
+   * scope. Damaged stores do not count: nothing is sold from them.
+   */
+  findOpenWithStock(seen: VisibleScope) {
+    return this.db.salesOrder.findMany({
+      where: { status: { in: ['OPEN', 'PARTIAL'] } },
+      include: {
+        lines: {
+          include: {
+            item: {
+              select: {
+                sizeSkus: {
+                  select: {
+                    size: true,
+                    stockBalances: {
+                      where: {
+                        qty: { gt: 0 },
+                        warehouse: {
+                          kind: 'FINISHED',
+                          isActive: true,
+                          isDamaged: false,
+                          ...(seen === 'ALL'
+                            ? {}
+                            : {
+                                OR: [
+                                  { factoryId: { in: seen.factoryIds } },
+                                  { id: { in: seen.warehouseIds } },
+                                ],
+                              }),
+                        },
+                      },
+                      select: { warehouse: { select: { factoryId: true } } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
   }
 
   createOpen(data: {

@@ -23,6 +23,7 @@ import {
   type FinishedReceiptRow,
 } from '../lib/finished';
 import { formatDateTime, formatQty } from '../lib/format';
+import { joinList } from '../lib/lang';
 import { useTree } from '../lib/master-data';
 import { useItemName, useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
@@ -213,6 +214,7 @@ function NewFinishedReceipt({ onClose }: { onClose: () => void }) {
   const [styleColorId, setStyleColorId] = useState('');
   const [qtyBySize, setQtyBySize] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [tried, setTried] = useState(false);
   const { data: seriesList } = useSeriesList({ factoryId, status: 'open' });
 
   const factory = (tree?.factories ?? []).find((f) => f.id === factoryId);
@@ -223,11 +225,20 @@ function NewFinishedReceipt({ onClose }: { onClose: () => void }) {
     [items, styleColorId],
   );
 
+  const lines = sizes
+    .filter((s) => Number(qtyBySize[s.id] || 0) > 0)
+    .map((s) => ({ itemId: s.id, qty: qtyBySize[s.id] }));
+  const missing = [
+    !factoryId && m().factory,
+    !warehouseId && S.ds.cols.warehouse,
+    !seriesId && m().series,
+    !styleColorId && m().styleColor,
+    lines.length === 0 && m().sizeQty,
+  ].filter((x): x is string => !!x);
+
   const save = async () => {
-    const lines = sizes
-      .filter((s) => Number(qtyBySize[s.id] || 0) > 0)
-      .map((s) => ({ itemId: s.id, qty: qtyBySize[s.id] }));
-    if (!factoryId || !warehouseId || !seriesId || lines.length === 0) return;
+    setTried(true);
+    if (missing.length > 0) return;
     setSaving(true);
     try {
       await createFinishedReceipt({ factoryId, warehouseId, seriesId, lines });
@@ -248,14 +259,21 @@ function NewFinishedReceipt({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       title={S.fin.pages.finishedReceipts[0]}
       footer={
-        <button
-          type="button"
-          className="ds-btn primary"
-          disabled={saving}
-          onClick={() => void save()}
-        >
-          {S.common.save}
-        </button>
+        <>
+          {tried && missing.length > 0 && (
+            <span role="alert" className="ds-warnline">
+              {m().missing(joinList(missing))}
+            </span>
+          )}
+          <button
+            type="button"
+            className="ds-btn primary"
+            disabled={saving}
+            onClick={() => void save()}
+          >
+            {S.common.save}
+          </button>
+        </>
       }
     >
       <div className="ds-form">
@@ -345,6 +363,8 @@ function NewFinishedReceipt({ onClose }: { onClose: () => void }) {
                       <input
                         className="ds-input"
                         style={{ width: 90 }}
+                        inputMode="numeric"
+                        aria-label={`${S.ds.m.qty} ${s.size}`}
                         value={qtyBySize[s.id] ?? ''}
                         onChange={(e) => setQtyBySize((q) => ({ ...q, [s.id]: e.target.value }))}
                       />

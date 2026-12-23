@@ -32,6 +32,7 @@ import {
 } from '../lib/receipts';
 import { fetchBlob, itemKind, openBlob } from '../lib/stock';
 import { joinList } from '../lib/lang';
+import { useOpenDoc } from '../lib/open-doc';
 
 const m = () => S.ds.m;
 
@@ -40,7 +41,7 @@ export function ReceiptsRoute() {
   const navigate = useNavigate();
   const name = useName();
   const { data: tree } = useTree('true');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useOpenDoc();
   const page = Number(f.get('page') || 1);
   const { data, isLoading, error } = useReceipts({
     q: f.get('q'),
