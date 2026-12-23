@@ -306,9 +306,15 @@ describe('finished goods — full business walk (e2e)', () => {
       .set(owner.auth)
       .send({ reason: 'اختبار العكس' })
       .expect(201);
+    // So is reversing an issue: gamal issued it, only the owner undoes it.
     await http(app)
       .post(`/finished/issues/${issue2.body.id}/reverse`)
       .set(gamal.auth)
+      .send({ reason: 'اختبار العكس' })
+      .expect(403);
+    await http(app)
+      .post(`/finished/issues/${issue2.body.id}/reverse`)
+      .set(owner.auth)
       .send({ reason: 'اختبار العكس' })
       .expect(201);
 

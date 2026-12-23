@@ -35,27 +35,62 @@ export interface OrderRow {
 }
 export interface OrderDetail extends OrderRow {
   lines: OrderLineRow[];
-  issues: { id: string; docNo: string | null; status: string; createdAt: string }[];
+  issues: {
+    id: string;
+    docNo: string | null;
+    factoryId: string;
+    status: string;
+    createdAt: string;
+  }[];
   invoices: { id: string; status: string }[];
 }
 
-export interface OrderLineInput { itemId: string; unit: OrderUnit; qtySets?: number; qtyPiecesBySize?: Record<string, number>; note?: string }
-export interface OrderFormInput { customerId: string; notes?: string; lines: OrderLineInput[] }
+export interface OrderLineInput {
+  itemId: string;
+  unit: OrderUnit;
+  qtySets?: number;
+  qtyPiecesBySize?: Record<string, number>;
+  note?: string;
+}
+export interface OrderFormInput {
+  customerId: string;
+  notes?: string;
+  lines: OrderLineInput[];
+}
 
 export function useOrders(params: Params) {
-  return useQuery({ queryKey: ['orders', 'list', params], queryFn: () => api<Paged<OrderRow>>(`/orders${qs(params)}`) });
+  return useQuery({
+    queryKey: ['orders', 'list', params],
+    queryFn: () => api<Paged<OrderRow>>(`/orders${qs(params)}`),
+  });
 }
 export function useOrder(id: string | undefined) {
-  return useQuery({ queryKey: ['orders', 'detail', id], queryFn: () => api<OrderDetail>(`/orders/${id}`), enabled: !!id });
+  return useQuery({
+    queryKey: ['orders', 'detail', id],
+    queryFn: () => api<OrderDetail>(`/orders/${id}`),
+    enabled: !!id,
+  });
 }
-export const createOrder = (dto: OrderFormInput) => api<OrderDetail>('/orders', { method: 'POST', json: dto });
-export const updateOrder = (id: string, dto: OrderFormInput) => api<OrderDetail>(`/orders/${id}`, { method: 'PATCH', json: dto });
-export const closeOrder = (id: string, reason: string) => api<OrderDetail>(`/orders/${id}/close`, { method: 'POST', json: { reason } });
-export const cancelOrder = (id: string) => api<OrderDetail>(`/orders/${id}/cancel`, { method: 'POST' });
+export const createOrder = (dto: OrderFormInput) =>
+  api<OrderDetail>('/orders', { method: 'POST', json: dto });
+export const updateOrder = (id: string, dto: OrderFormInput) =>
+  api<OrderDetail>(`/orders/${id}`, { method: 'PATCH', json: dto });
+export const closeOrder = (id: string, reason: string) =>
+  api<OrderDetail>(`/orders/${id}/close`, { method: 'POST', json: { reason } });
+export const cancelOrder = (id: string) =>
+  api<OrderDetail>(`/orders/${id}/cancel`, { method: 'POST' });
 
 // ───────────────────────────── invoices ─────────────────────────────
 
-export interface InvoiceLineRow { id: string; itemId: string; nameAr: string; nameEn: string; pieces: number; unitPrice?: string; lineTotal?: string }
+export interface InvoiceLineRow {
+  id: string;
+  itemId: string;
+  nameAr: string;
+  nameEn: string;
+  pieces: number;
+  unitPrice?: string;
+  lineTotal?: string;
+}
 export interface InvoiceRow {
   id: string;
   docNo: string;
@@ -72,23 +107,35 @@ export interface InvoiceRow {
 }
 
 export function useInvoices(params: Params) {
-  return useQuery({ queryKey: ['invoices', 'list', params], queryFn: () => api<Paged<InvoiceRow>>(`/invoices${qs(params)}`) });
+  return useQuery({
+    queryKey: ['invoices', 'list', params],
+    queryFn: () => api<Paged<InvoiceRow>>(`/invoices${qs(params)}`),
+  });
 }
 export function useInvoice(id: string | undefined) {
-  return useQuery({ queryKey: ['invoices', 'detail', id], queryFn: () => api<InvoiceRow>(`/invoices/${id}`), enabled: !!id });
+  return useQuery({
+    queryKey: ['invoices', 'detail', id],
+    queryFn: () => api<InvoiceRow>(`/invoices/${id}`),
+    enabled: !!id,
+  });
 }
 export function usePriceSuggestion(itemId: string | undefined, customerId: string | undefined) {
   return useQuery({
     queryKey: ['invoices', 'price-suggestion', itemId, customerId],
-    queryFn: () => api<{ unitPrice: string | null }>(`/invoices/price-suggestion/${itemId}/${customerId}`),
+    queryFn: () =>
+      api<{ unitPrice: string | null }>(`/invoices/price-suggestion/${itemId}/${customerId}`),
     enabled: !!itemId && !!customerId,
   });
 }
-export const createInvoice = (dto: { issueDocumentId: string; lines: { itemId: string; unitPrice: string }[] }) =>
-  api<InvoiceRow>('/invoices', { method: 'POST', json: dto });
-export const cancelInvoice = (id: string, reason: string) => api<InvoiceRow>(`/invoices/${id}/cancel`, { method: 'POST', json: { reason } });
+export const createInvoice = (dto: {
+  issueDocumentId: string;
+  lines: { itemId: string; unitPrice: string }[];
+}) => api<InvoiceRow>('/invoices', { method: 'POST', json: dto });
+export const cancelInvoice = (id: string, reason: string) =>
+  api<InvoiceRow>(`/invoices/${id}/cancel`, { method: 'POST', json: { reason } });
 
-export const markDeliveryNoteSigned = (invoiceId: string) => api(`/invoices/${invoiceId}/delivery-note/sign`, { method: 'POST' });
+export const markDeliveryNoteSigned = (invoiceId: string) =>
+  api(`/invoices/${invoiceId}/delivery-note/sign`, { method: 'POST' });
 
 export async function uploadDeliveryNotePhoto(invoiceId: string, file: File) {
   const form = new FormData();
@@ -116,7 +163,14 @@ export interface PriceListRow {
   createdAt: string;
 }
 export function usePriceList(params: Params) {
-  return useQuery({ queryKey: ['prices', 'list', params], queryFn: () => api<Paged<PriceListRow>>(`/admin/prices${qs(params)}`) });
+  return useQuery({
+    queryKey: ['prices', 'list', params],
+    queryFn: () => api<Paged<PriceListRow>>(`/admin/prices${qs(params)}`),
+  });
 }
-export const setPrice = (dto: { itemId: string; customerType: CustomerType; unitPrice: string; effectiveFrom?: string }) =>
-  api<PriceListRow>('/admin/prices', { method: 'POST', json: dto });
+export const setPrice = (dto: {
+  itemId: string;
+  customerType: CustomerType;
+  unitPrice: string;
+  effectiveFrom?: string;
+}) => api<PriceListRow>('/admin/prices', { method: 'POST', json: dto });

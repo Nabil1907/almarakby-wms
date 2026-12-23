@@ -199,7 +199,7 @@ function TransferDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 </button>
               </>
             )}
-            {(doc.status === 'DRAFT' || doc.status === 'APPROVED') && canSend && (
+            {(doc.status === 'APPROVED' || (doc.status === 'DRAFT' && canApprove)) && canSend && (
               <button
                 type="button"
                 className="ds-btn primary"

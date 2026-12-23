@@ -162,6 +162,7 @@ describe('daily work by role (e2e)', () => {
         'fabric.issue',
         'fabric.return_from_cutting',
         'transfers.create',
+        'transfers.send',
         'transfers.receive',
         'supplier_returns.create',
         'series.view',
@@ -174,6 +175,29 @@ describe('daily work by role (e2e)', () => {
       await get('keeper1', '/series').expect(200);
       await post('keeper1', '/series', { factoryId: world.f1.id }).expect(403);
       await issue('keeper2', await orderReady()).expect(403);
+    });
+
+    it('only the owner reverses a finished issue; whoever issues does not', async () => {
+      const o = await orderReady();
+      const doc = await issue('keeper1', o).expect(201);
+      const path = `/finished/issues/${doc.body.id}/reverse`;
+      for (const who of [
+        'gamal',
+        'sameh',
+        'keeper1',
+        'keeper2',
+        'mgamal',
+        'acct',
+        'mohamed',
+      ] as const)
+        await post(who, path, { reason: 'x' }).expect(403);
+      await post('owner', path, { reason: 'اختبار' }).expect(201);
+      const order = (await get('gamal', `/orders/${o.orderId}`).expect(200)).body;
+      expect(order.status).toBe('OPEN');
+      expect(order.issues[0]).toMatchObject({
+        status: 'REVERSED',
+        docNo: expect.stringMatching(/^F1-D-/),
+      });
     });
 
     it('acct reads invoices, delivery notes and the price list, and changes none of them', async () => {
@@ -304,6 +328,42 @@ describe('daily work by role (e2e)', () => {
       expect((await h.integrity.check()).differences.filter((d) => d.itemId === t.item.id)).toEqual(
         [],
       );
+
+    it('a storekeeper sends from their own warehouse, and only once it is approved', async () => {
+      const [from, to] = [await warehouse('FABRIC', world.f1.id), await warehouse('FABRIC', f2.id)];
+      const item = await world.item('fabric');
+      const rcv = await world.doc();
+      const [roll] = await h.tx(() =>
+        h.engine.receiveRolls({
+          documentId: rcv.id,
+          warehouseId: from.id,
+          itemId: item.id,
+          userId: world.userId,
+          rolls: [{ actualLength: new Decimal(20) }],
+        }),
+      );
+      const id = (
+        await post('keeper1', '/transfers', {
+          factoryId: world.f1.id,
+          warehouseId: from.id,
+          toWarehouseId: to.id,
+          lines: [{ itemId: item.id, rollId: roll.id }],
+        }).expect(201)
+      ).body.id as string;
+      const send = (who: keyof typeof as) => post(who, `/transfers/${id}/send`);
+
+      expect((await send('keeper1').expect(400)).body.code).toBe('NOT_READY_TO_SEND');
+      await post('keeper1', `/transfers/${id}/decide`, { decision: 'APPROVED' }).expect(400);
+      await post('keeper2', `/transfers/${id}/decide`, { decision: 'APPROVED' }).expect(403);
+      // Written while no approval rule was active: nobody approved it, so a storekeeper cannot send it.
+      await h.prisma.document.update({ where: { id }, data: { status: 'DRAFT' } });
+      await send('keeper1').expect(403);
+      await h.prisma.document.update({ where: { id }, data: { status: 'PENDING_APPROVAL' } });
+
+      await post('approver', `/transfers/${id}/decide`, { decision: 'APPROVED' }).expect(200);
+      await send('keeper2').expect(403);
+      expect((await send('keeper1').expect(200)).body.status).toBe('SENT');
+    });
 
     it('48 sent, 46 received: 2 stay in transit, the owner gets one task, and LOST writes them off', async () => {
       const t = await sent('roll', 48);

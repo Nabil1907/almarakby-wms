@@ -106,6 +106,11 @@ export const PERMISSIONS = {
     nameAr: 'صرف بضاعة على أوردر',
     nameEn: 'Issue finished goods against an order',
   },
+  'finished.reverse': {
+    module: 'finished',
+    nameAr: 'عكس إذن صرف بضاعة جاهزة',
+    nameEn: 'Reverse a finished goods issue',
+  },
   'finished.view': {
     module: 'finished',
     nameAr: 'عرض أذون صرف البضاعة الجاهزة',

@@ -6,7 +6,7 @@ const detailInclude = {
   customer: true,
   createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
   lines: { include: { item: { include: { base: true } } }, orderBy: { lineNo: 'asc' as const } },
-  issues: true,
+  issues: { include: { factory: true }, orderBy: { createdAt: 'desc' as const } },
   invoices: true,
 };
 

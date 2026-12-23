@@ -8,6 +8,7 @@ import { applyLang } from '../lib/lang';
 import { PERMISSIONS_QUERY_KEY, SCOPES_QUERY_KEY, type MyPermission } from '../lib/permissions';
 import { FinishedReceiptsRoute } from './finished-receipts';
 import { InvoicesRoute } from './invoices';
+import { OrdersRoute } from './orders';
 import { OrderIssueRoute } from './order-issue';
 import { SeriesRoute } from './series';
 import { TransferNewRoute, TransferReceiveRoute } from './transfer-form';
@@ -288,4 +289,46 @@ it('the item suggestions do not use the class of the phone menu button, hidden o
   show(<TransferNewRoute />, ['transfers.create']);
   fireEvent.focus(screen.getByRole('combobox', { name: 'دوّر على الصنف بالاسم أو الكود' }));
   expect(await screen.findByRole('listbox')).not.toHaveClass('ds-menu');
+});
+
+describe('buttons only for whoever may use them', () => {
+  const order = {
+    id: 'o1',
+    docNo: 'O-26/7',
+    status: 'FULFILLED',
+    createdAt: '2026-12-23T09:00:00Z',
+    customer: ref('c1', 'عميل'),
+    lines: [],
+    invoices: [],
+    issues: [{ id: 'd1', docNo: 'F1-D-26/7', status: 'POSTED', createdAt: '2026-12-23T09:00:00Z' }],
+  };
+  it.each([
+    [['finished.issue'], 0],
+    [['finished.issue', 'finished.reverse'], 1],
+  ])('reversing an issue: %s', async (keys, count) => {
+    server([
+      ['/orders/o1', 200, order],
+      ['/orders', 200, { items: [order], total: 1, page: 1, pageSize: 50 }],
+    ]);
+    show(<OrdersRoute />, keys);
+    fireEvent.click(await screen.findByText('O-26/7'));
+    await screen.findByText('F1-D-26/7');
+    expect(screen.queryAllByText('عكس المستند')).toHaveLength(count);
+  });
+
+  it.each([
+    ['PENDING_APPROVAL', 0],
+    ['DRAFT', 0],
+    ['APPROVED', 1],
+  ])('a storekeeper sending a transfer that is %s', async (status, count) => {
+    const doc = transfer({ status });
+    server([
+      ['/transfers/t1', 200, doc],
+      ['/transfers', 200, [doc]],
+    ]);
+    show(<TransfersRoute />, ['transfers.send']);
+    fireEvent.click(await screen.findByText('F1-T-26/9'));
+    await screen.findByText('قرار الفرق');
+    expect(screen.queryAllByText('إرسال')).toHaveLength(count);
+  });
 });

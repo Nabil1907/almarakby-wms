@@ -5,6 +5,7 @@ import { GlobalNumberingService } from '../documents/numbering/global-numbering.
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
+import { docNoOf } from '../stock/stock-view';
 import { AccessService } from '../rbac/access.service';
 import type {
   CloseOrderDto,
@@ -98,17 +99,16 @@ export class OrdersService {
       : await this.access.visible(['finished.issue']);
     return (order: SalesOrderDetail) => ({
       ...order,
+      issues: order.issues
+        .filter(
+          (d) =>
+            seen === 'ALL' ||
+            seen.factoryIds.includes(d.factoryId) ||
+            (!!d.warehouseId && seen.warehouseIds.includes(d.warehouseId)),
+        )
+        .map((d) => ({ ...d, docNo: docNoOf(d) })),
       docNo: formatGlobalDocNo('O', order.year, order.number),
-      ...(seen === 'ALL'
-        ? {}
-        : {
-            invoices: [],
-            issues: order.issues.filter(
-              (d) =>
-                seen.factoryIds.includes(d.factoryId) ||
-                (!!d.warehouseId && seen.warehouseIds.includes(d.warehouseId)),
-            ),
-          }),
+      ...(seen === 'ALL' ? {} : { invoices: [] }),
     });
   }
 

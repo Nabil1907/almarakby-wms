@@ -293,11 +293,11 @@ export class FinishedIssueService {
     });
   }
 
-  /** Refused once an invoice exists for this issue — only the owner (finished.issue) can reverse. */
+  /** Refused once an invoice exists for this issue — and only the owner (finished.reverse) can reverse. */
   async reverse(id: string, reason: string) {
     const userId = this.ctx.requireUserId();
     const doc = await this.load(id);
-    await this.access.require('finished.issue', {
+    await this.access.require('finished.reverse', {
       factoryId: doc.factoryId,
       warehouseId: doc.warehouseId ?? undefined,
     });

@@ -108,7 +108,7 @@ export function OrderIssueRoute() {
       });
       // Otherwise the order still looks open, and could be issued twice.
       await Promise.all(
-        ['orders', 'finished-issues', 'tasks'].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+        ['orders', 'finished-issues', 'me'].map((k) => qc.invalidateQueries({ queryKey: [k] })),
       );
       notifyOk(m().newIssue);
       navigate(`/orders`);

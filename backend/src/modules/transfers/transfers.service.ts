@@ -202,7 +202,10 @@ export class TransfersService {
     });
   }
 
-  /** Moves the stock to transit — only once the transfer is DRAFT (no rule applied) or APPROVED. */
+  /**
+   * Moves the stock to transit, once the transfer is approved. A DRAFT (no approval rule was active when
+   * it was written) was approved by nobody, so only somebody who may approve can send it.
+   */
   async send(id: string) {
     const userId = this.ctx.requireUserId();
     const doc = await this.load(id);
@@ -217,6 +220,8 @@ export class TransfersService {
         { status: doc.status },
         'The document is not ready to send',
       );
+    if (doc.status === 'DRAFT')
+      await this.access.require('transfers.approve', { factoryId: doc.factoryId });
     return this.tx.run(async () => {
       const rollIds = doc.lines.flatMap((l) =>
         l.rolls.map((r) => r.rollId).filter((x): x is string => !!x),

@@ -13,7 +13,7 @@ import { PageHeader } from '../components/page-header';
 import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
-import { useFinishedItems } from '../lib/finished';
+import { reverseFinishedIssue, useFinishedItems } from '../lib/finished';
 import { formatDateTime } from '../lib/format';
 import { useCustomers } from '../lib/master-data';
 import { useItemName, useName } from '../lib/name';
@@ -143,6 +143,8 @@ function OrderDrawer({
   const [reason, setReason] = useState('');
   const canClose = usePermission('orders.close');
   const canIssue = usePermission('finished.issue');
+  const canReverse = usePermission('finished.reverse');
+  const [reversing, setReversing] = useState<string | null>(null);
 
   if (!o) return <DrawerPending onClose={onClose} error={error} />;
 
@@ -244,7 +246,77 @@ function OrderDrawer({
             </tbody>
           </table>
         </div>
+        {o.issues.length > 0 && (
+          <div className="ds-tbl short" style={{ marginTop: 10 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>{S.ds.cols.doc}</th>
+                  <th>{S.ds.cols.date}</th>
+                  <th>{S.ds.cols.status}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {o.issues.map((d) => (
+                  <tr key={d.id}>
+                    <td>
+                      <b>
+                        <Ltr>{d.docNo}</Ltr>
+                      </b>
+                    </td>
+                    <td>{formatDateTime(d.createdAt)}</td>
+                    <td>
+                      <StatusChip type="FINISHED_ISSUE" status={d.status} />
+                    </td>
+                    <td>
+                      {canReverse && d.status === 'POSTED' && (
+                        <button
+                          type="button"
+                          className="ds-btn sm danger"
+                          onClick={() => setReversing(d.id)}
+                        >
+                          {S.ds.rc.reverse}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </SideDrawer>
+      <ConfirmDialog
+        open={!!reversing}
+        onClose={() => setReversing(null)}
+        title={S.ds.rc.reverse}
+        message={
+          <textarea
+            className="ds-input"
+            rows={3}
+            value={reason}
+            placeholder={m().reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        }
+        confirmLabel={S.ds.rc.reverse}
+        onConfirm={async () => {
+          try {
+            await reverseFinishedIssue(reversing!, reason);
+            notifyOk(S.ds.rc.reverse);
+            setReason('');
+            setReversing(null);
+            await Promise.all(
+              ['orders', 'finished-issues', 'stock', 'me'].map((k) =>
+                qc.invalidateQueries({ queryKey: [k] }),
+              ),
+            );
+          } catch (e) {
+            notifyError(e);
+          }
+        }}
+      />
       <ConfirmDialog
         open={closing}
         onClose={() => setClosing(false)}
