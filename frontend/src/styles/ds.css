@@ -1286,6 +1286,19 @@
   font: inherit;
   color: var(--ink);
 }
+.ds-notif-all {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  text-align: end;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
 .ds-notif-row:hover {
   background: var(--hover);
 }

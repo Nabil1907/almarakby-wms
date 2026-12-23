@@ -590,16 +590,16 @@ export class ReceiptsService {
         await this.notifications.notify(deciders, {
           type: 'receipt.shortage',
           documentId: doc.id,
-          titleAr: 'عجز في استلام',
-          titleEn: 'Receipt shortage',
+          titleAr: `عجز في الاستلام ${docNoOf(doc) ?? ''}`,
+          titleEn: `Shortage in receipt ${docNoOf(doc) ?? ''}`,
         });
       }
     }
     await this.notifications.notify([doc.createdById], {
       type: 'receipt.confirmed',
       documentId: doc.id,
-      titleAr: 'اتأكد',
-      titleEn: 'Confirmed',
+      titleAr: `الاستلام ${docNoOf(doc) ?? ''} اتأكد`,
+      titleEn: `Receipt ${docNoOf(doc) ?? ''} was confirmed`,
     });
     return posted;
   }
@@ -649,8 +649,8 @@ export class ReceiptsService {
       await this.notifications.notify([doc.createdById], {
         type: 'receipt.returned',
         documentId: id,
-        titleAr: 'تم إرجاع الاستلام',
-        titleEn: 'Receipt returned',
+        titleAr: `الاستلام ${docNoOf(doc) ?? ''} رجعلك: ${dto.reason}`,
+        titleEn: `Receipt ${docNoOf(doc) ?? ''} came back to you: ${dto.reason}`,
       });
       return after;
     });
@@ -682,6 +682,13 @@ export class ReceiptsService {
         approvalId: approval.id,
         decision: 'APPROVED',
         reason: dto.claimNote ?? null,
+        tellCreator: false,
+      });
+      await this.notifications.notify([doc.createdById], {
+        type: 'result.receipt',
+        documentId: id,
+        titleAr: `اتاخد قرار في عجز الاستلام ${docNoOf(doc) ?? ''}`,
+        titleEn: `The shortage of receipt ${docNoOf(doc) ?? ''} was decided`,
       });
       await this.receipts.createShortageDecision({
         documentId: id,

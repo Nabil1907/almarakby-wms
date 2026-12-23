@@ -23,6 +23,7 @@ import {
   type FinishedReceiptRow,
 } from '../lib/finished';
 import { formatDateTime, formatQty } from '../lib/format';
+import { useOpenDoc } from '../lib/open-doc';
 import { joinList } from '../lib/lang';
 import { useTree } from '../lib/master-data';
 import { useItemName, useName } from '../lib/name';
@@ -35,7 +36,7 @@ export function FinishedReceiptsRoute() {
   const f = useUrlFilters();
   const name = useName();
   const { data: tree } = useTree('true');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useOpenDoc();
   const [creating, setCreating] = useState(false);
   const page = Number(f.get('page') || 1);
   const { data, isLoading, error } = useFinishedReceipts({

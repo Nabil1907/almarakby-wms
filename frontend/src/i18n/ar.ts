@@ -339,6 +339,7 @@ export const ar = {
     perms: 'الصلاحية',
     notifications: 'الإشعارات',
     noNotifications: 'مفيش إشعارات',
+    markAllRead: 'علّم الكل مقروء',
     rc: {
       reverse: 'عكس المستند',
       reverseReasonPrompt: 'اكتب سبب عكس المستند:',

@@ -4,21 +4,7 @@ import { PermissionService } from '../rbac/permission.service';
 import { docNoOf } from '../stock/stock-view';
 import type { TaskItem, TaskProvider } from '../tasks/task.types';
 import { ApprovalRepository } from './approval.repository';
-
-const DOC_TYPE_LABELS: Record<string, { ar: string; en: string }> = {
-  TRANSFER: { ar: 'تحويل', en: 'Transfer' },
-  COUNT: { ar: 'جرد', en: 'Count' },
-  OUTWORK: { ar: 'تشغيل خارجي', en: 'Outwork' },
-  CUSTOMER_RETURN: { ar: 'مرتجع عميل', en: 'Customer return' },
-  SUPPLIER_RETURN: { ar: 'مرتجع مورد', en: 'Supplier return' },
-  SCRAP: { ar: 'إذن هالك', en: 'Scrap' },
-  OPENING_BALANCE: { ar: 'رصيد افتتاحي', en: 'Opening balance' },
-  FINISHED_RECEIPT: { ar: 'إذن استلام منتج تام', en: 'Finished receipt' },
-  FINISHED_ISSUE: { ar: 'إذن صرف منتج تام', en: 'Finished issue' },
-  RECLASSIFICATION: { ar: 'إعادة تصنيف', en: 'Reclassification' },
-  FABRIC_ISSUE: { ar: 'إذن صرف قماش', en: 'Fabric issue' },
-  CUTTING_RETURN: { ar: 'رجوع بواقي من القص', en: 'Cutting return' },
-};
+import { docTypeLabel } from './doc-type-labels';
 
 /**
  * Every module's "waiting for approval" items in one place: every `ApprovalRule` writes a
@@ -50,10 +36,7 @@ export class ApprovalTaskProvider implements TaskProvider {
       // A receipt's approval is its shortage, which ReceiptsTaskProvider already lists.
       if (a.document.type === 'RECEIPT') continue;
       if (!canActOn(a.rule.requiredPermission, a.document.factoryId)) continue;
-      const label = DOC_TYPE_LABELS[a.document.type] ?? {
-        ar: a.document.type,
-        en: a.document.type,
-      };
+      const label = docTypeLabel(a.document.type);
       items.push({
         type: `approval.${a.document.type.toLowerCase()}`,
         documentId: a.documentId,

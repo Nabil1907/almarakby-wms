@@ -13,6 +13,7 @@ import { AuditService } from '../audit/audit.service';
 import { DocumentPdfService } from '../documents/document-pdf.service';
 import { NumberingService } from '../documents/numbering/numbering.service';
 import { parseCopies } from '../documents/print-copies';
+import { NotificationService } from '../notifications/notification.service';
 import { AccessService } from '../rbac/access.service';
 import { SettingsService } from '../settings/settings.service';
 import { InStoreService } from '../stock/in-store.service';
@@ -68,7 +69,20 @@ export class TransfersService {
     private readonly documentPdf: DocumentPdfService,
     private readonly settings: SettingsService,
     private readonly inStore: InStoreService,
+    private readonly notifications: NotificationService,
   ) {}
+
+  /** What became of a transfer, to whoever asked for it (not when they did it themselves). */
+  private async tellCreator(doc: TransferDetail, what: string, titleAr: string, titleEn: string) {
+    if (doc.createdById === this.ctx.requireUserId()) return;
+    const no = docNoOf(doc) ?? '';
+    await this.notifications.notify([doc.createdById], {
+      type: `transfer.${what}`,
+      documentId: doc.id,
+      titleAr: `التحويل ${no} ${titleAr}`,
+      titleEn: `Transfer ${no} ${titleEn}`,
+    });
+  }
 
   async list(q: { factoryId?: string; warehouseId?: string; status?: string }) {
     const seen = await this.access.visible(TRANSFER_KEYS, q.factoryId);
@@ -199,6 +213,13 @@ export class TransfersService {
         before: { status: doc.status },
         after: { status: after.status, reason: reason ?? null },
       });
+      const why = reason ? `: ${reason}` : '';
+      await this.tellCreator(
+        doc,
+        'refused',
+        `اترفض قبل ما يتبعت${why}`,
+        `was refused before it was sent${why}`,
+      );
       return this.full(doc.id);
     });
   }
@@ -371,6 +392,9 @@ export class TransfersService {
           missing: result.missingRolls.length,
         },
       });
+      await (open.length > 0
+        ? this.tellCreator(doc, 'received', 'وصل ناقص', 'arrived short')
+        : this.tellCreator(doc, 'received', 'وصل كامل', 'arrived in full'));
       return this.full(id);
     });
   }
@@ -443,6 +467,12 @@ export class TransfersService {
           lines: lines.map((l) => ({ lineId: l.id, missing: outstandingOf(l).toString() })),
         },
       });
+      await this.tellCreator(
+        doc,
+        'resolved',
+        'اتاخد قرار في الناقص منه',
+        'has a decision on what is missing',
+      );
       return this.full(id);
     });
   }

@@ -1426,9 +1426,12 @@ model Notification {
   sentAt    DateTime?           @map("sent_at") @db.Timestamptz(6)
   readAt    DateTime?           @map("read_at") @db.Timestamptz(6)
   createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Set for a waiting task, so the same one is never announced twice.
+  dedupeKey String?             @map("dedupe_key")
 
   user User @relation(fields: [userId], references: [id])
 
+  @@unique([userId, dedupeKey])
   @@index([userId, readAt])
   @@index([channel, sentAt])
   @@map("notifications")

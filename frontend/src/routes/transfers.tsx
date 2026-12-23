@@ -14,6 +14,7 @@ import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
 import { formatDateTime, formatQty } from '../lib/format';
+import { useOpenDoc } from '../lib/open-doc';
 import { useTree } from '../lib/master-data';
 import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName, type Named } from '../lib/name';
@@ -54,7 +55,7 @@ export function TransfersRoute() {
   const navigate = useNavigate();
   const name = useName();
   const { data: tree } = useTree('true');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useOpenDoc();
   const { data, isLoading, error } = useTransfers({
     factoryId: f.get('factoryId'),
     warehouseId: f.get('warehouseId'),

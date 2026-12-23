@@ -37,6 +37,10 @@ export class NotificationService {
     return this.notifications.findInAppOfUser(userId, unreadOnly);
   }
 
+  async markAllRead(userId: string) {
+    return { read: await this.notifications.markAllRead(userId) };
+  }
+
   async markRead(userId: string, id: string) {
     const row = await this.notifications.findById(id);
     if (!row || row.userId !== userId)

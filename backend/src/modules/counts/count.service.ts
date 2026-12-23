@@ -636,6 +636,7 @@ export class CountService {
         approvalId: approval.id,
         decision: 'REJECTED',
         reason: dto.reason,
+        tellCreator: false,
       });
       const again = { lines: new Set<string>(), rolls: new Set<string>() };
       for (const l of doc.lines.filter(lineDiffers)) {

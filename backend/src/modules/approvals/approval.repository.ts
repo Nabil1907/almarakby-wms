@@ -27,7 +27,10 @@ export class ApprovalRepository extends BaseRepository {
   }
 
   findWithDocument(id: string) {
-    return this.db.approval.findUnique({ where: { id }, include: { rule: true, document: true } });
+    return this.db.approval.findUnique({
+      where: { id },
+      include: { rule: true, document: { include: { factory: true } } },
+    });
   }
 
   findPendingOfDocument(documentId: string) {

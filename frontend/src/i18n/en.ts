@@ -342,6 +342,7 @@ export const en: Dict = {
     perms: 'Permission',
     notifications: 'Notifications',
     noNotifications: 'No notifications',
+    markAllRead: 'Mark all as read',
     rc: {
       reverse: 'Reverse the document',
       reverseReasonPrompt: 'Give a reason for reversing this document:',

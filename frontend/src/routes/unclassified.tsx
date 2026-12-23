@@ -11,6 +11,7 @@ import { ItemPicker } from '../components/pickers';
 import { SideDrawer } from '../components/side-drawer';
 import { S } from '../i18n';
 import { createPaper, paperTotal, usePapers, useUnclassified, type Paper } from '../lib/fabric';
+import { useOpenDoc } from '../lib/open-doc';
 import { formatNumber, formatQty } from '../lib/format';
 import { ownerLabel } from '../lib/item-owner';
 import { useTree, type ItemRow } from '../lib/master-data';
@@ -244,7 +245,7 @@ function Classify({
 }
 
 function Requests() {
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useOpenDoc();
   const { data, isLoading, error } = usePapers('reclassifications', {});
   const cols = usePaperCols<Paper>('RECLASSIFICATION', [
     {
