@@ -7,7 +7,10 @@ const ROUTE_FOR_TYPE: Record<string, string> = {
   'receipt.returned': '/receipts',
   'receipt.shortage': '/receipts',
   'approval.transfer': '/transfers',
+  'transfer.send': '/transfers',
+  'transfer.receive': '/transfers',
   'transfer.difference': '/transfers',
+  'receipt.price': '/pricing',
   'finished_issue.invoice': '/invoices?tab=waiting',
   'approval.finished_receipt': '/finished/receipts',
   'approval.finished_issue': '/orders',
@@ -26,6 +29,7 @@ export const taskTitle = (t: MyTask, lang = getLang()) => (lang === 'en' ? t.tit
 const NAV_KEY: Record<string, string> = {
   '/receipts': 'receipts',
   '/transfers': 'transfers',
+  '/pricing': 'pricing',
   '/invoices': 'invoices',
   '/finished/receipts': 'finishedReceipts',
   '/orders': 'orders',

@@ -110,6 +110,13 @@ describe('receipt pricing (e2e)', () => {
     expect(await balance(r, r.wh.id)).toMatchObject({ value: '0.00', valueComplete: false });
     const unpriced = await unpricedItems();
     expect(unpriced).toBeGreaterThanOrEqual(2);
+    const task = async (who: keyof typeof as) =>
+      (
+        (await get(who, '/me/tasks').expect(200)).body as { type: string; documentId: string }[]
+      ).some((t) => t.type === 'receipt.price' && t.documentId === r.id);
+    expect(await task('mohamed')).toBe(true);
+    for (const who of ['owner', 'gamal', 'keeper1', 'acct', 'mgamal'] as const)
+      expect(await task(who)).toBe(false);
 
     const done = await post('mohamed', `/pricing/receipts/${r.id}`, prices(r)).expect(200);
     // 288 for a gross of 144 is 2 a button.
@@ -119,6 +126,7 @@ describe('receipt pricing (e2e)', () => {
     ]);
     expect(await balance(r, r.wh.id)).toMatchObject({ value: '288.00', valueComplete: true });
     expect(await unpricedItems()).toBe(unpriced - 2);
+    expect(await task('mohamed')).toBe(false);
     expect((await get('owner', `/rolls/${r.roll.id}`)).body.unitCostEgp).toBe('120.50');
     expect(ids(await get('owner', '/pricing/receipts?state=waiting'))).not.toContain(r.id);
     expect(ids(await get('owner', '/pricing/receipts?state=priced'))).toContain(r.id);

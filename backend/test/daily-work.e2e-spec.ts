@@ -300,6 +300,12 @@ describe('daily work by role (e2e)', () => {
       }).expect(201);
       const id = created.body.id as string;
       await post('approver', `/transfers/${id}/decide`, { decision: 'APPROVED' }).expect(200);
+      const waiting = async (who: keyof typeof as) =>
+        ((await get(who, '/me/tasks').expect(200)).body as { type: string; documentId: string }[])
+          .filter((x) => x.documentId === id)
+          .map((x) => x.type);
+      expect(await waiting('keeper1')).toEqual(['transfer.send']);
+      expect(await waiting('keeper2')).toEqual([]);
       await post('gamal', `/transfers/${id}/send`).expect(200);
       return { id, from, to, item, rollId: rollId! };
     }
@@ -310,8 +316,8 @@ describe('daily work by role (e2e)', () => {
       });
     const decide = (t: Sent, decision: string) =>
       post('owner', `/transfers/${t.id}/resolve`, { decision, reason: 'قرار اختبار' });
-    const tasks = async (t: Sent) =>
-      ((await get('owner', '/me/tasks').expect(200)).body as { type: string; documentId: string }[])
+    const tasks = async (t: Sent, who: keyof typeof as = 'owner') =>
+      ((await get(who, '/me/tasks').expect(200)).body as { type: string; documentId: string }[])
         .filter((x) => x.documentId === t.id)
         .map((x) => x.type);
     const balance = async (t: Sent, warehouseId: string) =>
@@ -414,6 +420,9 @@ describe('daily work by role (e2e)', () => {
 
     it('48 sent, 46 received: 2 stay in transit, the owner gets one task, and LOST writes them off', async () => {
       const t = await sent('roll', 48);
+      expect(await tasks(t, 'keeper2')).toEqual(['transfer.receive']);
+      expect(await tasks(t, 'keeper1')).toEqual([]);
+      expect(await tasks(t)).toEqual([]);
       await get('keeper2', `/transfers/${t.id}`).expect(200);
       const list = await get('keeper2', '/transfers').expect(200);
       expect(list.body.map((d: { id: string }) => d.id)).toContain(t.id);
@@ -425,6 +434,7 @@ describe('daily work by role (e2e)', () => {
       expect(await balance(t, t.to.id)).toBe(46);
       expect(await written(t)).toEqual([]);
       expect(await tasks(t)).toEqual(['transfer.difference']);
+      expect(await tasks(t, 'keeper2')).toEqual([]);
       await clean(t);
 
       await post('keeper2', `/transfers/${t.id}/resolve`, { decision: 'LOST' }).expect(403);

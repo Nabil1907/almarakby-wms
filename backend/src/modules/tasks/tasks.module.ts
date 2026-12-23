@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ApprovalTaskProvider } from '../approvals/approval-task.provider';
+import { CostingModule } from '../costing/costing.module';
+import { PricingTaskProvider } from '../costing/pricing-task.provider';
 import { FinishedModule } from '../finished/finished.module';
 import { FinishedIssueTaskProvider } from '../finished/finished-issue-task.provider';
 import { ReceiptsModule } from '../receipts/receipts.module';
@@ -17,7 +19,7 @@ import { TASK_PROVIDERS } from './task.types';
  * shared `Approval` table) and covers every document type's pending approval, not just one module's.
  */
 @Module({
-  imports: [ReceiptsModule, FinishedModule, TransfersModule],
+  imports: [ReceiptsModule, FinishedModule, TransfersModule, CostingModule],
   controllers: [TasksController],
   providers: [
     TaskService,
@@ -28,12 +30,14 @@ import { TASK_PROVIDERS } from './task.types';
         finishedIssue: FinishedIssueTaskProvider,
         transfers: TransferTaskProvider,
         approvals: ApprovalTaskProvider,
-      ) => [receipts, finishedIssue, transfers, approvals],
+        pricing: PricingTaskProvider,
+      ) => [receipts, finishedIssue, transfers, approvals, pricing],
       inject: [
         ReceiptsTaskProvider,
         FinishedIssueTaskProvider,
         TransferTaskProvider,
         ApprovalTaskProvider,
+        PricingTaskProvider,
       ],
     },
   ],

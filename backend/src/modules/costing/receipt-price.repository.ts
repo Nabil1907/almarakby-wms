@@ -55,6 +55,13 @@ export class ReceiptPriceRepository extends BaseRepository {
     return { items, total };
   }
 
+  findUnpriced(seen: VisibleScope) {
+    return this.db.document.findMany({
+      where: { AND: [priceable, documentsIn(seen), { receiptPrice: { is: null } }] },
+      include: { factory: true },
+    });
+  }
+
   findPriceable(id: string): Promise<PriceableReceipt | null> {
     return this.db.document.findFirst({ where: { ...priceable, id }, include });
   }

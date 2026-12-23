@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { BaseRepository } from '../../prisma/base.repository';
-import type { VisibleScope } from '../rbac/visible-scope';
+import { documentsIn, type VisibleScope } from '../rbac/visible-scope';
 
 const detailInclude = {
   factory: true,
@@ -70,6 +70,33 @@ export class TransferRepository extends BaseRepository {
       include: detailInclude,
       orderBy: { createdAt: 'desc' },
       take: 50,
+    });
+  }
+
+  /** Approved, and still in the source store. */
+  findToSend(seen: VisibleScope) {
+    return this.db.document.findMany({
+      where: { AND: [{ type: 'TRANSFER', status: 'APPROVED' }, documentsIn(seen)] },
+      include: { factory: true },
+    });
+  }
+
+  /** On the way to a store of the scope. */
+  findToReceive(seen: VisibleScope) {
+    return this.db.document.findMany({
+      where: {
+        type: 'TRANSFER',
+        status: 'SENT',
+        ...(seen === 'ALL'
+          ? {}
+          : {
+              OR: [
+                { toWarehouse: { factoryId: { in: seen.factoryIds } } },
+                { toWarehouseId: { in: seen.warehouseIds } },
+              ],
+            }),
+      },
+      include: { factory: true, toWarehouse: { select: { factoryId: true } } },
     });
   }
 
