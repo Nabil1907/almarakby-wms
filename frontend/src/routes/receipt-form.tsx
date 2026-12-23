@@ -159,12 +159,12 @@ export function ReceiptFormRoute() {
     ),
   });
 
-  const save = async () => {
+  const save = async (submitting = false) => {
     try {
       const saved = existing
         ? await updateReceipt(existing.id, toDto())
         : await createReceipt(toDto());
-      notifyOk(m().saveReceipt);
+      if (!submitting) notifyOk(S.fab.m.saved);
       await qc.invalidateQueries({ queryKey: ['receipts'] });
       navigate(`/receipts/${saved.id}/edit`, { replace: true });
       return saved;
@@ -174,7 +174,7 @@ export function ReceiptFormRoute() {
     }
   };
   const saveAndSubmit = async () => {
-    const saved = await save();
+    const saved = await save(true);
     if (!saved) return;
     try {
       await submitReceipt(saved.id);
@@ -239,7 +239,7 @@ export function ReceiptFormRoute() {
               </Field>
             )}
             <div className="ds-three">
-              <Field label={S.fab.m.paperNo}>
+              <Field label={S.ds.m.paperSerialNo}>
                 <input
                   className="ds-input"
                   dir="ltr"

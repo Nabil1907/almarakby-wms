@@ -136,7 +136,7 @@ describe('receipt form: live unit conversion', () => {
     expect(await screen.findByText('20 جروس = 2,880 قطعة')).toBeInTheDocument();
 
     // The server refuses a receipt without the paper book's number, so the form has to ask for it and send it.
-    fireEvent.change(screen.getByLabelText('رقم الدفتر'), { target: { value: '1207' } });
+    fireEvent.change(screen.getByLabelText(/رقم الدفتر/), { target: { value: '1207' } });
     fireEvent.change(screen.getAllByLabelText(/بعد القياس|الفعلي|القياس|جروس/).at(-1)!, {
       target: { value: '20' },
     });
@@ -190,6 +190,7 @@ describe('receipts drawer: actions follow status and permission', () => {
       vi.fn(async (url: string) => {
         const p = url.replace('http://localhost:3000', '');
         if (p === '/receipts/r1') return json(200, doc(status));
+        if (p.startsWith('/me/permissions')) return json(200, perm('receipts.create'));
         if (p.startsWith('/receipts'))
           return json(200, { items: [doc(status)], total: 1, page: 1, pageSize: 50 });
         if (p.startsWith('/structure/tree')) return json(200, { factories: [] });
@@ -224,6 +225,27 @@ describe('receipts drawer: actions follow status and permission', () => {
     expect(await screen.findByText('قبول الفرق')).toBeInTheDocument();
     expect(screen.getByText('مطالبة المورد بالفرق')).toBeInTheDocument();
     expect(screen.queryByText('أكّد الاستلام ودخّله المخزن')).toBeNull();
+  });
+
+  it('whoever wrote a draft or a sent back receipt can go on with it; nobody else', async () => {
+    for (const [status, userId, can] of [
+      ['DRAFT', 'u1', true],
+      ['RETURNED', 'u1', true],
+      ['DRAFT', 'u2', false],
+      ['POSTED', 'u1', false],
+    ] as const) {
+      stub(status);
+      vi.mocked(fetch).mockResolvedValueOnce(json(200, { id: userId }));
+      await authStore.loadUser();
+      const { unmount } = render(wrap(<ReceiptsRoute />, perm('receipts.create')));
+      await openDrawer();
+      // Once in the list and once in the drawer.
+      await waitFor(() => expect(screen.getAllByText('INV-1')).toHaveLength(2));
+      expect(!!screen.queryByRole('button', { name: 'تعديل' })).toBe(can);
+      unmount();
+      vi.unstubAllGlobals();
+    }
+    authStore.clear();
   });
 
   it('no action buttons on a POSTED receipt without receipts.reverse', async () => {

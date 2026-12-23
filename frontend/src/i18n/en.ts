@@ -492,6 +492,7 @@ export const en: Dict = {
       reason: 'Reason',
       order: 'Order number',
       containerNo: 'Container number',
+      paperSerialNo: 'Paper serial number (book no.)',
       requestedBy: 'Requested by',
       requestedByLabel: 'Requested',
       lot: 'Lot',

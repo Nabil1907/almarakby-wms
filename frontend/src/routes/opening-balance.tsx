@@ -27,6 +27,7 @@ import {
   type RefName,
 } from '../lib/stock';
 import type { Named } from '../lib/name';
+import { useWarehouse } from '../lib/warehouses';
 
 const t = () => S.stk.ob;
 const KINDS = ['FABRIC', 'ACCESSORY', 'WIP', 'FINISHED', 'SHOWROOM'];
@@ -148,6 +149,8 @@ export function OpeningBalanceRoute() {
     },
   });
   const [live, setLive] = useState('');
+  const warehouse = useWarehouse(warehouseId);
+  const liveFrom = warehouse?.liveFrom;
   const setLiveFrom = useMutation({
     mutationFn: (v: string | null) =>
       api(`/warehouses/${warehouseId}/live-from`, {
@@ -236,47 +239,51 @@ export function OpeningBalanceRoute() {
           <WarehousePicker
             label={t().pickWarehouse}
             placeholder=""
-            kind={KINDS}
+            // Customers' fabric has no opening balance, it is received in their name; its start date is set here.
+            kind={canPost ? [...KINDS, 'CUSTOMER_MATERIAL'] : KINDS}
             value={warehouseId}
             onChange={(id) => {
               f.set('warehouseId', id);
               setErrors(null);
+              setLive('');
             }}
           />
-          <div className="ds-row" style={{ alignItems: 'flex-end' }}>
-            <button
-              type="button"
-              className="ds-btn"
-              disabled={!warehouseId}
-              onClick={async () =>
-                openBlob(
-                  await fetchBlob(`/opening-balance/template?warehouseId=${warehouseId}`),
-                  'opening-balance-template.xlsx',
-                )
-              }
-            >
-              {t().template}
-            </button>
-            <input
-              ref={file}
-              type="file"
-              hidden
-              accept=".xlsx"
-              onChange={(e) => {
-                const x = e.target.files?.[0];
-                if (x) upload.mutate(x);
-                e.target.value = '';
-              }}
-            />
-            <button
-              type="button"
-              className="ds-btn primary"
-              disabled={!warehouseId || upload.isPending}
-              onClick={() => file.current?.click()}
-            >
-              {t().upload}
-            </button>
-          </div>
+          {warehouse?.kind !== 'CUSTOMER_MATERIAL' && (
+            <div className="ds-row" style={{ alignItems: 'flex-end' }}>
+              <button
+                type="button"
+                className="ds-btn"
+                disabled={!warehouseId}
+                onClick={async () =>
+                  openBlob(
+                    await fetchBlob(`/opening-balance/template?warehouseId=${warehouseId}`),
+                    'opening-balance-template.xlsx',
+                  )
+                }
+              >
+                {t().template}
+              </button>
+              <input
+                ref={file}
+                type="file"
+                hidden
+                accept=".xlsx"
+                onChange={(e) => {
+                  const x = e.target.files?.[0];
+                  if (x) upload.mutate(x);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                className="ds-btn primary"
+                disabled={!warehouseId || upload.isPending}
+                onClick={() => file.current?.click()}
+              >
+                {t().upload}
+              </button>
+            </div>
+          )}
         </div>
         {canPost && warehouseId && (
           <div className="ds-row" style={{ marginTop: 12, alignItems: 'flex-end' }}>
@@ -285,7 +292,7 @@ export function OpeningBalanceRoute() {
                 className="ds-input"
                 type="date"
                 dir="ltr"
-                value={live || (d?.warehouse.liveFrom ? d.warehouse.liveFrom.slice(0, 10) : '')}
+                value={live || (liveFrom ? new Date(liveFrom).toLocaleDateString('en-CA') : '')}
                 onChange={(e) => setLive(e.target.value)}
               />
             </Field>
@@ -308,9 +315,7 @@ export function OpeningBalanceRoute() {
             >
               {t().clearLive}
             </button>
-            <span className="ds-muted">
-              {d?.warehouse.liveFrom ? formatDate(d.warehouse.liveFrom) : t().notLive}
-            </span>
+            <span className="ds-muted">{liveFrom ? formatDate(liveFrom) : t().notLive}</span>
           </div>
         )}
       </section>

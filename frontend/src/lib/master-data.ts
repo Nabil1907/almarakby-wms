@@ -103,6 +103,8 @@ export interface TreeWarehouse {
   isActive: boolean;
   /** Holds goods that cannot be sold as they are. */
   isDamaged?: boolean;
+  /** From this day it takes everyday documents; null: not started yet. */
+  liveFrom?: string | null;
   factoryId: string;
   locations: TreeLocation[];
 }
