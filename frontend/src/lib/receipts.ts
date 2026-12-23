@@ -48,6 +48,8 @@ export interface ReceiptRow {
   customer: RefName | null;
   supplierInvoiceNo: string | null;
   containerNo: string | null;
+  /** The number printed in the factory's paper book; a setting makes it required. */
+  paperSerialNo: string | null;
   notes: string | null;
   createdAt: string;
   createdById: string;
@@ -86,6 +88,7 @@ export interface ReceiptFormInput {
   customerFabricOrderId?: string | null;
   supplierInvoiceNo?: string | null;
   containerNo?: string | null;
+  paperSerialNo?: string | null;
   notes?: string | null;
   lines?: ReceiptLineInput[];
 }
