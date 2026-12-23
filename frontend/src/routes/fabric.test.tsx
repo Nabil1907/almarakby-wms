@@ -398,3 +398,15 @@ it('every kind of stock movement has a name people can read', () => {
   for (const t of ['RECLASSIFY_IN', 'RECLASSIFY_OUT', 'ISSUE_TO_WIP', 'RETURN_OUT'])
     expect(moveTypeLabel(t)).not.toBe(t);
 });
+
+it('pieces above the plan are explained as "other", never as waste', async () => {
+  const row = { itemId: 'i1', item: ITEM, planned: 0, received: 5, unexplained: -5, explained: [] };
+  server([
+    ['/series/s1', { ...SERIES, reconciliation: [row], fabric: [] }],
+    ['/series', [SERIES]],
+  ]);
+  show(<SeriesRoute />, ['series.reconcile']);
+  fireEvent.click(await screen.findByText('W7'));
+  fireEvent.click(await screen.findByRole('button', { name: 'سجّل فرق' }));
+  expect(within(screen.getByLabelText('السبب')).getAllByRole('option')).toHaveLength(1);
+});

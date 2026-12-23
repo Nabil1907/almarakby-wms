@@ -177,14 +177,16 @@ export class SeriesService {
           .filter((v) => v.itemId === itemId && v.reason === reason)
           .reduce((s, v) => s + Number(v.qty), 0);
       const diff = planned - received;
-      const settled = sumOf('CUTTING_WASTE') + sumOf('PRODUCTION_WASTE') + sumOf('OTHER');
+      const gap = diff - sumOf('CUTTING_WASTE') - sumOf('PRODUCTION_WASTE');
+      // Waste explains missing pieces only; "other" explains a gap either way, also pieces above the plan.
+      const left = Math.sign(gap) * Math.max(0, Math.abs(gap) - sumOf('OTHER'));
       // "Still in production" covers only what is still missing: it ends when the pieces arrive.
-      const still = Math.min(sumOf('STILL_IN_PRODUCTION'), Math.max(0, diff - settled));
+      const still = Math.min(sumOf('STILL_IN_PRODUCTION'), Math.max(0, left));
       return {
         itemId,
         planned,
         received,
-        unexplained: diff - settled - still,
+        unexplained: left - still || 0, // never -0
         explained: VARIANCE_REASONS.map((reason) => ({
           reason,
           qty: reason === 'STILL_IN_PRODUCTION' ? still : sumOf(reason),

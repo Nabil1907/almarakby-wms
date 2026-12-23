@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Ltr } from '../components/doc-no';
 import { Can } from '../components/can';
 import { ConfirmDialog } from '../components/confirm-dialog';
 import { DataTable, type Col } from '../components/data-table';
@@ -132,6 +133,8 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const [reason, setReason] = useState<VarianceReason>('OTHER');
   const [qty, setQty] = useState('');
   const [note, setNote] = useState('');
+  // More pieces than planned are not waste or still in production: only "other" explains them.
+  const surplus = !!s?.reconciliation.some((r) => r.itemId === recording && r.unexplained < 0);
 
   if (!s) return <DrawerPending onClose={onClose} error={error} />;
 
@@ -197,14 +200,19 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 </td>
                 <td className="num">{r.planned}</td>
                 <td className="num">{r.received}</td>
-                <td className={`num${r.unexplained !== 0 ? ' ds-neg' : ''}`}>{r.unexplained}</td>
+                <td className={`num${r.unexplained !== 0 ? ' ds-neg' : ''}`}>
+                  <Ltr>{r.unexplained}</Ltr>
+                </td>
                 {canReconcile && !s.isClosed && (
                   <td>
                     {r.unexplained !== 0 && (
                       <button
                         type="button"
                         className="ds-btn ghost sm"
-                        onClick={() => setRecording(r.itemId)}
+                        onClick={() => {
+                          setRecording(r.itemId);
+                          setReason('OTHER');
+                        }}
                       >
                         {m().recordVariance}
                       </button>
@@ -226,7 +234,7 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               value={reason}
               onChange={(e) => setReason(e.target.value as VarianceReason)}
             >
-              {REASONS.map((r) => (
+              {(surplus ? (['OTHER'] as const) : REASONS).map((r) => (
                 <option key={r} value={r}>
                   {m()[r]}
                 </option>

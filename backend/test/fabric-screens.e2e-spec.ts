@@ -312,4 +312,39 @@ describe('fabric screens (e2e)', () => {
     const list = await get(`/fabric-issues?workshopId=${makers[0]}`);
     expect(list.items.map((d: { id: string }) => d.id)).toEqual([papers[0]]);
   });
+
+  it('pieces above the plan block a series until someone explains them, then it closes', async () => {
+    const style = await world.item('finished');
+    const item = await h.prisma.item.create({
+      data: {
+        code: `${style.code}-50`,
+        baseId: style.baseId,
+        parentItemId: style.id,
+        size: '50',
+        variantNameAr: 'لون 50',
+        variantNameEn: 'Colour 50',
+        searchText: style.searchText,
+      },
+    });
+    const wh = await world.warehouse('FINISHED', LIVE, 'FS10');
+    const s = await openSeries(); // opened without a plan, as from a fabric order
+    await post('/finished/receipts', {
+      factoryId: world.f1.id,
+      warehouseId: wh.id,
+      seriesId: s.id,
+      lines: [{ itemId: item.id, qty: '5' }],
+    }).expect(201);
+    const left = async () => (await get(`/series/${s.id}`)).reconciliation[0].unexplained;
+    const explain = (qty: number) =>
+      post(`/series/${s.id}/variances`, { itemId: item.id, reason: 'OTHER', qty }).expect(200);
+    expect(await left()).toBe(-5);
+    await explain(2);
+    expect(await left()).toBe(-3);
+    expect((await post(`/series/${s.id}/close`).expect(400)).body.code).toBe(
+      'UNEXPLAINED_DIFFERENCE',
+    );
+    await explain(3);
+    expect(await left()).toBe(0);
+    await post(`/series/${s.id}/close`).expect(200);
+  });
 });
