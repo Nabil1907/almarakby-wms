@@ -1,0 +1,37 @@
+/** English names of the fixture rows, by code. */
+export const EN = {
+  warehouseSuffix: {
+    FAB: 'Fabric Store',
+    ACC: 'Accessories Store',
+    WIP: 'Work in Progress',
+    FIN: 'Finished Goods',
+    SHW: 'Showroom',
+    CUS: 'Customer Materials',
+  },
+  bases: {
+    TW: 'Turkish Wool',
+    PV: 'Chinese Polyester Viscose',
+    LS: 'Chinese Satin Lining',
+    BH: 'Horn Jacket Button',
+    TH: 'Polyester Thread',
+    SC: 'Classic Suit',
+  },
+  items: {
+    'TW-01': 'Navy',
+    'TW-02': 'Charcoal Grey',
+    'TW-03': 'Black',
+    'PV-01': 'Navy',
+    'PV-02': 'Grey',
+    'PV-03': 'Black',
+    'LS-01': 'Black',
+    'LS-02': 'Navy',
+    'LS-03': 'Grey',
+    'BH-01': 'Brown',
+    'BH-02': 'Black',
+    'TH-01': 'Black',
+    'TH-02': 'Navy',
+    'TH-03': 'Grey',
+    'SC-50': 'Size 50',
+    'SC-52': 'Size 52',
+  },
+} as const;

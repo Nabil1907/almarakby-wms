@@ -18,5 +18,5 @@
     "resolveJsonModule": true,
     "types": ["node", "jest", "multer"]
   },
-  "include": ["src/**/*", "test/**/*", "prisma/seed/**/*"]
+  "include": ["src/**/*", "test/**/*", "prisma/bootstrap/**/*", "prisma/seed/**/*", "scripts/**/*"]
 }

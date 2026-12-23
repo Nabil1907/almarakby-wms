@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { badRequest } from '../../common/errors';
+import { uploadsDir } from '../../common/uploads';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
@@ -47,7 +48,7 @@ function assetsDir(): string {
  */
 @Injectable()
 export class BrandService {
-  private readonly uploadsDir = join(process.cwd(), 'uploads', 'brand');
+  private readonly uploadsDir = uploadsDir('brand');
 
   constructor(
     private readonly tx: TransactionManager,

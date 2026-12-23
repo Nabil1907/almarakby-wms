@@ -1,0 +1,200 @@
+import type { PrismaClient } from '@prisma/client';
+import Redis from 'ioredis';
+import { PERMISSION_KEYS, type PermissionKey } from '../../src/common/permissions';
+
+export interface RoleDef {
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  keys: readonly PermissionKey[];
+}
+
+export const ROLE_DEFS: readonly RoleDef[] = [
+  { code: 'owner', nameAr: 'المالك', nameEn: 'Owner', keys: PERMISSION_KEYS },
+  {
+    code: 'purchasing_sales',
+    nameAr: 'المشتريات والمبيعات',
+    nameEn: 'Purchasing and Sales',
+    keys: [
+      'stock.view',
+      'rolls.view',
+      'prices.view',
+      'receipts.price',
+      'receipts.pay',
+      'parties.manage',
+      'reports.view',
+      'export.excel',
+    ],
+  },
+  {
+    code: 'warehouse_manager',
+    nameAr: 'مدير المخازن',
+    nameEn: 'Warehouse Manager',
+    keys: [
+      'stock.view',
+      'rolls.view',
+      'rolls.mark_remnant',
+      'stock.opening_balance',
+      'stock.reclassify',
+      'labels.print',
+      'receipts.create',
+      'receipts.confirm',
+      'finished.receive',
+      'finished.issue',
+      'series.reconcile',
+      'series.manage',
+      'fabric_orders.manage',
+      'fabric.issue',
+      'fabric.return_from_cutting',
+      'supplier_returns.create',
+      'transfers.create',
+      'transfers.send',
+      'transfers.receive',
+      'counts.create',
+      'outwork.dispatch',
+      'outwork.receive',
+      'customer_materials.manage',
+      'items.edit_location',
+      'export.excel',
+    ],
+  },
+  {
+    code: 'storekeeper',
+    nameAr: 'أمين المخزن',
+    nameEn: 'Storekeeper',
+    keys: [
+      'stock.view',
+      'rolls.view',
+      'receipts.create',
+      'finished.receive',
+      'finished.issue',
+      'fabric.issue',
+      'fabric.return_from_cutting',
+      'transfers.create',
+      'transfers.receive',
+      'supplier_returns.create',
+      'counts.create',
+    ],
+  },
+  {
+    code: 'accountant',
+    nameAr: 'الحسابات',
+    nameEn: 'Accountant',
+    keys: ['stock.view', 'rolls.view', 'prices.view', 'reports.view', 'export.excel', 'audit.view'],
+  },
+  {
+    code: 'invoicing',
+    nameAr: 'الفوترة',
+    nameEn: 'Invoicing',
+    keys: [
+      'stock.view',
+      'prices.view',
+      'orders.create',
+      'orders.close',
+      'sales.invoice',
+      'prices.set',
+      'delivery_note.print',
+      'reports.view',
+      'export.excel',
+    ],
+  },
+];
+
+/**
+ * Default keys added to a system role AFTER it first existed. Each is granted once (tracked in the
+ * `seed.roleKeysApplied` setting), so an admin who later removes it is not overridden by a re-seed.
+ */
+const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
+  warehouse_manager: [
+    'stock.opening_balance',
+    'stock.reclassify',
+    'labels.print',
+    'finished.receive',
+    'finished.issue',
+    'series.reconcile',
+    'series.manage',
+    'fabric_orders.manage',
+    'fabric.issue',
+    'fabric.return_from_cutting',
+    'supplier_returns.create',
+  ],
+  storekeeper: [
+    'finished.receive',
+    'finished.issue',
+    'fabric.issue',
+    'fabric.return_from_cutting',
+    'transfers.create',
+    'transfers.receive',
+    'supplier_returns.create',
+  ],
+};
+
+/**
+ * Creates the system roles. `owner` always holds every catalog key (new keys reach it on
+ * every run). Other roles get their documented defaults only when first created, so keys an
+ * admin later adds or removes are never overwritten by a re-seed.
+ */
+export async function seedRoles(prisma: PrismaClient): Promise<void> {
+  for (const def of ROLE_DEFS) {
+    const existing = await prisma.role.findUnique({ where: { code: def.code } });
+    const role = existing
+      ? await prisma.role.update({
+          where: { id: existing.id },
+          data: { nameAr: def.nameAr, nameEn: def.nameEn, isSystem: true },
+        })
+      : await prisma.role.create({
+          data: { code: def.code, nameAr: def.nameAr, nameEn: def.nameEn, isSystem: true },
+        });
+    if (existing && def.code !== 'owner') continue;
+    await prisma.rolePermission.createMany({
+      data: def.keys.map((permissionKey) => ({ roleId: role.id, permissionKey })),
+      skipDuplicates: true,
+    });
+  }
+
+  const marker = await prisma.setting.findUnique({ where: { key: 'seed.roleKeysApplied' } });
+  const applied = new Set<string>(Array.isArray(marker?.value) ? (marker!.value as string[]) : []);
+  const rolesWithNewGrants = new Set<string>();
+  for (const [roleCode, keys] of Object.entries(LATER_DEFAULTS)) {
+    const role = await prisma.role.findUnique({ where: { code: roleCode } });
+    for (const key of keys) {
+      const id = `${roleCode}:${key}`;
+      if (applied.has(id) || !role) continue;
+      await prisma.rolePermission.createMany({
+        data: [{ roleId: role.id, permissionKey: key }],
+        skipDuplicates: true,
+      });
+      applied.add(id);
+      rolesWithNewGrants.add(role.id);
+    }
+  }
+  await prisma.setting.upsert({
+    where: { key: 'seed.roleKeysApplied' },
+    update: { value: [...applied] },
+    create: { key: 'seed.roleKeysApplied', value: [...applied] },
+  });
+
+  // A LATER_DEFAULTS grant changes what a user is allowed to do right away, but PermissionService
+  // caches resolved permissions in Redis (up to 10 minutes) — without this, a re-seed on a running
+  // system would silently leave already-cached users on their stale, pre-grant permission set.
+  if (rolesWithNewGrants.size > 0 && process.env.REDIS_URL) {
+    const userIds = await prisma.userRole.findMany({
+      where: { roleId: { in: [...rolesWithNewGrants] } },
+      select: { userId: true },
+    });
+    if (userIds.length > 0) {
+      const redis = new Redis(process.env.REDIS_URL, {
+        lazyConnect: true,
+        maxRetriesPerRequest: 1,
+      });
+      try {
+        await redis.connect();
+        await redis.del(...new Set(userIds.map((u) => `perm:${u.userId}`)));
+      } catch {
+        /* best-effort: a stale cache self-heals within MAX_TTL_SECONDS anyway */
+      } finally {
+        redis.disconnect();
+      }
+    }
+  }
+}

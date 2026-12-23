@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse } from 'dotenv';
 
@@ -64,6 +65,7 @@ export function testEnv(worker?: number) {
       JWT_ACCESS_SECRET: 'test-access-secret-0123456789abcdef',
       JWT_REFRESH_SECRET: 'test-refresh-secret-0123456789abcdef',
       CORS_ORIGIN: 'http://localhost:5173',
+      UPLOADS_DIR: path.join(tmpdir(), 'almarakby-e2e-uploads', String(worker ?? 0)),
     },
   };
 }

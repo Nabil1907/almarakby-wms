@@ -7,11 +7,12 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { assertTestDatabase } from './env';
+import { PASSWORD } from './fixtures/users';
 
 // Also guards a spec started with an ad-hoc jest config, which skips the project's setup files.
 assertTestDatabase();
 
-export const PASSWORD = 'Demo@1234';
+export { PASSWORD };
 
 export async function createApp(): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();

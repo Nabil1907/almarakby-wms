@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { badRequest, notFound } from '../../common/errors';
+import { uploadsDir } from '../../common/uploads';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
@@ -23,7 +24,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
  *  photo of the signed copy attached as proof. */
 @Injectable()
 export class DeliveryNoteService {
-  private readonly uploadsDir = join(process.cwd(), 'uploads', 'delivery-notes');
+  private readonly uploadsDir = uploadsDir('delivery-notes');
 
   constructor(
     private readonly tx: TransactionManager,

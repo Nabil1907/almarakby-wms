@@ -10,7 +10,7 @@ Requirements: Node.js 20+ (developed on 22), pnpm 12, Docker.
 ```bash
 pnpm i
 pnpm db:up        # PostgreSQL 16 + Redis 7
-# first time only: create the two .env files and add the seed folder (see below)
+# first time only: create the two .env files (see below)
 pnpm db:migrate
 pnpm db:seed
 pnpm dev          # API on :3000 (Swagger at /docs), web on :5173
@@ -22,13 +22,13 @@ Open http://localhost:5173 (RTL, Arabic, shows API / DB / Redis status) and http
 
 Env files and real business data are git-ignored. Get the data folders privately from the project owner.
 
-| Path                                                  | Needed for                                                                            |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `backend/.env`, `frontend/.env`                       | Running the app (create them as shown below)                                          |
-| `backend/.env.test`                                   | Backend e2e tests (see Tests)                                                         |
-| `backend/prisma/seed/`                                | `pnpm db:seed`, `pnpm db:reset`, `pnpm typecheck`, backend e2e tests, some unit tests |
-| `docs/print-templates/samples/`, `preview/`           | `pnpm --filter backend print:check` and the print renderer unit test                  |
-| `docs/print-templates/from-app/`, `docs/paper-forms/` | Reference only                                                                        |
+| Path                                                  | Needed for                                                                                      |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `backend/.env`, `frontend/.env`                       | Running the app (create them as shown below)                                                    |
+| `backend/.env.test`                                   | Backend e2e tests (see Tests)                                                                   |
+| `backend/prisma/seed/`                                | Demo data only: `pnpm db:seed:demo`, `pnpm typecheck` and one unit test (`fabric-code.spec.ts`) |
+| `docs/print-templates/samples/`, `preview/`           | `pnpm --filter backend print:check` and the print renderer unit test                            |
+| `docs/print-templates/from-app/`, `docs/paper-forms/` | Reference only                                                                                  |
 
 `backend/.env` (the database values match `docker-compose.yml`):
 
@@ -42,6 +42,8 @@ PORT=3000
 TZ=Africa/Cairo
 # Comma-separated list of allowed browser origins
 CORS_ORIGIN=http://localhost:5173
+# Optional, at least 8 characters: first password of the `admin` user. Without it the seed prints a random one, once.
+ADMIN_INITIAL_PASSWORD=
 ```
 
 `frontend/.env`:
@@ -53,22 +55,9 @@ VITE_API_URL=http://localhost:3000
 If port 5432 is already in use, create a `.env` in the project root with another port, for example `POSTGRES_PORT=5434`,
 and use the same port in `DATABASE_URL` in `backend/.env`.
 
-Without the seed folder, skip `pnpm db:seed`. The app starts, but the database has no users, so nobody can log in.
-
-### Demo accounts (DEMO ONLY)
-
-Password for all of them: `Demo@1234`. **Never** seed these into a real environment.
-
-| username  | name                | role                | scope |
-| --------- | ------------------- | ------------------- | ----- |
-| `owner`   | الحاج أحمد المراكبي | owner (super admin) | all   |
-| `mohamed` | محمد المراكبي       | purchasing_sales    | all   |
-| `gamal`   | جمال                | warehouse_manager   | F1    |
-| `sameh`   | سامح                | warehouse_manager   | F2    |
-| `keeper1` | أمين مخزن م1        | storekeeper         | F1    |
-| `keeper2` | أمين مخزن م2        | storekeeper         | F2    |
-| `acct`    | المحاسب             | accountant          | all   |
-| `mgamal`  | محمد جمال           | invoicing           | all   |
+`pnpm db:seed` creates the system data and one user, `admin` (مدير النظام, super admin). The first login asks for a new
+password. Factories, warehouses, customers, suppliers and users are then added on screen, including each factory's series
+prefix and next series number.
 
 Log in at http://localhost:5173/login. The sidebar shows only what the user's permissions allow.
 
@@ -79,8 +68,10 @@ Log in at http://localhost:5173/login. The sidebar shows only what the user's pe
 | `pnpm db:up` / `db:down`           | Start / stop docker-compose (waits until healthy)                                                                                                                                       |
 | `pnpm db:migrate`                  | `prisma migrate deploy` (apply committed migrations)                                                                                                                                    |
 | `pnpm db:migrate:dev`              | `prisma migrate dev` (create a new migration while developing)                                                                                                                          |
-| `pnpm db:seed`                     | Idempotent seed                                                                                                                                                                         |
-| `pnpm db:reset`                    | Drop, migrate and seed (**destroys the dev database**)                                                                                                                                  |
+| `pnpm db:seed`                     | System data and one `admin` user, nothing else. Safe to run twice                                                                                                                       |
+| `pnpm db:seed:demo`                | Adds the demo data (see "Demo data (optional)"). Never runs on its own                                                                                                                  |
+| `pnpm db:reset`                    | Drop, migrate and `db:seed` (**destroys the dev database**)                                                                                                                             |
+| `pnpm db:reset:clean --yes`        | The same, and also clears `backend/uploads` and the app's Redis database. Refuses in production, or when the database or Redis is not on `localhost`                                    |
 | `pnpm dev`                         | Backend and frontend together (`dev:backend`, `dev:frontend` for one)                                                                                                                   |
 | `pnpm lint` / `typecheck` / `test` | ESLint (0 warnings allowed), migration and layer checks / `tsc --noEmit` in both projects / Jest + Vitest. The backend e2e tests need `pnpm db:up` and `backend/.env.test` (see Tests). |
 | `pnpm test:e2e`                    | Backend e2e tests only, on their own database (see Tests)                                                                                                                               |
@@ -100,8 +91,8 @@ DATABASE_URL=postgresql://almarakby:almarakby@localhost:5432/almarakby_test?sche
 REDIS_URL=redis://localhost:6379/1
 ```
 
-Use the same port as in `backend/.env`. `pnpm test:e2e` drops and recreates that database, migrates and seeds it, and
-gives each jest worker its own copy (`almarakby_w1_test`, …) and Redis database, so test files run side by side. Before every
+Use the same port as in `backend/.env`. `pnpm test:e2e` drops and recreates that database, migrates it, adds the bootstrap data
+and the test rows in `backend/test/fixtures/` (never the demo seed), and gives each jest worker its own copy (`almarakby_w1_test`, …) and Redis database, so test files run side by side. Before every
 file the worker's database is truncated back to the seeded rows (`test/reset-database.ts`). A guard (`assertTestDatabase` in `test/env.ts`) refuses to run when the database name does not end in `_test`;
 the shared helpers call it too, so a single spec started with a hand-written jest config is also stopped.
 
@@ -558,9 +549,8 @@ Both screens work in Arabic/English, RTL/LTR, via the existing `S`/`useName` i18
 
 **Seed data** (`prisma/seed/receipts.ts`): one demo receipt per status, created through the real `ReceiptsService`
 (not raw Prisma) so StockEngine/numbering/approvals run exactly as from the UI. It needs the full Nest DI graph, which
-`tsx` (the rest of `prisma/seed/*`) cannot reliably boot for an app this size — see Assumptions. Run it with:
-`cd backend && npx jest --config '{"rootDir":".","testEnvironment":"node","testMatch":["<rootDir>/prisma/seed/seed-demo-receipts.run.ts"],"transform":{"^.+\\.ts$":["ts-jest",{"tsconfig":"<rootDir>/tsconfig.json","diagnostics":false}]}}' --runInBand`
-after the regular `pnpm db:seed`.
+`tsx` (the rest of `prisma/seed/*`) cannot reliably boot for an app this size — see Assumptions. It is the second step
+of `pnpm db:seed:demo`.
 
 ## Adding a new endpoint
 
@@ -587,14 +577,34 @@ The queries go in a repository (see Architecture). Add a new permission key in `
 
 ## Seed
 
-`pnpm db:seed` is idempotent (upserts, or find-then-create where a table has no natural unique key). Run it
-twice and row counts do not change. Seeded: 38 permissions, 5 system roles (74 role-permission links),
-2 factories, 11 warehouses, 36 demo shelves, 8 categories, 9 units, 6 item bases with 16 items,
-4 currencies, 7 demo users, 4 approval rules, 2 settings, and a few demo customers, suppliers and workshops.
-**No** stock, rolls or documents.
+`pnpm db:seed` (`backend/prisma/bootstrap/`) holds only what the system needs before anyone can log in:
 
-Re-seed behavior worth knowing: the owner role always gets every catalog key; other roles get their default
-keys only when first created (so admin edits survive); passwords, currency rates and settings are never overwritten.
+- the permission catalog, and the built-in roles with their permission sets
+- categories, units, colors 001 to 024, and currencies with starting rates
+- the reserved "unknown owner" customer, which is hidden from customer lists
+- approval rules and default settings (company name, logo, print copies)
+- the first audit entry, `system.bootstrap`, and the `admin` user
+
+Size grids and fabric origins are fixed in the code. Running it again changes no admin edits: the owner role always gets
+every catalog key, other roles get their default keys once, and an existing `admin` keeps its password.
+
+### Demo data (optional)
+
+`pnpm db:seed:demo` adds the demo factories, items, parties, documents and the users below on top of the bootstrap. It
+needs the git-ignored folder `backend/prisma/seed/`.
+
+Password for all of them: `Demo@1234`. **Never** seed these into a real environment.
+
+| username  | name                | role                | scope |
+| --------- | ------------------- | ------------------- | ----- |
+| `owner`   | الحاج أحمد المراكبي | owner (super admin) | all   |
+| `mohamed` | محمد المراكبي       | purchasing_sales    | all   |
+| `gamal`   | جمال                | warehouse_manager   | F1    |
+| `sameh`   | سامح                | warehouse_manager   | F2    |
+| `keeper1` | أمين مخزن م1        | storekeeper         | F1    |
+| `keeper2` | أمين مخزن م2        | storekeeper         | F2    |
+| `acct`    | المحاسب             | accountant          | all   |
+| `mgamal`  | محمد جمال           | invoicing           | all   |
 
 ## The Elmarakby brand, paper forms, and realistic seed data (standalone task, after Sprint 4)
 

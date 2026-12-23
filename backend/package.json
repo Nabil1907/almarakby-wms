@@ -13,7 +13,9 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "prisma db seed",
+    "db:seed:demo": "tsx prisma/seed/index.ts && jest --config prisma/seed/jest.json --runInBand",
     "db:reset": "prisma migrate reset --force",
+    "db:reset:clean": "tsx scripts/reset-clean.ts",
     "test:unit": "jest --maxWorkers=4 --selectProjects unit",
     "test:e2e": "jest --maxWorkers=7 --selectProjects e2e",
     "check:layers": "tsx scripts/check-layers.ts",
@@ -21,7 +23,7 @@
     "print:check": "tsx scripts/print-check.ts"
   },
   "prisma": {
-    "seed": "tsx prisma/seed/index.ts"
+    "seed": "tsx prisma/bootstrap/index.ts"
   },
   "jest": {
     "projects": [

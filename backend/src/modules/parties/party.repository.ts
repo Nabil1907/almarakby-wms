@@ -37,9 +37,14 @@ export class PartyRepository extends BaseRepository {
     return this.db[kind] as unknown as Delegate;
   }
 
-  /** `filter` holds exact matches on the kind's own columns (`type`, `currencyCode`, …). */
+  /** The reserved "unknown owner" customer is never listed. `filter` holds exact matches on the kind's own columns (`type`, `currencyCode`, …). */
   async findPage(kind: PartyKind, q: ListQuery, filter: Record<string, unknown> = {}) {
-    const where = { ...activeWhere(q.active), ...searchWhere(q.q), ...filter };
+    const where = {
+      ...activeWhere(q.active),
+      ...searchWhere(q.q),
+      ...filter,
+      ...(kind === 'customer' ? { isSystemUnknownOwner: false } : {}),
+    };
     const { skip, take, page } = pageArgs(q);
     const [items, total] = await Promise.all([
       this.of(kind).findMany({

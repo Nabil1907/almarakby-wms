@@ -50,3 +50,13 @@ export async function restoreBaseline(prisma: PrismaClient): Promise<void> {
     { timeout: 60_000 },
   );
 }
+
+/** An empty database, as right after the migrations. For the bootstrap test. */
+export async function emptyDatabase(prisma: PrismaClient): Promise<void> {
+  assertTestDatabase();
+  await prisma.$transaction(async (tx) => {
+    await bypassTriggers(tx);
+    const names = (await tables(tx)).map((t) => `public."${t}"`);
+    await tx.$executeRawUnsafe(`TRUNCATE ${names.join(', ')} RESTART IDENTITY`);
+  });
+}

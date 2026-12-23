@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { categoryClass, WAREHOUSE_KINDS_FOR_CLASS } from '../../common/enums';
 import { badRequest, conflict, notFound } from '../../common/errors';
+import { uploadsDir } from '../../common/uploads';
 import { RequestContext } from '../../common/request-context';
 import { fabricOwnerLabel } from '../../common/fabric-code';
 import { resolveRollLength } from '../../common/roll-length';
@@ -742,7 +743,7 @@ export class ReceiptsService {
 
   static readonly MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
   static readonly ALLOWED_ATTACHMENT_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
-  private readonly uploadsDir = join(process.cwd(), 'uploads', 'receipts');
+  private readonly uploadsDir = uploadsDir('receipts');
 
   async addAttachment(
     documentId: string,
