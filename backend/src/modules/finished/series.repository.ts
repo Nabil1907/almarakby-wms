@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { BaseRepository } from '../../prisma/base.repository';
+import { factoryRecordsIn, type VisibleScope } from '../rbac/visible-scope';
 
 const withParties = { factory: true, customer: true } as const;
 
@@ -14,9 +15,9 @@ const issuedToCutting = (seriesId: string): Prisma.DocumentWhereInput => ({
 @Injectable()
 export class SeriesRepository extends BaseRepository {
   /** Newest first, with factory and customer. */
-  findList(f: { factoryId?: string; isClosed?: boolean }) {
+  findList(seen: VisibleScope, f: { isClosed?: boolean }) {
     return this.db.series.findMany({
-      where: { factoryId: f.factoryId || undefined, isClosed: f.isClosed },
+      where: { ...factoryRecordsIn(seen), isClosed: f.isClosed },
       include: withParties,
       orderBy: { createdAt: 'desc' },
     });

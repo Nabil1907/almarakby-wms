@@ -53,6 +53,23 @@ export function PriceField(): PropertyDecorator {
   };
 }
 
+/** Price and cost columns, as they are named on database records. */
+export const RAW_PRICE_COLUMNS = [
+  'unitCostEgp',
+  'unitPrice',
+  'unitPricePurchaseUnit',
+  'lineTotal',
+  'totalEgp',
+] as const;
+export const MASK_RAW_PRICES = Symbol('wms:mask-raw-prices');
+
+/**
+ * For controllers that return database records as they are (no response DTO): PriceMaskInterceptor
+ * strips RAW_PRICE_COLUMNS from every plain object unless the user holds `prices.view` in the scope
+ * of the object, or of the record it sits in.
+ */
+export const MaskRawPrices = () => SetMetadata(MASK_RAW_PRICES, true);
+
 export const NOT_A_PRICE = Symbol('wms:not-a-price');
 
 /**

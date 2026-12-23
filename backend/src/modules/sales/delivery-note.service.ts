@@ -53,7 +53,7 @@ export class DeliveryNoteService {
 
   async pdf(invoiceId: string): Promise<Buffer> {
     const inv = await this.load(invoiceId);
-    await this.access.require('delivery_note.print');
+    await this.access.requireAny(['delivery_note.print', 'invoices.view']);
     await this.audit.recordStandalone({
       action: 'delivery_note.print',
       entityType: 'SalesInvoice',

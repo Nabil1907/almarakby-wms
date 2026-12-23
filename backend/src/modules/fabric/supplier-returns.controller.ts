@@ -1,10 +1,25 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, StreamableFile } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Authenticated, RequirePermission } from '../../common/decorators';
-import { CreateSupplierReturnDto, DecideSupplierReturnDto, SupplierReturnListQuery } from './supplier-returns.dto';
+import { Authenticated, MaskRawPrices, RequirePermission } from '../../common/decorators';
+import {
+  CreateSupplierReturnDto,
+  DecideSupplierReturnDto,
+  SupplierReturnListQuery,
+} from './supplier-returns.dto';
 import { SupplierReturnsService } from './supplier-returns.service';
 
 @ApiTags('supplier-returns')
+@MaskRawPrices()
 @Controller('supplier-returns')
 export class SupplierReturnsController {
   constructor(private readonly returns: SupplierReturnsService) {}
@@ -22,7 +37,12 @@ export class SupplierReturnsController {
   }
 
   @Post()
-  @RequirePermission('supplier_returns.create', { scope: (req) => ({ factoryId: req.body.factoryId as string, warehouseId: req.body.warehouseId as string }) })
+  @RequirePermission('supplier_returns.create', {
+    scope: (req) => ({
+      factoryId: req.body.factoryId as string,
+      warehouseId: req.body.warehouseId as string,
+    }),
+  })
   create(@Body() dto: CreateSupplierReturnDto) {
     return this.returns.create(dto);
   }
@@ -38,6 +58,9 @@ export class SupplierReturnsController {
   @Authenticated()
   async pdf(@Param('id', ParseUUIDPipe) id: string) {
     const buf = await this.returns.pdf(id);
-    return new StreamableFile(buf, { type: 'application/pdf', disposition: 'inline; filename="supplier-return.pdf"' });
+    return new StreamableFile(buf, {
+      type: 'application/pdf',
+      disposition: 'inline; filename="supplier-return.pdf"',
+    });
   }
 }

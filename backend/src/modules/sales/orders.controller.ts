@@ -1,10 +1,21 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Authenticated, RequirePermission } from '../../common/decorators';
+import { Authenticated, MaskRawPrices, RequirePermission } from '../../common/decorators';
 import { CloseOrderDto, CreateOrderDto, OrderListQuery, UpdateOrderDto } from './orders.dto';
 import { OrdersService } from './orders.service';
 
 @ApiTags('orders')
+@MaskRawPrices()
 @Controller('orders')
 export class OrdersController {
   constructor(private readonly orders: OrdersService) {}

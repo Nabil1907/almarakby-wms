@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { SupplierReturnListQuery } from './supplier-returns.dto';
 import { BaseRepository } from '../../prisma/base.repository';
+import { documentsIn, type VisibleScope } from '../rbac/visible-scope';
 
 const detailInclude = {
   factory: true,
@@ -24,10 +25,10 @@ const detailInclude = {
 
 @Injectable()
 export class SupplierReturnRepository extends BaseRepository {
-  async findPage(f: SupplierReturnListQuery, page: number) {
+  async findPage(f: SupplierReturnListQuery, seen: VisibleScope, page: number) {
     const where: Prisma.DocumentWhereInput = {
       type: 'SUPPLIER_RETURN',
-      ...(f.factoryId ? { factoryId: f.factoryId } : {}),
+      ...documentsIn(seen),
       ...(f.supplierId ? { supplierId: f.supplierId } : {}),
       ...(f.status ? { status: f.status } : {}),
     };

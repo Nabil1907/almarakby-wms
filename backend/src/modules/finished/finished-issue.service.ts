@@ -66,18 +66,15 @@ export class FinishedIssueService {
   ) {}
 
   async list(q: FinishedIssueListQuery) {
-    await this.access.require(
-      'finished.issue',
-      q.factoryId ? { factoryId: q.factoryId } : undefined,
-    );
+    const seen = await this.access.visible(['finished.issue', 'finished.view'], q.factoryId);
     const page = Number(q.page ?? 1);
-    const { items, total } = await this.finishedIssues.findPage(q, page);
+    const { items, total } = await this.finishedIssues.findPage(q, seen, page);
     return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
   }
 
   async get(id: string) {
     const doc = await this.load(id);
-    await this.access.require('finished.issue', {
+    await this.access.requireAny(['finished.issue', 'finished.view'], {
       factoryId: doc.factoryId,
       warehouseId: doc.warehouseId ?? undefined,
     });
@@ -364,7 +361,7 @@ export class FinishedIssueService {
 
   async pdf(id: string): Promise<Buffer> {
     const doc = await this.load(id);
-    await this.access.require('finished.issue', {
+    await this.access.requireAny(['finished.issue', 'finished.view'], {
       factoryId: doc.factoryId,
       warehouseId: doc.warehouseId ?? undefined,
     });

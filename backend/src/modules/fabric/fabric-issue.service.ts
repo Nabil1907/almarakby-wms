@@ -4,6 +4,7 @@ import { badRequest, notFound } from '../../common/errors';
 import { fabricOwnerLabel } from '../../common/fabric-code';
 import { formatSeriesNo } from '../../common/document-number';
 import type { ConsumeType } from '../stock/stock.types';
+import type { PermissionKey } from '../../common/permissions';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { ApprovalService } from '../approvals/approval.service';
@@ -38,6 +39,10 @@ const MOVEMENT_TYPE: Record<string, ConsumeType> = {
   BACK_TO_CUSTOMER: 'RETURN_OUT',
 };
 
+/** Who may read an issue: a sold one also by invoicing. */
+const readKeys = (kind: string | null): PermissionKey[] =>
+  kind === 'SOLD' ? ['fabric.issue', 'fabric_sales.view'] : ['fabric.issue'];
+
 /** إذن صرف قماش: fabric leaving the fabric store, one of four kinds (Sprint 6, section 3).
  *  draft → (pending approval, if the rule is on) → posted; reversed through the stock engine. */
 @Injectable()
@@ -63,15 +68,24 @@ export class FabricIssueService {
   ) {}
 
   async list(q: FabricIssueListQuery) {
-    await this.access.require('fabric.issue', q.factoryId ? { factoryId: q.factoryId } : undefined);
+    // fabric_sales.view alone (invoicing) sees only fabric that was sold.
+    const soldOnly = !(await this.access.has('fabric.issue'));
+    const seen = await this.access.visible(
+      [soldOnly ? 'fabric_sales.view' : 'fabric.issue'],
+      q.factoryId,
+    );
     const page = Number(q.page ?? 1);
-    const { items, total } = await this.fabricIssues.findPage(q, page);
+    const { items, total } = await this.fabricIssues.findPage(
+      { ...q, ...(soldOnly ? { soldOnly } : {}) },
+      seen,
+      page,
+    );
     return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
   }
 
   async get(id: string) {
     const doc = await this.load(id);
-    await this.access.require('fabric.issue', {
+    await this.access.requireAny(readKeys(doc.fabricIssueKind), {
       factoryId: doc.factoryId,
       warehouseId: doc.warehouseId ?? undefined,
     });

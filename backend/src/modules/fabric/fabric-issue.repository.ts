@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { FabricIssueListQuery } from './fabric-issue.dto';
 import { BaseRepository } from '../../prisma/base.repository';
+import { documentsIn, type VisibleScope } from '../rbac/visible-scope';
 
 const detailInclude = {
   factory: true,
@@ -32,10 +33,15 @@ const detailInclude = {
 
 @Injectable()
 export class FabricIssueRepository extends BaseRepository {
-  async findPage(f: FabricIssueListQuery, page: number) {
+  async findPage(
+    f: FabricIssueListQuery & { soldOnly?: boolean },
+    seen: VisibleScope,
+    page: number,
+  ) {
     const where: Prisma.DocumentWhereInput = {
       type: 'FABRIC_ISSUE',
-      ...(f.factoryId ? { factoryId: f.factoryId } : {}),
+      ...documentsIn(seen),
+      ...(f.soldOnly ? { AND: { fabricIssueKind: 'SOLD' } } : {}),
       ...(f.kind ? { fabricIssueKind: f.kind } : {}),
       ...(f.status ? { status: f.status } : {}),
     };

@@ -13,6 +13,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "prisma db seed",
+    "db:grants": "tsx prisma/bootstrap/grants.ts",
     "db:seed:demo": "tsx prisma/seed/index.ts && jest --config prisma/seed/jest.json --runInBand",
     "db:reset": "prisma migrate reset --force",
     "db:reset:clean": "tsx scripts/reset-clean.ts",

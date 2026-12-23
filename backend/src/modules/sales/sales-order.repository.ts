@@ -18,6 +18,8 @@ export interface SalesOrderLineData {
   note: string | null;
 }
 
+export type SalesOrderDetail = Prisma.SalesOrderGetPayload<{ include: typeof detailInclude }>;
+
 @Injectable()
 export class SalesOrderRepository extends BaseRepository {
   async findPage(f: { customerId?: string; status?: string }, page: number) {

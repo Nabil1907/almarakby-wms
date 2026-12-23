@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { badRequest, notFound } from '../../common/errors';
 import { formatSeriesNo } from '../../common/document-number';
+import type { PermissionKey } from '../../common/permissions';
 import { sizeGridFor } from '../../common/size-grid';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
@@ -18,6 +19,9 @@ import { SeriesRepository } from './series.repository';
 import { FactoryRepository } from '../structure/factory.repository';
 import { CustomerFabricOrderRepository } from '../fabric/customer-fabric-order.repository';
 import { UserRepository } from '../users/user.repository';
+
+/** Any of these lets a user read a series; a warehouse grant is enough for the series of its factory. */
+const VIEW_KEYS: PermissionKey[] = ['series.reconcile', 'series.manage', 'series.view'];
 
 const VARIANCE_REASONS = [
   'STILL_IN_PRODUCTION',
@@ -46,12 +50,8 @@ export class SeriesService {
   ) {}
 
   async list(q: SeriesListQuery) {
-    await this.access.require(
-      'series.reconcile',
-      q.factoryId ? { factoryId: q.factoryId } : undefined,
-    );
-    const rows = await this.seriesRows.findList({
-      factoryId: q.factoryId,
+    const seen = await this.access.visible(VIEW_KEYS, q.factoryId);
+    const rows = await this.seriesRows.findList(seen, {
       isClosed: q.status === 'open' ? false : q.status === 'closed' ? true : undefined,
     });
     const withNo = rows.map((s) => ({
@@ -187,7 +187,7 @@ export class SeriesService {
 
   async get(id: string) {
     const series = await this.load(id);
-    await this.access.require('series.reconcile', { factoryId: series.factoryId });
+    await this.access.visible(VIEW_KEYS, series.factoryId);
     const reconciliation = await this.reconciliation(id);
     return {
       ...series,
@@ -321,7 +321,7 @@ export class SeriesService {
   async pdf(id: string): Promise<Buffer> {
     const series = await this.seriesRows.findForPrint(id);
     if (!series) throw notFound('السري غير موجود', 'Series not found');
-    await this.access.require('series.reconcile', { factoryId: series.factoryId });
+    await this.access.visible(VIEW_KEYS, series.factoryId);
 
     const [planLines, fabricLines] = await Promise.all([
       this.seriesRows.findPlanWithModel(id),

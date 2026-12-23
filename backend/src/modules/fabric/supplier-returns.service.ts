@@ -44,12 +44,9 @@ export class SupplierReturnsService {
   ) {}
 
   async list(q: SupplierReturnListQuery) {
-    await this.access.require(
-      'supplier_returns.create',
-      q.factoryId ? { factoryId: q.factoryId } : undefined,
-    );
+    const seen = await this.access.visible(['supplier_returns.create'], q.factoryId);
     const page = Number(q.page ?? 1);
-    const { items, total } = await this.supplierReturns.findPage(q, page);
+    const { items, total } = await this.supplierReturns.findPage(q, seen, page);
     return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
   }
 

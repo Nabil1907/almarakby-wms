@@ -45,12 +45,9 @@ export class FinishedReceiptsService {
   ) {}
 
   async list(q: FinishedReceiptListQuery) {
-    await this.access.require(
-      'finished.receive',
-      q.factoryId ? { factoryId: q.factoryId } : undefined,
-    );
+    const seen = await this.access.visible(['finished.receive'], q.factoryId);
     const page = Number(q.page ?? 1);
-    const { items, total } = await this.finishedReceipts.findPage(q, page);
+    const { items, total } = await this.finishedReceipts.findPage(q, seen, page);
     return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
   }
 

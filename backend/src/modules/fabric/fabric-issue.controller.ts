@@ -1,10 +1,25 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, StreamableFile } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Authenticated, RequirePermission } from '../../common/decorators';
-import { CreateFabricIssueDto, DecideFabricIssueDto, FabricIssueListQuery } from './fabric-issue.dto';
+import { Authenticated, MaskRawPrices, RequirePermission } from '../../common/decorators';
+import {
+  CreateFabricIssueDto,
+  DecideFabricIssueDto,
+  FabricIssueListQuery,
+} from './fabric-issue.dto';
 import { FabricIssueService } from './fabric-issue.service';
 
 @ApiTags('fabric-issues')
+@MaskRawPrices()
 @Controller('fabric-issues')
 export class FabricIssueController {
   constructor(private readonly issues: FabricIssueService) {}
@@ -22,7 +37,12 @@ export class FabricIssueController {
   }
 
   @Post()
-  @RequirePermission('fabric.issue', { scope: (req) => ({ factoryId: req.body.factoryId as string, warehouseId: req.body.warehouseId as string }) })
+  @RequirePermission('fabric.issue', {
+    scope: (req) => ({
+      factoryId: req.body.factoryId as string,
+      warehouseId: req.body.warehouseId as string,
+    }),
+  })
   create(@Body() dto: CreateFabricIssueDto) {
     return this.issues.create(dto);
   }
@@ -45,6 +65,9 @@ export class FabricIssueController {
   @Authenticated()
   async pdf(@Param('id', ParseUUIDPipe) id: string) {
     const buf = await this.issues.pdf(id);
-    return new StreamableFile(buf, { type: 'application/pdf', disposition: 'inline; filename="fabric-issue.pdf"' });
+    return new StreamableFile(buf, {
+      type: 'application/pdf',
+      disposition: 'inline; filename="fabric-issue.pdf"',
+    });
   }
 }

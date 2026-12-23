@@ -44,7 +44,7 @@ export class InvoicesService {
   ) {}
 
   async list(q: { customerId?: string; salesOrderId?: string; status?: string; page?: string }) {
-    await this.access.require('sales.invoice');
+    await this.access.requireAny(['sales.invoice', 'invoices.view']);
     const page = Number(q.page ?? 1);
     const { items, total } = await this.invoices.findPage(q, page);
     return { items: items.map(toResponse), total, page, pageSize: 50 };
@@ -52,7 +52,7 @@ export class InvoicesService {
 
   async get(id: string) {
     const inv = await this.load(id);
-    await this.access.require('sales.invoice');
+    await this.access.requireAny(['sales.invoice', 'invoices.view']);
     return toResponse(inv);
   }
 
@@ -198,7 +198,7 @@ export class InvoicesService {
 
   async pdf(id: string): Promise<Buffer> {
     const inv = await this.load(id);
-    await this.access.require('sales.invoice');
+    await this.access.requireAny(['sales.invoice', 'invoices.view']);
     const settings = await this.settings.getAll();
     const printedBy = await this.users.findArabicName(this.ctx.requireUserId());
     const totalSets = await this.orders.sumOrderedSets(inv.salesOrderId);

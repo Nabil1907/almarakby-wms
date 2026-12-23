@@ -68,6 +68,7 @@ export const ROLE_DEFS: readonly RoleDef[] = [
       'receipts.create',
       'finished.receive',
       'finished.issue',
+      'series.view',
       'fabric.issue',
       'fabric.return_from_cutting',
       'transfers.create',
@@ -80,7 +81,16 @@ export const ROLE_DEFS: readonly RoleDef[] = [
     code: 'accountant',
     nameAr: 'الحسابات',
     nameEn: 'Accountant',
-    keys: ['stock.view', 'rolls.view', 'prices.view', 'reports.view', 'export.excel', 'audit.view'],
+    keys: [
+      'stock.view',
+      'rolls.view',
+      'prices.view',
+      'invoices.view',
+      'price_list.view',
+      'reports.view',
+      'export.excel',
+      'audit.view',
+    ],
   },
   {
     code: 'invoicing',
@@ -91,6 +101,8 @@ export const ROLE_DEFS: readonly RoleDef[] = [
       'prices.view',
       'orders.create',
       'orders.close',
+      'finished.view',
+      'fabric_sales.view',
       'sales.invoice',
       'prices.set',
       'delivery_note.print',
@@ -126,7 +138,10 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'transfers.create',
     'transfers.receive',
     'supplier_returns.create',
+    'series.view',
   ],
+  accountant: ['invoices.view', 'price_list.view'],
+  invoicing: ['finished.view', 'fabric_sales.view'],
 };
 
 /**
@@ -151,6 +166,25 @@ export async function seedRoles(prisma: PrismaClient): Promise<void> {
       skipDuplicates: true,
     });
   }
+  await grantNewKeys(prisma);
+}
+
+/**
+ * Gives existing roles the keys added since they were created: every catalog key to `owner`, and
+ * LATER_DEFAULTS to the others, each once. It only adds, so it is safe to run again (`pnpm db:grants`).
+ * Returns what was added, as `role:key`.
+ */
+export async function grantNewKeys(prisma: PrismaClient): Promise<string[]> {
+  const added: string[] = [];
+  const give = async (role: { id: string; code: string }, permissionKey: string) => {
+    const { count } = await prisma.rolePermission.createMany({
+      data: [{ roleId: role.id, permissionKey }],
+      skipDuplicates: true,
+    });
+    if (count) added.push(`${role.code}:${permissionKey}`);
+  };
+  const owner = await prisma.role.findUnique({ where: { code: 'owner' } });
+  if (owner) for (const key of PERMISSION_KEYS) await give(owner, key);
 
   const marker = await prisma.setting.findUnique({ where: { key: 'seed.roleKeysApplied' } });
   const applied = new Set<string>(Array.isArray(marker?.value) ? (marker!.value as string[]) : []);
@@ -160,10 +194,7 @@ export async function seedRoles(prisma: PrismaClient): Promise<void> {
     for (const key of keys) {
       const id = `${roleCode}:${key}`;
       if (applied.has(id) || !role) continue;
-      await prisma.rolePermission.createMany({
-        data: [{ roleId: role.id, permissionKey: key }],
-        skipDuplicates: true,
-      });
+      await give(role, key);
       applied.add(id);
       rolesWithNewGrants.add(role.id);
     }
@@ -197,4 +228,5 @@ export async function seedRoles(prisma: PrismaClient): Promise<void> {
       }
     }
   }
+  return added;
 }

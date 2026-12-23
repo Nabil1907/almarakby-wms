@@ -13,7 +13,11 @@ import type {
   OrderListQuery,
   UpdateOrderDto,
 } from './orders.dto';
-import { SalesOrderRepository, type SalesOrderLineData } from './sales-order.repository';
+import {
+  SalesOrderRepository,
+  type SalesOrderDetail,
+  type SalesOrderLineData,
+} from './sales-order.repository';
 
 function linePieces(l: Pick<OrderLineDto, 'unit' | 'qtySets' | 'qtyPiecesBySize'>): number | null {
   if (l.unit === 'PIECES')
@@ -68,11 +72,11 @@ export class OrdersService {
   ) {}
 
   async list(q: OrderListQuery) {
-    await this.access.require('orders.create');
+    const forReader = await this.reader();
     const page = Number(q.page ?? 1);
     const { items, total } = await this.orders.findPage(q, page);
     return {
-      items: items.map((o) => ({ ...o, docNo: formatGlobalDocNo('O', o.year, o.number) })),
+      items: items.map(forReader),
       total,
       page,
       pageSize: 50,
@@ -81,8 +85,31 @@ export class OrdersService {
 
   async get(id: string) {
     const order = await this.load(id);
-    await this.access.require('orders.create');
-    return { ...order, docNo: formatGlobalDocNo('O', order.year, order.number) };
+    return (await this.reader())(order);
+  }
+
+  /**
+   * Orders are read by whoever records them and by whoever issues goods against them. The second
+   * group gets no invoices, and only the issues of its own factories and warehouses.
+   */
+  private async reader() {
+    const seen = (await this.access.has('orders.create'))
+      ? 'ALL'
+      : await this.access.visible(['finished.issue']);
+    return (order: SalesOrderDetail) => ({
+      ...order,
+      docNo: formatGlobalDocNo('O', order.year, order.number),
+      ...(seen === 'ALL'
+        ? {}
+        : {
+            invoices: [],
+            issues: order.issues.filter(
+              (d) =>
+                seen.factoryIds.includes(d.factoryId) ||
+                (!!d.warehouseId && seen.warehouseIds.includes(d.warehouseId)),
+            ),
+          }),
+    });
   }
 
   private async load(id: string) {

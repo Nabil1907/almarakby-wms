@@ -1,10 +1,20 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, StreamableFile } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Authenticated, RequirePermission } from '../../common/decorators';
+import { Authenticated, MaskRawPrices, RequirePermission } from '../../common/decorators';
 import { CreateFinishedReceiptDto, FinishedReceiptListQuery } from './finished-receipts.dto';
 import { FinishedReceiptsService } from './finished-receipts.service';
 
 @ApiTags('finished-receipts')
+@MaskRawPrices()
 @Controller('finished/receipts')
 export class FinishedReceiptsController {
   constructor(private readonly receipts: FinishedReceiptsService) {}
@@ -22,7 +32,12 @@ export class FinishedReceiptsController {
   }
 
   @Post()
-  @RequirePermission('finished.receive', { scope: (req) => ({ factoryId: req.body.factoryId as string, warehouseId: req.body.warehouseId as string }) })
+  @RequirePermission('finished.receive', {
+    scope: (req) => ({
+      factoryId: req.body.factoryId as string,
+      warehouseId: req.body.warehouseId as string,
+    }),
+  })
   create(@Body() dto: CreateFinishedReceiptDto) {
     return this.receipts.create(dto);
   }
@@ -37,6 +52,9 @@ export class FinishedReceiptsController {
   @Authenticated()
   async pdf(@Param('id', ParseUUIDPipe) id: string) {
     const buf = await this.receipts.pdf(id);
-    return new StreamableFile(buf, { type: 'application/pdf', disposition: 'inline; filename="finished-receipt.pdf"' });
+    return new StreamableFile(buf, {
+      type: 'application/pdf',
+      disposition: 'inline; filename="finished-receipt.pdf"',
+    });
   }
 }

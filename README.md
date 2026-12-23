@@ -69,6 +69,7 @@ Log in at http://localhost:5173/login. The sidebar shows only what the user's pe
 | `pnpm db:migrate`                  | `prisma migrate deploy` (apply committed migrations)                                                                                                                                    |
 | `pnpm db:migrate:dev`              | `prisma migrate dev` (create a new migration while developing)                                                                                                                          |
 | `pnpm db:seed`                     | System data and one `admin` user, nothing else. Safe to run twice                                                                                                                       |
+| `pnpm db:grants`                   | Adds new permission keys to the roles of a running system, and nothing else. Safe to run twice                                                                                          |
 | `pnpm db:seed:demo`                | Adds the demo data (see "Demo data (optional)"). Never runs on its own                                                                                                                  |
 | `pnpm db:reset`                    | Drop, migrate and `db:seed` (**destroys the dev database**)                                                                                                                             |
 | `pnpm db:reset:clean --yes`        | The same, and also clears `backend/uploads` and the app's Redis database. Refuses in production, or when the database or Redis is not on `localhost`                                    |
@@ -356,7 +357,8 @@ its movements, keeps balances / layers / rolls in step and writes one audit row.
 **How the numbers are defined** (and what `StockIntegrityService` re-computes every night):
 
 - balance(item, warehouse, owner) = sum of that key's movements;
-- a roll's remaining length = sum of its movements **except transfers** (a transfer moves a roll, it does not change its length);
+- a roll's remaining length = sum of its movements; a transfer counts only once the roll arrived, and then only by
+  what it came short (sent minus arrived);
 - a layer's remaining quantity = sum of the movements that point at it (`cost_layer_id`);
 - transit (whole-company runs): sent minus arrived per document and item = the open `transit_lots`.
 
@@ -378,9 +380,10 @@ delete. `setCost` therefore changes rolls and layers; ledger rows keep the cost 
 
 **Transit:** `startTransit` writes `TRANSFER_OUT` per roll / per layer touched (rolls become `IN_TRANSIT`; quantities
 become `transit_lots`, one per source layer, carrying the cost). `endTransit` writes `TRANSFER_IN` and returns the
-differences: a roll received short gets a `COUNT_ADJUSTMENT` for the shortfall; a roll not listed stays `IN_TRANSIT`
+differences: a roll received short enters with the length that came, the rest stays on the road; a roll not listed stays `IN_TRANSIT`
 (`missingRolls`); quantity not received stays in its lots (still "in transit"). Resolving leftovers is the transfer
-module's decision (`adjust` with `lostRollIds` marks an in-transit roll `LOST`). **Transfers are not reversible**
+module's decision: `writeOffTransit` books the loss into the source warehouse and out again as a `COUNT_ADJUSTMENT`
+with its cost; calling `endTransit` again receives what was found (or, towards the source, what was sent back). **Transfers are not reversible**
 (`REVERSE_UNSUPPORTED`): correct them with a return transfer.
 
 **Reversal:** `reverse` writes `REVERSAL` movements (`reverses_movement_id` points at each original, copying item,
@@ -847,9 +850,6 @@ purpose to test the detector itself).
   only prices pieces; this is the biggest functional gap left from this sprint's spec.
 - The outside-makers follow-up screen and the dashboard/stock screens (Sections 6, 9) are frontend-only
   gaps — the backend data for both already exists.
-- `TransfersService.resolve()`'s `LOST`/`SENT_BACK` decisions don't write off stock — `StockEngine` has
-  no "write off from transit" primitive yet; worth adding if that decision needs to actually zero the
-  balance rather than just record the owner's call.
 - The Design registry, unknown-stock reclassification, and weight-based receiving gaps flagged at the
   end of Sprint 5 are still open; none of this sprint's work depended on them, but they're still the
   oldest unaddressed items.
@@ -987,9 +987,8 @@ purpose to test the detector itself).
   `seriesNextNo` counter as `Series.no` (an order and a series share one numbering line, so a first cut can reuse
   the order's own number — see `SeriesService.open()`). Transfer `driver`/`vehicle` are folded into the document's
   free-text `notes` (no dedicated columns exist on `Document`/`DocumentLine` for them). `TransfersService.resolve()`
-  records the owner's `FOUND_LATER`/`LOST`/`SENT_BACK` decision as metadata only (`DocumentLine.diffDecision` etc.);
-  it does **not** write off stock for `LOST`/`SENT_BACK`, because `StockEngine` has no "write off from transit"
-  primitive and building one was out of scope for this pass — `FOUND_LATER` is meant to be resolved by calling
+  saves the owner's decision on the line and acts on it: `LOST` writes the missing goods off, `SENT_BACK` returns them
+  to the source (not for part of a roll), and `FOUND_LATER` leaves them in transit, to be received by calling
   `receive()` again once the roll/quantity turns up (`endTransit` already supports more than one call per
   document). The spec's `transfers.resolve` permission key was mapped onto the pre-existing `transfers.decide_diff`
   key instead of adding a duplicate. The sample-photo feature (on an item and on a customer-fabric-order line) was

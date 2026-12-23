@@ -1,10 +1,22 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Authenticated, RequirePermission } from '../../common/decorators';
+import { Authenticated, MaskRawPrices, RequirePermission } from '../../common/decorators';
 import { OpenSeriesDto, RecordVarianceDto, SeriesListQuery, SetSeriesPlanDto } from './series.dto';
 import { SeriesService } from './series.service';
 
 @ApiTags('series')
+@MaskRawPrices()
 @Controller('series')
 export class SeriesController {
   constructor(private readonly series: SeriesService) {}
@@ -22,7 +34,9 @@ export class SeriesController {
   }
 
   @Post()
-  @RequirePermission('series.manage', { scope: (req) => ({ factoryId: req.body.factoryId as string }) })
+  @RequirePermission('series.manage', {
+    scope: (req) => ({ factoryId: req.body.factoryId as string }),
+  })
   open(@Body() dto: OpenSeriesDto) {
     return this.series.open(dto);
   }
@@ -51,6 +65,9 @@ export class SeriesController {
   @Authenticated()
   async pdf(@Param('id', ParseUUIDPipe) id: string) {
     const buf = await this.series.pdf(id);
-    return new StreamableFile(buf, { type: 'application/pdf', disposition: 'inline; filename="series-card.pdf"' });
+    return new StreamableFile(buf, {
+      type: 'application/pdf',
+      disposition: 'inline; filename="series-card.pdf"',
+    });
   }
 }

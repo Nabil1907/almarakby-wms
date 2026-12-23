@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { BaseRepository } from '../../prisma/base.repository';
+import { documentsIn, type VisibleScope } from '../rbac/visible-scope';
 
 const detailInclude = {
   factory: true,
@@ -18,10 +19,10 @@ const detailInclude = {
 
 @Injectable()
 export class FinishedReceiptRepository extends BaseRepository {
-  async findPage(f: { factoryId?: string; seriesId?: string }, page: number) {
+  async findPage(f: { seriesId?: string }, seen: VisibleScope, page: number) {
     const where: Prisma.DocumentWhereInput = {
       type: 'FINISHED_RECEIPT',
-      ...(f.factoryId ? { factoryId: f.factoryId } : {}),
+      ...documentsIn(seen),
       ...(f.seriesId ? { seriesId: f.seriesId } : {}),
     };
     const [items, total] = await Promise.all([

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { CustomerFabricOrderListQuery } from './customer-fabric-orders.dto';
 import { BaseRepository } from '../../prisma/base.repository';
+import { factoryRecordsIn, type VisibleScope } from '../rbac/visible-scope';
 
 const detailInclude = {
   factory: true,
@@ -15,9 +16,9 @@ export class CustomerFabricOrderRepository extends BaseRepository {
     return this.db.customerFabricOrder.findUnique({ where: { id } });
   }
 
-  async findPage(f: CustomerFabricOrderListQuery, page: number) {
+  async findPage(f: CustomerFabricOrderListQuery, seen: VisibleScope, page: number) {
     const where: Prisma.CustomerFabricOrderWhereInput = {
-      ...(f.factoryId ? { factoryId: f.factoryId } : {}),
+      ...factoryRecordsIn(seen),
       ...(f.customerId ? { customerId: f.customerId } : {}),
       ...(f.status ? { status: f.status } : {}),
     };

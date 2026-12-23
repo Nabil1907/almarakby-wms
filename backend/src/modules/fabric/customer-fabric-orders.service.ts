@@ -29,12 +29,9 @@ export class CustomerFabricOrdersService {
   ) {}
 
   async list(q: CustomerFabricOrderListQuery) {
-    await this.access.require(
-      'fabric_orders.manage',
-      q.factoryId ? { factoryId: q.factoryId } : undefined,
-    );
+    const seen = await this.access.visible(['fabric_orders.manage'], q.factoryId);
     const page = Number(q.page ?? 1);
-    const { items, total } = await this.orders.findPage(q, page);
+    const { items, total } = await this.orders.findPage(q, seen, page);
     return {
       items: items.map((o) => ({
         ...o,

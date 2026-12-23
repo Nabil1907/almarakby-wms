@@ -1,10 +1,14 @@
 import { Controller, Get, Param, ParseUUIDPipe, Post, Query, Body, HttpCode } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Authenticated, RequirePermission } from '../../common/decorators';
+import { Authenticated, MaskRawPrices, RequirePermission } from '../../common/decorators';
 import { CustomerFabricOrdersService } from './customer-fabric-orders.service';
-import { CreateCustomerFabricOrderDto, CustomerFabricOrderListQuery } from './customer-fabric-orders.dto';
+import {
+  CreateCustomerFabricOrderDto,
+  CustomerFabricOrderListQuery,
+} from './customer-fabric-orders.dto';
 
 @ApiTags('customer-fabric-orders')
+@MaskRawPrices()
 @Controller('customer-fabric-orders')
 export class CustomerFabricOrdersController {
   constructor(private readonly orders: CustomerFabricOrdersService) {}
@@ -22,7 +26,9 @@ export class CustomerFabricOrdersController {
   }
 
   @Post()
-  @RequirePermission('fabric_orders.manage', { scope: (req) => ({ factoryId: req.body.factoryId as string }) })
+  @RequirePermission('fabric_orders.manage', {
+    scope: (req) => ({ factoryId: req.body.factoryId as string }),
+  })
   create(@Body() dto: CreateCustomerFabricOrderDto) {
     return this.orders.create(dto);
   }

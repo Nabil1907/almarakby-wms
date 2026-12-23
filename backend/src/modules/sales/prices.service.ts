@@ -22,7 +22,7 @@ export class PricesService {
   ) {}
 
   async list(q: PriceListQuery) {
-    await this.access.require('prices.set');
+    await this.access.requireAny(['prices.set', 'price_list.view']);
     const page = Number(q.page ?? 1);
     const { items, total } = await this.priceList.findPage(
       { itemId: q.itemId, customerType: q.customerType as CustomerType | undefined },
