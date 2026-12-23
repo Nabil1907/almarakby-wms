@@ -53,9 +53,9 @@ export interface TransferRow {
   warehouseId: string;
   warehouse: RefName;
   toWarehouseId: string;
-  toWarehouse: RefName & { factoryId: string };
+  toWarehouse: RefName & { factoryId: string; factory: RefName };
   seriesId: string | null;
-  series: { id: string; no: number; factory: RefName } | null;
+  series: { id: string; no: number; factory: RefName & { seriesPrefix?: string } } | null;
   reason: string | null;
   notes: string | null;
   paperSerialNo: string | null;

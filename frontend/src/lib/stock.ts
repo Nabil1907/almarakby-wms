@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { S } from '../i18n';
 import { api, API_URL, ApiError, getAccessToken } from './api';
 import { useAuth } from './auth-store';
+import type { OwnedItem } from './item-owner';
 import { qs, type Paged, type Params } from './master-data';
 import { useItemName, type Named } from './name';
 import type { Tone } from './statuses';
@@ -21,6 +22,8 @@ export interface ItemRef extends Named {
   baseId: string;
   baseCode: string;
   origin: string | null;
+  customer?: OwnedItem['customer'];
+  fabricOrigin?: OwnedItem['fabricOrigin'];
   category: RefName & { code: string; trackingMode: 'ROLL' | 'QUANTITY' };
   unit: RefName & { code: string };
 }
@@ -53,6 +56,8 @@ export interface StockRow {
   variantNameEn?: string;
   colorHex?: string | null;
   origin?: string | null;
+  customer?: OwnedItem['customer'];
+  fabricOrigin?: OwnedItem['fabricOrigin'];
   category: RefName & { code: string };
   unit: RefName & { code: string };
 }

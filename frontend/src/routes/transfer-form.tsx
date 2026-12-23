@@ -13,6 +13,7 @@ import { RollPicker } from '../components/roll-picker';
 import { S } from '../i18n';
 import { formatNumber, formatQty } from '../lib/format';
 import { useTree, type ItemRow } from '../lib/master-data';
+import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
 import { itemKind, useRolls } from '../lib/stock';
@@ -152,6 +153,7 @@ export function TransferNewRoute() {
                   <ItemCell
                     name={itemName(l.item)}
                     code={l.item.code}
+                    owner={ownerLabel(l.item)}
                     hex={l.item.colorHex ?? '#8a93a3'}
                     kind={itemKind(l.item.base.category.code)}
                   />

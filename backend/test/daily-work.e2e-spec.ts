@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import type { WarehouseKind } from '@prisma/client';
 import Decimal from 'decimal.js';
 import { grantNewKeys } from '../prisma/bootstrap/roles';
+import { DocumentPdfService } from '../src/modules/documents/document-pdf.service';
 import { PermissionService } from '../src/modules/rbac/permission.service';
 import { http, login, makeUser, type LoggedIn } from './helpers';
 import { harness, stockWorld, type Harness } from './stock-helpers';
@@ -622,5 +623,147 @@ describe('daily work by role (e2e)', () => {
       }
     const priced = await get('mgamal', `/finished/issues/${doc.body.id}`).expect(200);
     expect(priced.body.lines[0]).toMatchObject({ unitPrice: '812.34', unitCostEgp: '456.78' });
+  });
+
+  describe('what lists and papers say', () => {
+    it('an issue keeps its customer; invoice and delivery note carry the full numbers', async () => {
+      const o = await orderReady();
+      const doc = await issue('gamal', o).expect(201);
+      const { customer } = (await get('mgamal', `/orders/${o.orderId}`)).body;
+      const saved = await h.prisma.document.findUniqueOrThrow({ where: { id: doc.body.id } });
+      expect(saved.customerId).toBe(customer.id);
+
+      const inv = await post('mgamal', '/invoices', {
+        issueDocumentId: doc.body.id,
+        lines: [{ itemId: o.parent.id, unitPrice: '700.00' }],
+      }).expect(201);
+      const listed = (await get('mgamal', '/invoices').expect(200)).body.items.find(
+        (i: { id: string }) => i.id === inv.body.id,
+      );
+      expect(doc.body.docNo).toMatch(/^F1-D-\d+\/\d+$/);
+      expect(listed).toMatchObject({
+        customer: { nameAr: customer.nameAr },
+        issueDocNo: doc.body.docNo,
+      });
+
+      const print = jest.spyOn(app.get(DocumentPdfService), 'renderDeliveryNote');
+      print.mockResolvedValue(Buffer.from('%PDF'));
+      await get('mgamal', `/invoices/${inv.body.id}/delivery-note/pdf`).expect(200);
+      expect(print.mock.calls[0][0].doc.issueNo).toBe(doc.body.docNo);
+      print.mockRestore();
+    });
+
+    it('the set proposal shows the whole size grid with the stock of each size', async () => {
+      const o = await orderReady();
+      await app.get(PermissionService).invalidateAll(); // it knows the new warehouse's factory then
+      const { body } = await post('gamal', '/finished/issues/propose', {
+        warehouseId: o.wh.id,
+        itemId: o.parent.id,
+        targetSets: 1,
+      }).expect(201);
+      expect(body.sizes).toEqual(['44', '46', '48', '50', '52', '54', '56', '58', '60', '62']);
+      expect(body.stockBySize).toEqual({ '50': 10 });
+    });
+
+    it('series and receipts name the customer, the full series number and each item', async () => {
+      const customer = await world.customer();
+      const o = await orderReady();
+      const series = await post('gamal', '/series', {
+        factoryId: world.f1.id,
+        customerId: customer.id,
+        plan: [{ itemId: o.size.id, plannedQty: 5 }],
+      }).expect(201);
+      expect(series.body.displayNo).toMatch(/^\D+\d+$/);
+      const detail = (await get('gamal', `/series/${series.body.id}`).expect(200)).body;
+      expect(detail.reconciliation[0].item).toMatchObject({ code: o.size.code, size: '50' });
+
+      const receipt = await post('gamal', '/finished/receipts', {
+        factoryId: world.f1.id,
+        warehouseId: o.wh.id,
+        seriesId: series.body.id,
+        lines: [{ itemId: o.size.id, qty: '5' }],
+      }).expect(201);
+      const listed = (await get('gamal', '/finished/receipts').expect(200)).body.items.find(
+        (d: { id: string }) => d.id === receipt.body.id,
+      );
+      expect(listed.series).toMatchObject({
+        displayNo: series.body.displayNo,
+        customer: { nameAr: customer.nameAr },
+      });
+    });
+
+    it('transfers name both factories and are filtered by warehouse', async () => {
+      const [from, to] = [await warehouse('FABRIC', world.f1.id), await warehouse('FABRIC', f2.id)];
+      const doc = await h.prisma.document.create({
+        data: {
+          type: 'TRANSFER',
+          status: 'DRAFT',
+          year: 26,
+          number: 900_000 + Math.floor(Math.random() * 99_999),
+          factoryId: world.f1.id,
+          warehouseId: from.id,
+          toWarehouseId: to.id,
+          createdById: world.userId,
+        },
+      });
+      const { nameAr } = await h.prisma.factory.findUniqueOrThrow({ where: { id: f2.id } });
+      for (const wh of [from, to]) {
+        const { body } = await get('owner', `/transfers?warehouseId=${wh.id}`).expect(200);
+        expect(body.map((d: { id: string }) => d.id)).toEqual([doc.id]);
+        expect(body[0].toWarehouse.factory.nameAr).toBe(nameAr);
+      }
+    });
+
+    it('stock of one warehouse lists what is in it, with the owner of customer fabric', async () => {
+      const customer = await world.customer();
+      const fabric = await world.item('fabric');
+      const elsewhere = await world.item('fabric');
+      await h.prisma.item.update({
+        where: { id: fabric.id },
+        data: { customerId: customer.id },
+      });
+      const wh = await warehouse('FABRIC', world.f1.id);
+      const doc = await world.doc();
+      await h.tx(() =>
+        h.engine.receiveRolls({
+          documentId: doc.id,
+          userId: world.userId,
+          warehouseId: wh.id,
+          itemId: fabric.id,
+          rolls: [{ actualLength: new Decimal(20) }],
+        }),
+      );
+      const { items } = (await get('owner', `/stock?warehouseId=${wh.id}`).expect(200)).body;
+      const codes = items.map((i: { code: string }) => i.code);
+      expect(codes).toContain(fabric.code);
+      expect(codes).not.toContain(elsewhere.code);
+      expect(items.find((i: { code: string }) => i.code === fabric.code).customer.nameAr).toBe(
+        customer.nameAr,
+      );
+      const picked = await get('owner', `/items?baseId=${fabric.baseId}`).expect(200);
+      expect(picked.body.items[0].customer.nameAr).toBe(customer.nameAr);
+    });
+
+    it('customers show their fabric code', async () => {
+      const customer = await world.customer();
+      const { code } = await h.prisma.customer.update({
+        where: { id: customer.id },
+        data: { code: `9${randomUUID().slice(0, 6)}` },
+      });
+      expect((await get('owner', `/customers/${customer.id}`)).body.fabricCode).toBe(code);
+    });
+
+    it('the approval rules in force are readable by anybody signed in', async () => {
+      const rule = await h.prisma.approvalRule.findFirstOrThrow({ where: { docType: 'TRANSFER' } });
+      const types = async () =>
+        (await get('keeper1', '/approvals/rules').expect(200)).body.docTypes;
+      expect(await types()).toContain('TRANSFER');
+      await h.prisma.approvalRule.update({ where: { id: rule.id }, data: { isActive: false } });
+      try {
+        expect(await types()).not.toContain('TRANSFER');
+      } finally {
+        await h.prisma.approvalRule.update({ where: { id: rule.id }, data: { isActive: true } });
+      }
+    });
   });
 });

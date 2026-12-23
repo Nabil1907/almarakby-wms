@@ -11,6 +11,17 @@ export class ApprovalRepository extends BaseRepository {
     });
   }
 
+  /** The document types that need an approval now. */
+  async findActiveDocTypes(): Promise<DocumentType[]> {
+    const rows = await this.db.approvalRule.findMany({
+      where: { isActive: true },
+      distinct: ['docType'],
+      orderBy: { docType: 'asc' },
+      select: { docType: true },
+    });
+    return rows.map((r) => r.docType);
+  }
+
   createPending(documentId: string, ruleId: string) {
     return this.db.approval.create({ data: { documentId, ruleId } });
   }

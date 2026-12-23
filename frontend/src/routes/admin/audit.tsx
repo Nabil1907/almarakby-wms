@@ -64,6 +64,8 @@ const emptyFilters: Filters = {
   to: '',
 };
 
+const entityLabel = (type: string) => (S.audit.entity_ as Record<string, string>)[type] ?? type;
+
 function toQuery(f: Filters, cursor?: string) {
   const p = new URLSearchParams();
   if (f.userId) p.set('userId', f.userId);
@@ -86,7 +88,9 @@ function useActionLabel() {
     queryFn: () => api<{ auditEvents: (Named & { value: string })[] }>('/meta/enums'),
     staleTime: Infinity,
   });
-  const map = Object.fromEntries((events.data?.auditEvents ?? []).map((e) => [e.value, pickName(e, lang)]));
+  const map = Object.fromEntries(
+    (events.data?.auditEvents ?? []).map((e) => [e.value, pickName(e, lang)]),
+  );
   return { label: (a: string) => map[a] ?? nameOf(a), events: events.data?.auditEvents ?? [] };
 }
 
@@ -197,10 +201,13 @@ export function AuditRoute() {
           value={filters.action}
           onChange={(v) => set('action', v)}
         />
-        <TextInput
+        <Select
           label={S.audit.entityType}
-          value={filters.entityType}
-          onChange={(e) => set('entityType', e.currentTarget.value)}
+          searchable
+          clearable
+          data={Object.entries(S.audit.entity_).map(([value, label]) => ({ value, label }))}
+          value={filters.entityType || null}
+          onChange={(v) => set('entityType', v ?? '')}
         />
         <Select
           label={S.audit.result}
@@ -260,7 +267,7 @@ export function AuditRoute() {
                   )}
                 </Table.Td>
                 <Table.Td>
-                  <Text size="sm">{r.entityType}</Text>
+                  <Text size="sm">{entityLabel(r.entityType)}</Text>
                   <Text size="xs" c="dimmed" dir="ltr" ta="right">
                     {r.entityId}
                   </Text>
@@ -326,7 +333,7 @@ function AuditDetails({ id, label }: { id: string; label: (a: string) => string 
         {r.viaDelegation ? ` · ${S.audit.delegation}` : ''}
       </Text>
       <Text size="sm" c="dimmed" dir="ltr" ta="right">
-        {r.entityType} {r.entityId}
+        {entityLabel(r.entityType)} {r.entityId}
       </Text>
       {r.reason && (
         <Text size="sm">

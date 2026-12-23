@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
+import { cairoDate, cairoDateTime } from '../../common/cairo-time';
 import { badRequest, notFound } from '../../common/errors';
 import { fabricOwnerLabel } from '../../common/fabric-code';
 import { formatSeriesNo } from '../../common/document-number';
@@ -414,12 +415,12 @@ export class FabricIssueService {
         addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
       },
       printedBy: printedBy ?? '',
-      printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      printedAt: cairoDateTime(new Date()),
       copies: parseCopies(settings['print.copies.ISSUE']),
       doc: {
         number: docNoOf(doc) ?? '—',
         paperSerialNo: doc.paperSerialNo,
-        date: doc.createdAt.toISOString().slice(0, 10),
+        date: cairoDate(doc.createdAt),
         isCustomer: false,
         partyName: '',
         warehouse: doc.warehouse!.nameAr,

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
+import { cairoDate, cairoDateTime } from '../../common/cairo-time';
 import { badRequest, notFound } from '../../common/errors';
 import { sizeGridFor } from '../../common/size-grid';
 import { RequestContext } from '../../common/request-context';
@@ -110,7 +111,16 @@ export class FinishedIssueService {
       itemIdBySize[s.size] = s.id;
     }
     const result = buildSets(stockBySize, dto.targetSets, { maxPerSize: dto.maxPerSize });
-    return { stockBySize, itemIdBySize, ...result };
+    const grid = sizeGridFor(sizes[0].base.category.code);
+    return {
+      stockBySize,
+      itemIdBySize,
+      // Every size of the grid, and any other the style has.
+      sizes: [...new Set([...grid, ...Object.keys(stockBySize)])].sort(
+        (a, b) => Number(a) - Number(b),
+      ),
+      ...result,
+    };
   }
 
   async create(dto: CreateFinishedIssueDto) {
@@ -235,6 +245,7 @@ export class FinishedIssueService {
           number,
           warehouseId: dto.warehouseId,
           salesOrderId: dto.salesOrderId,
+          customerId: order.customerId,
           recipientDocNo: dto.recipientDocNo ?? null,
           notes: dto.notes ?? null,
           // Internal bookkeeping for reverse(); FINISHED_ISSUE never uses the supplier-delivery field.
@@ -422,13 +433,13 @@ export class FinishedIssueService {
         addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
       },
       printedBy: printedBy ?? '',
-      printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      printedAt: cairoDateTime(new Date()),
       copies: parseCopies(settings['print.copies.ISSUE']),
       sizes,
       doc: {
         number: docNoOf(doc) ?? '—',
         paperSerialNo: doc.paperSerialNo,
-        date: doc.createdAt.toISOString().slice(0, 10),
+        date: cairoDate(doc.createdAt),
         customer: doc.salesOrder!.customer.nameAr,
         orderNo: formatGlobalDocNo('O', doc.salesOrder!.year, doc.salesOrder!.number),
         batch,

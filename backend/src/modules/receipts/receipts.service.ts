@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Document } from '@prisma/client';
 import Decimal from 'decimal.js';
+import { cairoDate, cairoDateTime } from '../../common/cairo-time';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -836,12 +837,12 @@ export class ReceiptsService {
         addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
       },
       printedBy: printedBy ?? '',
-      printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      printedAt: cairoDateTime(new Date()),
       copies: parseCopies(settings['print.copies.RECEIPT']),
       doc: {
         number: docNoOf(doc) ?? '—',
         paperSerialNo: doc.paperSerialNo,
-        date: doc.createdAt.toISOString().slice(0, 10),
+        date: cairoDate(doc.createdAt),
         isCustomer: isCustomerMaterial,
         partyName: party ?? '',
         supplierDeliveryNo: doc.supplierDeliveryNo,

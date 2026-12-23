@@ -1,3 +1,4 @@
+import type { OwnedItem } from './item-owner';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 import { S } from '../i18n';
@@ -14,14 +15,34 @@ export type Params = Record<string, string | number | boolean | undefined | null
 
 export const qs = (params: Params = {}): string => {
   const sp = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
+  for (const [k, v] of Object.entries(params))
+    if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
   const s = sp.toString();
   return s ? `?${s}` : '';
 };
 
-export interface Category { id: string; code: string; nameAr: string; nameEn: string; trackingMode: 'ROLL' | 'QUANTITY'; isActive: boolean }
-export interface Unit { id: string; code: string; nameAr: string; nameEn: string; isActive: boolean }
-export interface Currency { code: string; nameAr: string; nameEn: string; defaultRate: string; isActive: boolean }
+export interface Category {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  trackingMode: 'ROLL' | 'QUANTITY';
+  isActive: boolean;
+}
+export interface Unit {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  isActive: boolean;
+}
+export interface Currency {
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  defaultRate: string;
+  isActive: boolean;
+}
 
 export interface ItemRow {
   id: string;
@@ -37,6 +58,8 @@ export interface ItemRow {
   /** Finished goods (Sprint 5): the size SKU's size, e.g. "48". Null on the style-color parent. */
   size?: string | null;
   designNo?: string | null;
+  customer?: OwnedItem['customer'];
+  fabricOrigin?: OwnedItem['fabricOrigin'];
 }
 export interface BaseRow {
   id: string;
@@ -61,21 +84,51 @@ export interface BaseDetail extends BaseRow {
   nextVariantCode: string;
 }
 
-export interface TreeLocation { id: string; code: string; nameAr: string; nameEn: string; isActive: boolean; warehouseId: string }
+export interface TreeLocation {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  isActive: boolean;
+  warehouseId: string;
+}
 export interface TreeWarehouse {
-  id: string; code: string; nameAr: string; nameEn: string; kind: string; isActive: boolean; factoryId: string;
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  kind: string;
+  isActive: boolean;
+  factoryId: string;
   locations: TreeLocation[];
 }
 export interface TreeFactory {
-  id: string; code: string; nameAr: string; nameEn: string; isActive: boolean;
-  addressAr: string | null; phone: string | null; printHeaderAr: string | null;
-  seriesPrefix: string; seriesNextNo: number;
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  isActive: boolean;
+  addressAr: string | null;
+  phone: string | null;
+  printHeaderAr: string | null;
+  seriesPrefix: string;
+  seriesNextNo: number;
   warehouses: TreeWarehouse[];
 }
 
 export interface Party {
-  id: string; nameAr: string; nameEn: string | null; phone: string | null; notes: string | null; isActive: boolean;
-  type?: string; country?: string | null; currencyCode?: string | null; jobType?: string | null;
+  id: string;
+  nameAr: string;
+  nameEn: string | null;
+  phone: string | null;
+  notes: string | null;
+  isActive: boolean;
+  /** Customers: the number in its fabric codes; null when it owns no fabric. */
+  fabricCode?: string | null;
+  type?: string;
+  country?: string | null;
+  currencyCode?: string | null;
+  jobType?: string | null;
 }
 
 export function useCustomers(q: string = '') {
@@ -101,15 +154,27 @@ export function useTree(active: 'true' | 'all' = 'true') {
 }
 export function useCategories(active: 'true' | 'all' = 'true') {
   const enabled = useEnabled();
-  return useQuery({ queryKey: ['md', 'categories', active], queryFn: () => api<Category[]>(`/categories${qs({ active })}`), enabled });
+  return useQuery({
+    queryKey: ['md', 'categories', active],
+    queryFn: () => api<Category[]>(`/categories${qs({ active })}`),
+    enabled,
+  });
 }
 export function useUnits(active: 'true' | 'all' = 'true') {
   const enabled = useEnabled();
-  return useQuery({ queryKey: ['md', 'units', active], queryFn: () => api<Unit[]>(`/units${qs({ active })}`), enabled });
+  return useQuery({
+    queryKey: ['md', 'units', active],
+    queryFn: () => api<Unit[]>(`/units${qs({ active })}`),
+    enabled,
+  });
 }
 export function useCurrencies(active: 'true' | 'all' = 'true') {
   const enabled = useEnabled();
-  return useQuery({ queryKey: ['md', 'currencies', active], queryFn: () => api<Currency[]>(`/currencies${qs({ active })}`), enabled });
+  return useQuery({
+    queryKey: ['md', 'currencies', active],
+    queryFn: () => api<Currency[]>(`/currencies${qs({ active })}`),
+    enabled,
+  });
 }
 export function usePaged<T>(key: string, path: string, params: Params) {
   const enabled = useEnabled();
@@ -121,11 +186,13 @@ export function usePaged<T>(key: string, path: string, params: Params) {
   });
 }
 export function useUsed(entity: string, id: string | undefined) {
-  return useQuery({
-    queryKey: ['md', 'usage', entity, id],
-    queryFn: () => api<{ used: boolean }>(`/usage/${entity}/${id}`),
-    enabled: !!id,
-  }).data?.used ?? false;
+  return (
+    useQuery({
+      queryKey: ['md', 'usage', entity, id],
+      queryFn: () => api<{ used: boolean }>(`/usage/${entity}/${id}`),
+      enabled: !!id,
+    }).data?.used ?? false
+  );
 }
 
 /** Any master-data write invalidates every master-data query (they are all small). */
@@ -133,11 +200,23 @@ export const MD_KEY = ['md'] as const;
 
 export const kindLabel = (k: string) => (S.md.kinds as Record<string, string>)[k] ?? k;
 export const kindTone = (k: string) =>
-  (({ FABRIC: 'navy', ACCESSORY: 'navy', WIP: 'tape', FINISHED: 'ok', SHOWROOM: 'ok', CUSTOMER_MATERIAL: 'muted' }) as Record<string, 'navy' | 'tape' | 'ok' | 'muted'>)[k] ?? 'muted';
-export const customerTypeLabel = (t?: string) => (S.md.customerTypes as Record<string, string>)[t ?? ''] ?? t ?? '';
+  (
+    ({
+      FABRIC: 'navy',
+      ACCESSORY: 'navy',
+      WIP: 'tape',
+      FINISHED: 'ok',
+      SHOWROOM: 'ok',
+      CUSTOMER_MATERIAL: 'muted',
+    }) as Record<string, 'navy' | 'tape' | 'ok' | 'muted'>
+  )[k] ?? 'muted';
+export const customerTypeLabel = (t?: string) =>
+  (S.md.customerTypes as Record<string, string>)[t ?? ''] ?? t ?? '';
 
 /** Distinct origins for the filter (from the first page of bases; the list is short). */
 export function useItemFilterOrigins(): string[] {
   const { data } = usePaged<{ origin: string | null }>('origins', '/item-bases', { pageSize: 200 });
-  return [...new Set((data?.items ?? []).map((b) => b.origin).filter((o): o is string => !!o))].sort();
+  return [
+    ...new Set((data?.items ?? []).map((b) => b.origin).filter((o): o is string => !!o)),
+  ].sort();
 }

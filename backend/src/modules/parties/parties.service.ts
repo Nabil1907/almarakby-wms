@@ -6,13 +6,17 @@ import { normalizePhone } from '../../common/phone';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
-import { PartyRepository, type PartyKind } from './party.repository';
+import { PartyRepository, type PartyKind, type PartyRow } from './party.repository';
 import { CurrencyRepository } from '../settings/currency.repository';
 
 export type { PartyKind } from './party.repository';
 const ENTITY = { customer: 'Customer', supplier: 'Supplier', workshop: 'Workshop' } as const;
 const MSG_EN = { customer: 'customer', supplier: 'supplier', workshop: 'workshop' } as const;
 const MSG = { customer: 'العميل', supplier: 'المورد', workshop: 'الورشة' } as const;
+
+/** A customer's `code` is the one in its fabric codes (`C…02`); null when it owns no fabric. */
+const withFabricCode = (kind: PartyKind, r: PartyRow): PartyRow =>
+  kind === 'customer' ? { ...r, fabricCode: r.code } : r;
 
 @Injectable()
 export class PartiesService {
@@ -24,14 +28,15 @@ export class PartiesService {
     private readonly ctx: RequestContext,
   ) {}
 
-  list(kind: PartyKind, q: ListQuery, filter: Record<string, unknown> = {}) {
-    return this.parties.findPage(kind, q, filter);
+  async list(kind: PartyKind, q: ListQuery, filter: Record<string, unknown> = {}) {
+    const page = await this.parties.findPage(kind, q, filter);
+    return { ...page, items: page.items.map((r) => withFabricCode(kind, r)) };
   }
 
   async get(kind: PartyKind, id: string) {
     const row = await this.parties.findById(kind, id);
     if (!row) throw notFound(`${MSG[kind]} غير موجود`);
-    return row;
+    return withFabricCode(kind, row);
   }
 
   create(

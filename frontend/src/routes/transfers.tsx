@@ -15,7 +15,8 @@ import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
 import { formatDateTime, formatQty } from '../lib/format';
 import { useTree } from '../lib/master-data';
-import { useItemName, useName } from '../lib/name';
+import { ownerLabel } from '../lib/item-owner';
+import { useItemName, useName, type Named } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
 import { usePermission } from '../lib/permissions';
 import { fetchBlob, itemKind, openBlob } from '../lib/stock';
@@ -32,6 +33,22 @@ import {
 
 const m = () => S.ds.m;
 
+/** A warehouse with its factory: every factory has a fabric store of the same name. */
+function Place({ at, of }: { at?: Named | null; of?: Named | null }) {
+  const name = useName();
+  return (
+    <>
+      {name(at)}
+      {of && (
+        <>
+          <br />
+          <small>{name(of)}</small>
+        </>
+      )}
+    </>
+  );
+}
+
 export function TransfersRoute() {
   const f = useUrlFilters();
   const navigate = useNavigate();
@@ -40,10 +57,13 @@ export function TransfersRoute() {
   const [open, setOpen] = useState<string | null>(null);
   const { data, isLoading, error } = useTransfers({
     factoryId: f.get('factoryId'),
+    warehouseId: f.get('warehouseId'),
     status: f.get('status'),
   });
   const rows = data ?? [];
-  const warehouses = (tree?.factories ?? []).flatMap((x) => x.warehouses);
+  const warehouses = (tree?.factories ?? []).flatMap((x) =>
+    x.warehouses.map((w) => ({ value: w.id, label: `${name(x)} · ${name(w)}` })),
+  );
 
   const cols: Col<TransferRow>[] = [
     {
@@ -61,8 +81,12 @@ export function TransfersRoute() {
       sortValue: (r) => r.createdAt,
       cell: (r) => formatDateTime(r.createdAt),
     },
-    { id: 'from', header: m().from, cell: (r) => name(r.warehouse) },
-    { id: 'to', header: m().to, cell: (r) => name(r.toWarehouse) },
+    { id: 'from', header: m().from, cell: (r) => <Place at={r.warehouse} of={r.factory} /> },
+    {
+      id: 'to',
+      header: m().to,
+      cell: (r) => <Place at={r.toWarehouse} of={r.toWarehouse?.factory} />,
+    },
     {
       id: 'st',
       header: S.ds.cols.status,
@@ -93,7 +117,7 @@ export function TransfersRoute() {
             key: 'warehouseId',
             label: m().warehouse,
             allLabel: m().allWarehouses,
-            options: warehouses.map((w) => ({ value: w.id, label: name(w) })),
+            options: warehouses,
           },
         ]}
       />
@@ -225,12 +249,19 @@ function TransferDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       >
         <InfoGrid
           items={[
-            { label: m().from, value: name(doc.warehouse) },
-            { label: m().to, value: name(doc.toWarehouse) },
+            { label: m().from, value: <Place at={doc.warehouse} of={doc.factory} /> },
+            { label: m().to, value: <Place at={doc.toWarehouse} of={doc.toWarehouse?.factory} /> },
             { label: S.ds.cols.date, value: formatDateTime(doc.createdAt) },
             { label: m().reason, value: doc.reason },
             { label: m().receivedBy, value: name(doc.createdBy) },
-            ...(doc.series ? [{ label: S.fin.m.series, value: doc.series.no }] : []),
+            ...(doc.series
+              ? [
+                  {
+                    label: S.fin.m.series,
+                    value: <Ltr>{`${doc.series.factory.seriesPrefix ?? ''}${doc.series.no}`}</Ltr>,
+                  },
+                ]
+              : []),
           ]}
         />
         <div className="ds-tbl short" style={{ marginTop: 6 }}>
@@ -262,6 +293,7 @@ function TransferDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                       <ItemCell
                         name={itemName(l.item)}
                         code={l.item.code}
+                        owner={ownerLabel(l.item)}
                         hex={l.item.colorHex ?? '#8a93a3'}
                         kind={itemKind(l.item.base.category.code)}
                       />

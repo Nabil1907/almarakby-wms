@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyLang } from '../lib/lang';
 import { PERMISSIONS_QUERY_KEY, SCOPES_QUERY_KEY, type MyPermission } from '../lib/permissions';
 import { FinishedReceiptsRoute } from './finished-receipts';
+import { ApprovalsRoute } from './approvals';
+import { ownerLabel } from '../lib/item-owner';
 import { InvoicesRoute } from './invoices';
 import { OrdersRoute } from './orders';
 import { OrderIssueRoute } from './order-issue';
@@ -179,43 +181,191 @@ describe('a refused or missing record says so', () => {
   });
 });
 
-it('after an issue the order is read again, so it does not look open any more', async () => {
-  const size = { '50': 5 };
-  const order = {
+describe('issuing an order', () => {
+  const sizes = ['48', '50', '52'];
+  const style = { ...transfer().lines[0].item, code: 'BD-01' };
+  const orderOf = (line: object) => ({
     id: 'o1',
+    docNo: 'O-26/3',
     status: 'OPEN',
     customer: ref('c1', 'عميل'),
     lines: [
       {
         id: 'ol1',
         itemId: 'i1',
-        unit: 'PIECES',
-        qtyPiecesBySize: size,
+        qtySets: null,
+        qtyPiecesBySize: null,
+        setsIssued: 0,
         piecesIssued: 0,
-        item: transfer().lines[0].item,
+        item: style,
+        ...line,
       },
     ],
-  };
+  });
+  const stock = (over: object = {}) => ({
+    sizes,
+    stockBySize: { '48': 2, '50': 10 },
+    itemIdBySize: {},
+    weights: { '48': 1, '50': 3 },
+    setsBuilt: 2,
+    totalPieces: 8,
+    leftover: {},
+    ...over,
+  });
   const fin = { ...ref('w1', 'تام'), kind: 'FINISHED' };
-  const posted = server([
-    ['/orders/o1', 200, order],
-    ['/finished/issues', 201, { id: 'd1' }],
+  const page = async (line: object, proposal: object) => {
+    const posted = server([
+      ['/orders/o1', 200, orderOf(line)],
+      ['/finished/issues/propose', 201, proposal],
+      ['/finished/issues', 201, { id: 'd1' }],
+    ]);
+    show(<OrderIssueRoute />, ['finished.issue'], '/orders/o1/issue', '/orders/:id/issue', [
+      { ...ref('f1', 'الوراق'), warehouses: [fin] },
+    ]);
+    // The item and the warehouse are filled in, and every size of the grid is there.
+    await screen.findByRole('option', { name: 'صوف كحلي' });
+    for (const s of sizes) expect(await screen.findByRole('cell', { name: s })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('الوراق · تام')).toBeInTheDocument();
+    return posted;
+  };
+  const box = (size: string) => screen.getByLabelText(`الكمية ${size}`);
+  const saved = (posted: { path: string; body: unknown }[]) =>
+    posted.filter((p) => p.path === '/finished/issues').map((p) => p.body);
+
+  it('by pieces: no more than the stock or the order, and the order is read again after', async () => {
+    const posted = await page({ unit: 'PIECES', qtyPiecesBySize: { '48': 1, '50': 5 } }, stock());
+    const save = screen.getByText('حفظ');
+    expect(save).toBeDisabled();
+    expect(box('52')).toBeDisabled();
+    fireEvent.change(box('48'), { target: { value: '3' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('أكبر من الموجود');
+    expect(save).toBeDisabled();
+    fireEvent.change(box('48'), { target: { value: '' } });
+    fireEvent.change(box('50'), { target: { value: '7' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('أكبر من الباقي على الأوردر');
+    fireEvent.change(box('50'), { target: { value: '5' } });
+    const reads = () =>
+      vi.mocked(fetch).mock.calls.filter(([u]) => String(u).endsWith('/orders/o1')).length;
+    expect(reads()).toBe(1);
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(saved(posted)).toEqual([
+        {
+          factoryId: 'f1',
+          warehouseId: 'w1',
+          salesOrderId: 'o1',
+          lines: [{ salesOrderLineId: 'ol1', itemId: 'i1', sizes: { '50': 5 } }],
+        },
+      ]),
+    );
+    await waitFor(() => expect(reads()).toBe(2));
+  });
+
+  it('by sets: what is left is proposed, never more sets than that', async () => {
+    const posted = await page({ unit: 'SETS', qtySets: 3, setsIssued: 2 }, stock());
+    expect(screen.getByText('حفظ')).toBeDisabled();
+    fireEvent.click(screen.getByText('اقترح التوزيع'));
+    await waitFor(() => expect(box('50')).toHaveValue('3'));
+    fireEvent.click(screen.getByText('حفظ'));
+    await waitFor(() => expect(saved(posted)).toHaveLength(1));
+    expect(saved(posted)[0]).toMatchObject({ lines: [{ sets: 1, sizes: { '48': 1, '50': 3 } }] });
+  });
+
+  it('by sets: nothing to save when the stock makes no set', async () => {
+    await page({ unit: 'SETS', qtySets: 3 }, stock({ setsBuilt: 0, weights: {} }));
+    fireEvent.click(screen.getByText('اقترح التوزيع'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('ولا طقم واحد');
+    expect(screen.getByText('حفظ')).toBeDisabled();
+  });
+
+  it('says so when the warehouse has none of it', async () => {
+    await page({ unit: 'SETS', qtySets: 3 }, stock({ stockBySize: { '48': 0, '50': 0 } }));
+    expect(screen.getByRole('alert')).toHaveTextContent('مفيش مخزون');
+    expect(screen.getByText('اقترح التوزيع')).toBeDisabled();
+    expect(screen.getByText('حفظ')).toBeDisabled();
+  });
+});
+
+it('order and invoice lists speak Arabic, and an invoice shows its customer and issue', async () => {
+  server([
+    [
+      '/orders',
+      200,
+      {
+        items: [
+          {
+            id: 'o1',
+            docNo: 'O-26/3',
+            status: 'FULFILLED',
+            createdAt: '2026-12-23T09:00:00Z',
+            customer: ref('c1', 'أحمد'),
+          },
+        ],
+        total: 1,
+      },
+    ],
+    [
+      '/invoices',
+      200,
+      {
+        items: [
+          {
+            id: 'n1',
+            docNo: 'I-26/2',
+            status: 'POSTED',
+            date: '2026-12-23T09:00:00Z',
+            customer: ref('c2', 'محلات النور'),
+            issueDocNo: 'F1-D-26/2',
+            lines: [],
+          },
+        ],
+        total: 1,
+      },
+    ],
   ]);
-  show(<OrderIssueRoute />, ['finished.issue'], '/orders/o1/issue', '/orders/:id/issue', [
-    { ...ref('f1', 'الوراق'), warehouses: [fin] },
+  show(
+    <>
+      <OrdersRoute />
+      <InvoicesRoute />
+    </>,
+    [],
+  );
+  expect(await screen.findByText('اتصرف كله')).toBeInTheDocument();
+  expect(await screen.findByText('سارية')).toBeInTheDocument();
+  expect(screen.getByText('محلات النور')).toBeInTheDocument();
+  expect(screen.getByText('F1-D-26/2')).toBeInTheDocument();
+  expect(screen.queryByText(/FULFILLED|POSTED/)).toBeNull();
+});
+
+it('the transfers list names the factory at both ends', async () => {
+  const doc = transfer();
+  server([
+    [
+      '/transfers',
+      200,
+      [{ ...doc, toWarehouse: { ...doc.toWarehouse, factory: ref('f2', 'شبرا') } }],
+    ],
   ]);
-  await screen.findByRole('option', { name: 'صوف كحلي' });
-  const [factory, store, item] = screen.getAllByRole('combobox');
-  fireEvent.change(factory, { target: { value: 'f1' } });
-  fireEvent.change(store, { target: { value: 'w1' } });
-  fireEvent.change(item, { target: { value: 'ol1' } });
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: '5' } });
-  const reads = () =>
-    vi.mocked(fetch).mock.calls.filter(([u]) => String(u).endsWith('/orders/o1')).length;
-  expect(reads()).toBe(1);
-  fireEvent.click(screen.getByText('حفظ'));
-  await waitFor(() => expect(posted).toHaveLength(1));
-  await waitFor(() => expect(reads()).toBe(2));
+  show(<TransfersRoute />, []);
+  expect(await screen.findByText('الوراق')).toBeInTheDocument();
+  expect(screen.getByText('شبرا')).toBeInTheDocument();
+});
+
+it('the approvals page says what needs approval under the current rules', async () => {
+  server([
+    ['/approvals/rules', 200, { docTypes: ['TRANSFER', 'FABRIC_ISSUE'] }],
+    ['/me/tasks', 200, []],
+  ]);
+  show(<ApprovalsRoute />, []);
+  expect(
+    await screen.findByText('بيحتاج موافقة دلوقتي: التحويلات، صرف القماش'),
+  ).toBeInTheDocument();
+});
+
+it('a fabric code says whose fabric it is', () => {
+  expect(ownerLabel({ customer: ref('c1', 'أحمد') })).toBe('عميل: أحمد');
+  expect(ownerLabel({ customer: null, fabricOrigin: 'TURKISH' })).toBe('مصنع: تركي');
+  expect(ownerLabel({ customer: null, fabricOrigin: null })).toBeUndefined();
 });
 
 describe('a transfer that arrives short', () => {

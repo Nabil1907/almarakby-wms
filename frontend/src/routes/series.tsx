@@ -19,8 +19,8 @@ import {
   type VarianceReason,
 } from '../lib/finished';
 import { formatDateTime } from '../lib/format';
-import { useTree } from '../lib/master-data';
-import { useName } from '../lib/name';
+import { useCustomers, useTree } from '../lib/master-data';
+import { useItemName, useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
 import { usePermission } from '../lib/permissions';
 
@@ -116,6 +116,7 @@ export function SeriesRoute() {
 function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const qc = useQueryClient();
   const name = useName();
+  const itemName = useItemName();
   const { data: s, error } = useSeries(id);
   const canReconcile = usePermission(
     'series.reconcile',
@@ -183,7 +184,11 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           <tbody>
             {s.reconciliation.map((r) => (
               <tr key={r.itemId}>
-                <td>{r.itemId.slice(0, 8)}</td>
+                <td>
+                  {r.item
+                    ? `${itemName(r.item)}${r.item.size ? ` · ${m().size} ${r.item.size}` : ''}`
+                    : '—'}
+                </td>
                 <td className="num">{r.planned}</td>
                 <td className="num">{r.received}</td>
                 <td className={`num${r.unexplained !== 0 ? ' ds-neg' : ''}`}>{r.unexplained}</td>
@@ -262,13 +267,15 @@ function NewSeries({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const name = useName();
   const { data: tree } = useTree('true');
+  const { data: customers } = useCustomers();
   const [factoryId, setFactoryId] = useState('');
+  const [customerId, setCustomerId] = useState('');
   const [saving, setSaving] = useState(false);
   const save = async () => {
     if (!factoryId) return;
     setSaving(true);
     try {
-      await openSeries({ factoryId });
+      await openSeries({ factoryId, customerId: customerId || null });
       notifyOk(m().openSeries);
       await qc.invalidateQueries({ queryKey: ['series'] });
       onClose();
@@ -305,6 +312,23 @@ function NewSeries({ onClose }: { onClose: () => void }) {
           {(tree?.factories ?? []).map((f) => (
             <option key={f.id} value={f.id}>
               {name(f)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="ds-fsel">
+        <span>
+          {m().customer} ({S.ds.m.optional})
+        </span>
+        <select
+          className="ds-input"
+          value={customerId}
+          onChange={(e) => setCustomerId(e.target.value)}
+        >
+          <option value="">—</option>
+          {(customers?.items ?? []).map((c) => (
+            <option key={c.id} value={c.id}>
+              {name(c)}
             </option>
           ))}
         </select>

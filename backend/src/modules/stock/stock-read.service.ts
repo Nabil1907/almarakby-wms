@@ -209,7 +209,9 @@ export class StockReadService {
       return m ? D(m.minQty) : null;
     };
 
-    const rows = items.map((i) => {
+    // In one warehouse only what it holds, or is expected to hold, is listed.
+    const here = q.warehouseId ? items.filter((i) => acc.has(i.id) || minOf(i.id)) : items;
+    const rows = here.map((i) => {
       const a = acc.get(i.id) ?? {
         balance: new Decimal(0),
         rolls: 0,

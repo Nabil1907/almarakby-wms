@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { cairoDate, cairoDateTime } from '../../common/cairo-time';
 import { badRequest, notFound } from '../../common/errors';
 import { formatSeriesNo } from '../../common/document-number';
 import type { PermissionKey } from '../../common/permissions';
@@ -18,6 +19,7 @@ import type {
 import { SeriesRepository } from './series.repository';
 import { FactoryRepository } from '../structure/factory.repository';
 import { CustomerFabricOrderRepository } from '../fabric/customer-fabric-order.repository';
+import { ItemRepository } from '../catalog/item.repository';
 import { UserRepository } from '../users/user.repository';
 
 /** Any of these lets a user read a series; a warehouse grant is enough for the series of its factory. */
@@ -41,6 +43,7 @@ export class SeriesService {
     private readonly seriesRows: SeriesRepository,
     private readonly factories: FactoryRepository,
     private readonly fabricOrders: CustomerFabricOrderRepository,
+    private readonly items: ItemRepository,
     private readonly users: UserRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
@@ -188,7 +191,11 @@ export class SeriesService {
   async get(id: string) {
     const series = await this.load(id);
     await this.access.visible(VIEW_KEYS, series.factoryId);
-    const reconciliation = await this.reconciliation(id);
+    const rows = await this.reconciliation(id);
+    const items = new Map(
+      (await this.items.findByIdsWithCategory(rows.map((r) => r.itemId))).map((i) => [i.id, i]),
+    );
+    const reconciliation = rows.map((r) => ({ ...r, item: items.get(r.itemId) }));
     return {
       ...series,
       displayNo: formatSeriesNo(series.factory.seriesPrefix, series.no),
@@ -374,13 +381,13 @@ export class SeriesService {
         addressAr: series.factory.addressAr ?? series.factory.nameAr,
       },
       printedBy: printedBy ?? '',
-      printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      printedAt: cairoDateTime(new Date()),
       sizes,
       doc: {
         number: displayNo,
         seriesNo: displayNo,
         factory: series.factory.nameAr,
-        date: series.createdAt.toISOString().slice(0, 10),
+        date: cairoDate(series.createdAt),
         model,
         customer: series.customer?.nameAr ?? undefined,
         cuttingBy: undefined,

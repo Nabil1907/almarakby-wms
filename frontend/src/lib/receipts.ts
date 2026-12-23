@@ -3,7 +3,8 @@ import { api } from './api';
 import { qs, type ItemRow, type Paged, type Params } from './master-data';
 import type { RefName } from './stock';
 
-export type ReceiptStatus = 'DRAFT' | 'PENDING_CONFIRM' | 'RETURNED' | 'POSTED' | 'SHORTAGE_PENDING' | 'CLOSED' | 'REVERSED';
+export type ReceiptStatus =
+  'DRAFT' | 'PENDING_CONFIRM' | 'RETURNED' | 'POSTED' | 'SHORTAGE_PENDING' | 'CLOSED' | 'REVERSED';
 
 export interface ReceiptRollLine {
   id: string;
@@ -81,7 +82,8 @@ export interface ReceiptFormInput {
 
 /** Items for the receipt picker: ROLL items for FABRIC/LINING/CUSTOMER_MATERIAL warehouses, QUANTITY for ACCESSORY. */
 export function useReceiptPickerItems(warehouseKind: string | undefined) {
-  const trackingMode = warehouseKind === 'ACCESSORY' ? 'QUANTITY' : warehouseKind ? 'ROLL' : undefined;
+  const trackingMode =
+    warehouseKind === 'ACCESSORY' ? 'QUANTITY' : warehouseKind ? 'ROLL' : undefined;
   return useQuery({
     queryKey: ['receipts', 'picker-items', trackingMode],
     queryFn: () => api<Paged<ItemRow>>(`/items${qs({ trackingMode, pageSize: 500 })}`),
@@ -104,15 +106,28 @@ export function useReceipt(id: string | undefined) {
   });
 }
 
-export const createReceipt = (dto: ReceiptFormInput) => api<ReceiptDetail>('/receipts', { method: 'POST', json: dto });
-export const updateReceipt = (id: string, dto: ReceiptFormInput) => api<ReceiptDetail>(`/receipts/${id}`, { method: 'PATCH', json: dto });
-export const submitReceipt = (id: string, dto: { duplicateInvoiceOverride?: boolean; duplicateInvoiceReason?: string; lengthWarningAcknowledged?: boolean } = {}) =>
-  api<ReceiptDetail>(`/receipts/${id}/submit`, { method: 'POST', json: dto });
-export const confirmReceipt = (id: string) => api<ReceiptDetail>(`/receipts/${id}/confirm`, { method: 'POST' });
-export const returnReceipt = (id: string, reason: string) => api<ReceiptDetail>(`/receipts/${id}/return`, { method: 'POST', json: { reason } });
-export const decideShortage = (id: string, dto: { decision: 'ACCEPT' | 'CLAIM_SUPPLIER'; claimNote?: string }) =>
-  api<ReceiptDetail>(`/receipts/${id}/shortage-decision`, { method: 'POST', json: dto });
-export const reverseReceipt = (id: string, reason: string) => api<ReceiptDetail>(`/receipts/${id}/reverse`, { method: 'POST', json: { reason } });
+export const createReceipt = (dto: ReceiptFormInput) =>
+  api<ReceiptDetail>('/receipts', { method: 'POST', json: dto });
+export const updateReceipt = (id: string, dto: ReceiptFormInput) =>
+  api<ReceiptDetail>(`/receipts/${id}`, { method: 'PATCH', json: dto });
+export const submitReceipt = (
+  id: string,
+  dto: {
+    duplicateInvoiceOverride?: boolean;
+    duplicateInvoiceReason?: string;
+    lengthWarningAcknowledged?: boolean;
+  } = {},
+) => api<ReceiptDetail>(`/receipts/${id}/submit`, { method: 'POST', json: dto });
+export const confirmReceipt = (id: string) =>
+  api<ReceiptDetail>(`/receipts/${id}/confirm`, { method: 'POST' });
+export const returnReceipt = (id: string, reason: string) =>
+  api<ReceiptDetail>(`/receipts/${id}/return`, { method: 'POST', json: { reason } });
+export const decideShortage = (
+  id: string,
+  dto: { decision: 'ACCEPT' | 'CLAIM_SUPPLIER'; claimNote?: string },
+) => api<ReceiptDetail>(`/receipts/${id}/shortage-decision`, { method: 'POST', json: dto });
+export const reverseReceipt = (id: string, reason: string) =>
+  api<ReceiptDetail>(`/receipts/${id}/reverse`, { method: 'POST', json: { reason } });
 
 export interface MyTask {
   type: string;
@@ -136,6 +151,19 @@ export interface MyNotification {
   createdAt: string;
 }
 export function useMyNotifications() {
-  return useQuery({ queryKey: ['me', 'notifications'], queryFn: () => api<MyNotification[]>('/me/notifications'), refetchInterval: 60000 });
+  return useQuery({
+    queryKey: ['me', 'notifications'],
+    queryFn: () => api<MyNotification[]>('/me/notifications'),
+    refetchInterval: 60000,
+  });
 }
-export const markNotificationRead = (id: string) => api(`/me/notifications/${id}/read`, { method: 'POST' });
+export const markNotificationRead = (id: string) =>
+  api(`/me/notifications/${id}/read`, { method: 'POST' });
+
+/** The document types that wait for an approval under the current rules. */
+export function useApprovalRules() {
+  return useQuery({
+    queryKey: ['approvals', 'rules'],
+    queryFn: () => api<{ docTypes: string[] }>('/approvals/rules'),
+  });
+}

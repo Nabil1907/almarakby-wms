@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
+import { cairoDate, cairoDateTime } from '../../common/cairo-time';
 import { badRequest, notFound } from '../../common/errors';
 import { formatSeriesNo } from '../../common/document-number';
 import { sizeGridFor } from '../../common/size-grid';
@@ -14,13 +15,26 @@ import { SettingsService } from '../settings/settings.service';
 import { StockEngine } from '../stock/stock.engine';
 import { docNoOf } from '../stock/stock-view';
 import type { CreateFinishedReceiptDto, FinishedReceiptListQuery } from './finished-receipts.dto';
-import { FinishedReceiptRepository } from './finished-receipt.repository';
+import {
+  FinishedReceiptRepository,
+  type FinishedReceiptDetail,
+} from './finished-receipt.repository';
 import { DocumentRepository } from '../documents/document.repository';
 import { DocumentLineRepository } from '../documents/document-line.repository';
 import { ItemRepository } from '../catalog/item.repository';
 import { WarehouseRepository } from '../structure/warehouse.repository';
 import { UserRepository } from '../users/user.repository';
 import { SeriesRepository } from './series.repository';
+
+/** Its own number, and the series' as it is written on the cards (`S1`). */
+const withNumbers = <D extends FinishedReceiptDetail>(d: D) => ({
+  ...d,
+  docNo: docNoOf(d),
+  series: d.series && {
+    ...d.series,
+    displayNo: formatSeriesNo(d.series.factory.seriesPrefix, d.series.no),
+  },
+});
 
 /** إذن استلام بضاعة: finished goods received from production, against a cutting series. No
  *  confirm step — the custodian signs alone on paper, so create() posts directly. */
@@ -48,7 +62,7 @@ export class FinishedReceiptsService {
     const seen = await this.access.visible(['finished.receive'], q.factoryId);
     const page = Number(q.page ?? 1);
     const { items, total } = await this.finishedReceipts.findPage(q, seen, page);
-    return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
+    return { items: items.map(withNumbers), total, page, pageSize: 50 };
   }
 
   async get(id: string) {
@@ -57,7 +71,7 @@ export class FinishedReceiptsService {
       factoryId: doc.factoryId,
       warehouseId: doc.warehouseId ?? undefined,
     });
-    return { ...doc, docNo: docNoOf(doc) };
+    return withNumbers(doc);
   }
 
   private async load(id: string) {
@@ -155,7 +169,7 @@ export class FinishedReceiptsService {
         after: { docNo: `${year}/${number}`, seriesId: dto.seriesId, lines: sorted.length },
       });
       const full = await this.finishedReceipts.getDetail(doc.id);
-      return { ...full, docNo: docNoOf(full) };
+      return withNumbers(full);
     });
   }
 
@@ -234,13 +248,13 @@ export class FinishedReceiptsService {
         addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
       },
       printedBy: printedBy ?? '',
-      printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      printedAt: cairoDateTime(new Date()),
       copies: parseCopies(settings['print.copies.FINISHED_RECEIPT']),
       sizes,
       doc: {
         number: docNoOf(doc) ?? '—',
         paperSerialNo: doc.paperSerialNo,
-        date: doc.createdAt.toISOString().slice(0, 10),
+        date: cairoDate(doc.createdAt),
         source,
         seriesNo: doc.series ? formatSeriesNo(doc.series.factory.seriesPrefix, doc.series.no) : '',
         warehouse: doc.warehouse!.nameAr,

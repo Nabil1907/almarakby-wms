@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { CustomerType } from '@prisma/client';
 import Decimal from 'decimal.js';
+import { docNoOf } from '../stock/stock-view';
+import { cairoDate, cairoDateTime } from '../../common/cairo-time';
 import { badRequest, notFound } from '../../common/errors';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
@@ -208,11 +210,11 @@ export class InvoicesService {
         addressAr: inv.issueDocument.factory!.addressAr ?? inv.issueDocument.factory!.nameAr,
       },
       printedBy: printedBy ?? '',
-      printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      printedAt: cairoDateTime(new Date()),
       copies: parseCopies(settings['print.copies.INVOICE']),
       doc: {
         number: formatGlobalDocNo('I', inv.year, inv.number),
-        date: inv.date.toISOString().slice(0, 10),
+        date: cairoDate(inv.date),
         customer: inv.customer.nameAr,
         issueNo: `${inv.issueDocument.year}/${inv.issueDocument.number}`,
         orderNo: formatGlobalDocNo('O', inv.salesOrder.year, inv.salesOrder.number),
@@ -236,8 +238,11 @@ function toResponse(inv: {
   status: string;
   date: Date;
   customerId: string;
+  customer: { nameAr: string; nameEn: string | null };
   salesOrderId: string;
+  salesOrder: { year: number; number: number };
   issueDocumentId: string;
+  issueDocument: Parameters<typeof docNoOf>[0];
   cancelReason: string | null;
   lines: {
     id: string;
@@ -261,6 +266,9 @@ function toResponse(inv: {
     status: inv.status,
     date: inv.date,
     customerId: inv.customerId,
+    customer: { nameAr: inv.customer.nameAr, nameEn: inv.customer.nameEn },
+    issueDocNo: docNoOf(inv.issueDocument),
+    orderDocNo: formatGlobalDocNo('O', inv.salesOrder.year, inv.salesOrder.number),
     salesOrderId: inv.salesOrderId,
     issueDocumentId: inv.issueDocumentId,
     cancelReason: inv.cancelReason,

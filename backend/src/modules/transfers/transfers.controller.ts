@@ -27,7 +27,7 @@ export class TransfersController {
 
   @Get()
   @Authenticated()
-  list(@Query() q: { factoryId?: string; status?: string }) {
+  list(@Query() q: { factoryId?: string; warehouseId?: string; status?: string }) {
     return this.transfers.list(q);
   }
 

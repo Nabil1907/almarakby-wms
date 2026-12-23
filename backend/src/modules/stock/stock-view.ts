@@ -6,7 +6,10 @@ import { findGrant } from '../rbac/resolver';
 import type { WarehouseRepository } from '../structure/warehouse.repository';
 import { canSeeWarehouse, visibilityOfKeys } from '../structure/visibility';
 
-export const itemInclude = { base: { include: { category: true, stockUnit: true } } } as const;
+export const itemInclude = {
+  base: { include: { category: true, stockUnit: true } },
+  customer: { select: { nameAr: true, nameEn: true } },
+} as const;
 export type ItemWithBase = Prisma.ItemGetPayload<{ include: typeof itemInclude }>;
 
 const names = (o: { nameAr: string; nameEn: string }) => ({ nameAr: o.nameAr, nameEn: o.nameEn });
@@ -24,6 +27,9 @@ export function itemRef(i: ItemWithBase) {
     baseId: i.baseId,
     baseCode: i.base.code,
     origin: i.base.origin,
+    // Whose fabric it is: a customer's, or the factory's own by origin.
+    customer: i.customer,
+    fabricOrigin: i.fabricOrigin,
     category: {
       id: i.base.category.id,
       code: i.base.category.code,

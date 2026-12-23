@@ -9,6 +9,7 @@ import { PageHeader } from '../components/page-header';
 import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
+import { ownerLabel } from '../lib/item-owner';
 import { formatDateTime, formatNumber, formatQty } from '../lib/format';
 import { useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
@@ -172,6 +173,7 @@ function PricingDrawer({ receipt, onClose }: { receipt: PricingReceipt; onClose:
                     <ItemCell
                       name={refName(l.item)}
                       code={l.item.code}
+                      owner={ownerLabel(l.item)}
                       hex={l.item.colorHex ?? '#8a93a3'}
                       kind={itemKind(l.item.category.code)}
                     />

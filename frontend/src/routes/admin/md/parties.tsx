@@ -60,6 +60,16 @@ export function AdminPartiesRoute() {
           },
         ]
       : []),
+    ...(kind === 'customers'
+      ? [
+          {
+            id: 'fabricCode',
+            header: tp.fabricCode,
+            sortValue: (p: Party) => p.fabricCode ?? '',
+            cell: (p: Party) => (p.fabricCode ? <Ltr>{p.fabricCode}</Ltr> : '—'),
+          },
+        ]
+      : []),
     ...(kind === 'suppliers'
       ? [
           {

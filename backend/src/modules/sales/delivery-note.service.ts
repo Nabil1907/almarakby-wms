@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { cairoDate, cairoDateTime } from '../../common/cairo-time';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,6 +11,7 @@ import { AuditService } from '../audit/audit.service';
 import { DocumentPdfService } from '../documents/document-pdf.service';
 import { formatGlobalDocNo } from '../documents/numbering/global-numbering.service';
 import { parseCopies } from '../documents/print-copies';
+import { docNoOf } from '../stock/stock-view';
 import { AccessService } from '../rbac/access.service';
 import { SettingsService } from '../settings/settings.service';
 import { InvoiceRepository } from './invoice.repository';
@@ -69,14 +71,14 @@ export class DeliveryNoteService {
         addressAr: inv.issueDocument.factory!.addressAr ?? inv.issueDocument.factory!.nameAr,
       },
       printedBy: printedBy ?? '',
-      printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      printedAt: cairoDateTime(new Date()),
       copies: parseCopies(settings['print.copies.DELIVERY_NOTE']),
       doc: {
         number: formatGlobalDocNo('I', inv.year, inv.number),
-        date: inv.date.toISOString().slice(0, 10),
+        date: cairoDate(inv.date),
         customer: inv.customer.nameAr,
         invoiceNo: formatGlobalDocNo('I', inv.year, inv.number),
-        issueNo: `${inv.issueDocument.year}/${inv.issueDocument.number}`,
+        issueNo: docNoOf(inv.issueDocument) ?? '—',
       },
       lines: inv.lines.map((l) => ({
         code: l.item.code,

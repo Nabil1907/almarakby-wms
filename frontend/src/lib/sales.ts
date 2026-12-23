@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api, API_URL, getAccessToken } from './api';
 import { qs, type ItemRow, type Paged, type Params } from './master-data';
+import type { Named } from './name';
 import type { RefName } from './stock';
 
 // ───────────────────────────── orders ─────────────────────────────
@@ -99,8 +100,11 @@ export interface InvoiceRow {
   status: 'POSTED' | 'CANCELLED';
   date: string;
   customerId: string;
+  customer: Named;
   salesOrderId: string;
+  orderDocNo: string;
   issueDocumentId: string;
+  issueDocNo: string | null;
   cancelReason: string | null;
   lines: InvoiceLineRow[];
   totalEgp?: string;

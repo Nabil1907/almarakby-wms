@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
+import { cairoDate, cairoDateTime } from '../../common/cairo-time';
 import { badRequest, notFound } from '../../common/errors';
 import type { PermissionKey } from '../../common/permissions';
 import { formatSeriesNo } from '../../common/document-number';
@@ -66,9 +67,12 @@ export class TransfersService {
     private readonly settings: SettingsService,
   ) {}
 
-  async list(q: { factoryId?: string; status?: string }) {
+  async list(q: { factoryId?: string; warehouseId?: string; status?: string }) {
     const seen = await this.access.visible(TRANSFER_KEYS, q.factoryId);
-    const items = await this.transfers.findRecent(seen, { status: q.status });
+    const items = await this.transfers.findRecent(seen, {
+      status: q.status,
+      warehouseId: q.warehouseId,
+    });
     return items.map((d) => ({ ...d, docNo: docNoOf(d) }));
   }
 
@@ -506,13 +510,13 @@ export class TransfersService {
         addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
       },
       printedBy: printedBy ?? '',
-      printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      printedAt: cairoDateTime(new Date()),
       copies: parseCopies(settings['print.copies.TRANSFER']),
       sizes,
       doc: {
         number: docNoOf(doc) ?? '—',
         paperSerialNo: doc.paperSerialNo,
-        date: doc.createdAt.toISOString().slice(0, 10),
+        date: cairoDate(doc.createdAt),
         from: doc.warehouse!.nameAr,
         to: doc.toWarehouse!.nameAr,
         seriesNo: doc.series

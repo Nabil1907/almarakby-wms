@@ -36,6 +36,11 @@ export class ApprovalService {
     private readonly perms: PermissionService,
   ) {}
 
+  /** The document types that wait for an approval under the current rules. */
+  activeDocTypes() {
+    return this.approvals.findActiveDocTypes();
+  }
+
   /**
    * Creates a PENDING approval from the rule that matches the document's type (a factory-specific
    * rule wins over a company-wide one). Returns null when no active rule applies: the caller then

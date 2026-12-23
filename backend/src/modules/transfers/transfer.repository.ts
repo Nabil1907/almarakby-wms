@@ -6,7 +6,7 @@ import type { VisibleScope } from '../rbac/visible-scope';
 const detailInclude = {
   factory: true,
   warehouse: true,
-  toWarehouse: true,
+  toWarehouse: { include: { factory: true } },
   series: { include: { factory: true } },
   createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
   lines: {
@@ -55,11 +55,16 @@ export class TransferRepository extends BaseRepository {
   }
 
   /** The newest 50. */
-  findRecent(seen: VisibleScope, f: { status?: string }) {
+  findRecent(seen: VisibleScope, f: { status?: string; warehouseId?: string }) {
     return this.db.document.findMany({
       where: {
         type: 'TRANSFER',
-        ...atEitherEnd(seen),
+        AND: [
+          atEitherEnd(seen),
+          f.warehouseId
+            ? { OR: [{ warehouseId: f.warehouseId }, { toWarehouseId: f.warehouseId }] }
+            : {},
+        ],
         ...(f.status ? { status: f.status } : {}),
       },
       include: detailInclude,

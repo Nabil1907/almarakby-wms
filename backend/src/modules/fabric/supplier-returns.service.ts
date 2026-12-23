@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
+import { cairoDate, cairoDateTime } from '../../common/cairo-time';
 import { badRequest, notFound } from '../../common/errors';
 import { fabricOwnerLabel } from '../../common/fabric-code';
 import { RequestContext } from '../../common/request-context';
@@ -269,11 +270,11 @@ export class SupplierReturnsService {
         addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
       },
       printedBy: printedBy ?? '',
-      printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      printedAt: cairoDateTime(new Date()),
       copies: parseCopies(settings['print.copies.ISSUE']),
       doc: {
         number: docNoOf(doc) ?? '—',
-        date: doc.createdAt.toISOString().slice(0, 10),
+        date: cairoDate(doc.createdAt),
         partyName: doc.supplier?.nameAr ?? '',
         relatedDocNo: doc.relatedDocument ? docNoOf(doc.relatedDocument, doc.factory.code) : null,
         warehouse: doc.warehouse!.nameAr,

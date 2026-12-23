@@ -58,7 +58,8 @@ export function FinishedReceiptsRoute() {
       cell: (r) => formatDateTime(r.createdAt),
     },
     { id: 'factory', header: m().factory, cell: (r) => name(r.factory) },
-    { id: 'series', header: m().series, cell: (r) => r.series?.no ?? '' },
+    { id: 'series', header: m().series, cell: (r) => <Ltr>{r.series?.displayNo ?? ''}</Ltr> },
+    { id: 'customer', header: m().customer, cell: (r) => name(r.series?.customer) || '—' },
     { id: 'wh', header: S.ds.cols.warehouse, cell: (r) => name(r.warehouse) },
     {
       id: 'st',
@@ -121,7 +122,10 @@ function FinishedReceiptDrawer({ id, onClose }: { id: string; onClose: () => voi
         items={[
           { label: m().factory, value: name(doc.factory) },
           { label: S.ds.cols.warehouse, value: name(doc.warehouse) },
-          { label: m().series, value: doc.series?.no ?? '' },
+          { label: m().series, value: <Ltr>{doc.series?.displayNo ?? ''}</Ltr> },
+          ...(doc.series?.customer
+            ? [{ label: m().customer, value: name(doc.series.customer) }]
+            : []),
           { label: S.ds.cols.date, value: formatDateTime(doc.createdAt) },
           { label: S.ds.m.receivedBy, value: name(doc.createdBy) },
         ]}

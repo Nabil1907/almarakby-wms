@@ -6,16 +6,24 @@ import { S } from '../i18n';
 import { formatDateTime, formatEgp } from '../lib/format';
 import { useName } from '../lib/name';
 import { useScopes } from '../lib/permissions';
-import { useMyTasks, type MyTask } from '../lib/receipts';
+import { useApprovalRules, useMyTasks, type MyTask } from '../lib/receipts';
 import { taskKey, taskRoute, taskTitle } from '../lib/tasks';
 
 const t = S.ds;
+
+/** What needs an approval under the current rules; a type without a screen of its own is left out. */
+function rulesText(docTypes: string[]) {
+  const types: Record<string, string> = t.approvalRules.types;
+  const list = docTypes.map((d) => types[d]).filter(Boolean);
+  return list.length > 0 ? t.approvalRules.needs(list.join('، ')) : t.approvalRules.none;
+}
 
 /** Every module's "waiting for you" item in one list — receipts, transfers, and any other
  *  document type with an open approval, via GET /me/tasks (ApprovalTaskProvider + module providers). */
 export function ApprovalsRoute() {
   const navigate = useNavigate();
   const { data: tasks, isLoading, error } = useMyTasks();
+  const { data: rules } = useApprovalRules();
   const rows = tasks ?? [];
   const name = useName();
   const { data: scopes } = useScopes();
@@ -53,7 +61,10 @@ export function ApprovalsRoute() {
   ];
   return (
     <>
-      <PageHeader title={t.pages.approvals[0]} subtitle={t.pages.approvals[1]} />
+      <PageHeader
+        title={t.pages.approvals[0]}
+        subtitle={rules ? rulesText(rules.docTypes) : t.pages.approvals[1]}
+      />
       <DataTable
         columns={cols}
         rows={rows}

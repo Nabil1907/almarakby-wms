@@ -6,7 +6,7 @@ import { documentsIn, type VisibleScope } from '../rbac/visible-scope';
 const detailInclude = {
   factory: true,
   warehouse: true,
-  series: { include: { factory: true } },
+  series: { include: { factory: true, customer: true } },
   createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
   lines: {
     include: {
@@ -16,6 +16,8 @@ const detailInclude = {
     },
   },
 } as const;
+
+export type FinishedReceiptDetail = Prisma.DocumentGetPayload<{ include: typeof detailInclude }>;
 
 @Injectable()
 export class FinishedReceiptRepository extends BaseRepository {

@@ -69,10 +69,17 @@ export function InvoicesRoute() {
       sortValue: (r) => r.date,
       cell: (r) => formatDateTime(r.date),
     },
+    { id: 'customer', header: m().customer, cell: (r) => name(r.customer) },
+    { id: 'issue', header: m().issueNo, cell: (r) => <Ltr>{r.issueDocNo ?? '—'}</Ltr> },
     {
       id: 'st',
       header: S.ds.cols.status,
-      cell: (r) => <StatusChip tone={r.status === 'CANCELLED' ? 'muted' : 'ok'} label={r.status} />,
+      cell: (r) => (
+        <StatusChip
+          tone={r.status === 'CANCELLED' ? 'muted' : 'ok'}
+          label={m().invoiceStatus[r.status]}
+        />
+      ),
     },
     {
       id: 'total',
@@ -97,6 +104,7 @@ export function InvoicesRoute() {
       sortValue: (r) => r.createdAt,
       cell: (r) => formatDateTime(r.createdAt),
     },
+    { id: 'customer', header: m().customer, cell: (r) => name(r.salesOrder.customer) },
     { id: 'factory', header: m().factory, cell: (r) => name(r.factory) },
   ];
 
@@ -175,7 +183,12 @@ function InvoiceDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         open
         onClose={onClose}
         title={inv.docNo}
-        chip={<StatusChip tone={inv.status === 'CANCELLED' ? 'muted' : 'ok'} label={inv.status} />}
+        chip={
+          <StatusChip
+            tone={inv.status === 'CANCELLED' ? 'muted' : 'ok'}
+            label={m().invoiceStatus[inv.status]}
+          />
+        }
         footer={
           <>
             <button type="button" className="ds-btn" onClick={() => printPdf.mutate()}>
@@ -234,7 +247,10 @@ function InvoiceDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       >
         <InfoGrid
           items={[
+            { label: m().customer, value: name(inv.customer) },
             { label: S.ds.cols.date, value: formatDateTime(inv.date) },
+            { label: m().issueNo, value: <Ltr>{inv.issueDocNo ?? '—'}</Ltr> },
+            { label: m().orderNo, value: <Ltr>{inv.orderDocNo}</Ltr> },
             ...(inv.cancelReason ? [{ label: m().reason, value: inv.cancelReason }] : []),
           ]}
         />

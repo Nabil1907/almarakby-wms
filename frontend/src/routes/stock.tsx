@@ -17,6 +17,7 @@ import { stockValue, unpricedNote } from '../components/stock-value';
 import { S } from '../i18n';
 import { formatDateTime, formatNumber, formatQty } from '../lib/format';
 import { useCategories, useTree } from '../lib/master-data';
+import { ownerLabel } from '../lib/item-owner';
 import { useName } from '../lib/name';
 import {
   moveTypeLabel,
@@ -58,7 +59,12 @@ export function StockRoute() {
   const factories = tree?.factories ?? [];
   const warehouses = factories
     .filter((x) => !f.get('factoryId') || x.id === f.get('factoryId'))
-    .flatMap((x) => x.warehouses);
+    .flatMap((x) =>
+      x.warehouses.map((w) => ({
+        value: w.id,
+        label: f.get('factoryId') ? name(w) : `${name(x)} · ${name(w)}`,
+      })),
+    );
   const showValue =
     rows.some((r) => hasValue(r.value)) ||
     (data?.factoryValues ?? []).some((v) => hasValue(v.value));
@@ -81,6 +87,7 @@ export function StockRoute() {
       cell: (r) => (
         <ItemCell
           name={refName(r)}
+          owner={ownerLabel(r)}
           hex={r.colorHex ?? '#8a93a3'}
           kind={itemKind(r.category.code)}
         />
@@ -174,7 +181,7 @@ export function StockRoute() {
             key: 'warehouseId',
             label: t().warehouse,
             allLabel: t().allWarehouses,
-            options: warehouses.map((w) => ({ value: w.id, label: name(w) })),
+            options: warehouses,
           },
           {
             key: 'categoryId',

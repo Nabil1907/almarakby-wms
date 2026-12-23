@@ -28,7 +28,10 @@ export class ItemRepository extends BaseRepository {
       q.sort === 'baseName'
         ? [{ base: { nameAr: q.dir ?? 'asc' } }, { code: 'asc' as const }]
         : orderBy(q, ['code', 'variantNameAr', 'createdAt'], 'code');
-    const include = { base: { include: baseInclude, omit: { searchText: true } } } as const;
+    const include = {
+      base: { include: baseInclude, omit: { searchText: true } },
+      customer: { select: { nameAr: true, nameEn: true } },
+    } as const;
 
     if (q.q) {
       // Ranking needs the match reason (own text vs base-only), so fetch a bounded candidate set

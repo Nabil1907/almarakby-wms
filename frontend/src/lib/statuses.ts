@@ -25,6 +25,18 @@ export const STATUS_TONE: Record<string, Tone> = {
   VOID: 'muted',
   REJECTED: 'warn',
   CANCELLED: 'muted',
+  PENDING_CONFIRM: 'tape',
+  SHORTAGE_PENDING: 'warn',
+  CLOSED: 'muted',
+  REVERSED: 'muted',
+};
+
+export const ORDER_TONE: Record<string, Tone> = {
+  OPEN: 'navy',
+  PARTIAL: 'warn',
+  FULFILLED: 'ok',
+  CLOSED: 'muted',
+  CANCELLED: 'muted',
 };
 
 /** Used until /meta/enums answers (and on the gallery). Mirrors backend DOCUMENT_STATUS_LABELS. */
@@ -46,6 +58,10 @@ export const FALLBACK_LABELS: Record<string, string> = {
   VOID: 'ملغي',
   REJECTED: 'مرفوض',
   CANCELLED: 'اتلغى',
+  PENDING_CONFIRM: 'مستني التأكيد',
+  SHORTAGE_PENDING: 'مستني قرار العجز',
+  CLOSED: 'مقفول',
+  REVERSED: 'معكوس',
 };
 
 export const FALLBACK_LABELS_EN: Record<string, string> = {
@@ -66,6 +82,10 @@ export const FALLBACK_LABELS_EN: Record<string, string> = {
   VOID: 'Void',
   REJECTED: 'Rejected',
   CANCELLED: 'Cancelled',
+  PENDING_CONFIRM: 'Awaiting confirmation',
+  SHORTAGE_PENDING: 'Awaiting shortage decision',
+  CLOSED: 'Closed',
+  REVERSED: 'Reversed',
 };
 
 /** Shape of GET /meta/enums as far as the UI reads it. Every label comes in both languages. */
@@ -87,7 +107,10 @@ export function buildStatusMap(meta?: EnumsMeta, lang: Lang = 'ar'): StatusMap {
     for (const s of list) labels.set(`${type}:${s.value}`, pickName(s, lang));
   }
   return (type, status) => ({
-    label: (type && labels.get(`${type}:${status}`)) || (lang === 'en' ? FALLBACK_LABELS_EN : FALLBACK_LABELS)[status] || status,
+    label:
+      (type && labels.get(`${type}:${status}`)) ||
+      (lang === 'en' ? FALLBACK_LABELS_EN : FALLBACK_LABELS)[status] ||
+      status,
     tone: STATUS_TONE[status] ?? 'muted',
   });
 }

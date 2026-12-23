@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { S } from '../i18n';
 import { api } from '../lib/api';
 import { qs, useTree, type ItemRow, type Paged, type Party } from '../lib/master-data';
+import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName } from '../lib/name';
 import { usePermission, useScopes } from '../lib/permissions';
 import { ItemCell } from './item-cell';
@@ -110,6 +111,7 @@ export function ItemPicker({
                 <ItemCell
                   name={itemName(i)}
                   code={i.code}
+                  owner={ownerLabel(i)}
                   hex={i.colorHex ?? '#8a93a3'}
                   kind={KIND[i.base.category.code] ?? 'fabric'}
                 />

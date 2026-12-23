@@ -30,6 +30,8 @@ import {
   type OrderUnit,
 } from '../lib/sales';
 
+import { ORDER_TONE } from '../lib/statuses';
+
 const m = () => S.fin.m;
 
 export function OrdersRoute() {
@@ -67,20 +69,7 @@ export function OrdersRoute() {
     {
       id: 'st',
       header: S.ds.cols.status,
-      cell: (r) => (
-        <StatusChip
-          tone={
-            r.status === 'FULFILLED'
-              ? 'ok'
-              : r.status === 'CANCELLED'
-                ? 'muted'
-                : r.status === 'PARTIAL'
-                  ? 'warn'
-                  : 'navy'
-          }
-          label={r.status}
-        />
-      ),
+      cell: (r) => <StatusChip tone={ORDER_TONE[r.status]} label={m().orderStatus[r.status]} />,
     },
   ];
 
@@ -166,20 +155,7 @@ function OrderDrawer({
         open
         onClose={onClose}
         title={o.docNo}
-        chip={
-          <StatusChip
-            tone={
-              o.status === 'FULFILLED'
-                ? 'ok'
-                : o.status === 'CANCELLED'
-                  ? 'muted'
-                  : o.status === 'PARTIAL'
-                    ? 'warn'
-                    : 'navy'
-            }
-            label={o.status}
-          />
-        }
+        chip={<StatusChip tone={ORDER_TONE[o.status]} label={m().orderStatus[o.status]} />}
         footer={
           <>
             {canIssue && canAct && (

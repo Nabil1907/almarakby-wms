@@ -13,7 +13,10 @@ const include = {
     include: {
       rolls: { include: { roll: true } },
       item: {
-        include: { base: { include: { category: true, stockUnit: true, purchaseUnit: true } } },
+        include: {
+          base: { include: { category: true, stockUnit: true, purchaseUnit: true } },
+          customer: { select: { nameAr: true, nameEn: true } },
+        },
       },
     },
   },

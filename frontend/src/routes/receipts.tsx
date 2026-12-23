@@ -15,6 +15,7 @@ import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
 import { formatDateTime, formatQty } from '../lib/format';
 import { useTree } from '../lib/master-data';
+import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
 import { usePermission } from '../lib/permissions';
@@ -274,6 +275,7 @@ function ReceiptDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               <ItemCell
                 name={itemName(l.item)}
                 code={l.item.code}
+                owner={ownerLabel(l.item)}
                 hex={l.item.colorHex ?? '#8a93a3'}
                 kind={itemKind(l.item.base.category.code)}
               />

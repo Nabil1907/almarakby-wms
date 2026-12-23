@@ -33,7 +33,7 @@ function show(at: string, keys: string[], tasks = TASKS) {
         ? tasks
         : path.includes('/me/')
           ? []
-          : { items: [], total: 0 };
+          : { items: [], total: 0, docTypes: [] };
       return new Response(JSON.stringify(body), { status: 200 });
     }),
   );

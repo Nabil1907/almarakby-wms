@@ -31,6 +31,7 @@ export interface SeriesRow {
 export type VarianceReason = 'STILL_IN_PRODUCTION' | 'CUTTING_WASTE' | 'PRODUCTION_WASTE' | 'OTHER';
 export interface SeriesReconciliationRow {
   itemId: string;
+  item?: ItemRow;
   planned: number;
   received: number;
   unexplained: number;
@@ -130,6 +131,8 @@ export interface SetBuildResult {
 export interface ProposeBatchResult extends SetBuildResult {
   stockBySize: Record<string, number>;
   itemIdBySize: Record<string, string>;
+  /** The whole size grid, sizes the style does not come in included. */
+  sizes: string[];
 }
 
 export const proposeBatch = (dto: {
@@ -148,6 +151,7 @@ export interface FinishedIssueRow {
   warehouseId: string;
   warehouse: RefName;
   salesOrderId: string;
+  salesOrder: { customer: RefName };
   createdAt: string;
   createdBy: RefName;
   invoice: { id: string; status: string } | null;
