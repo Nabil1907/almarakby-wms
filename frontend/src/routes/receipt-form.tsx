@@ -13,7 +13,6 @@ import { S } from '../i18n';
 import { formatNumber } from '../lib/format';
 import { useFabricOrders } from '../lib/fabric';
 import { useTree } from '../lib/master-data';
-import { useAnyPermission } from '../lib/permissions';
 import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
@@ -101,21 +100,23 @@ export function ReceiptFormRoute() {
     .flatMap((f) => f.warehouses)
     .find((w) => w.id === warehouseId);
   const isCustomerMaterial = warehouse?.kind === 'CUSTOMER_MATERIAL';
-  const seesOrders = useAnyPermission(['fabric_orders.manage']);
   const { data: orders } = useFabricOrders(
     { factoryId: warehouse?.factoryId, customerId: partyId, status: 'OPEN' },
-    seesOrders && isCustomerMaterial && !!partyId,
+    isCustomerMaterial && !!partyId,
   );
   const { data: itemPage } = useReceiptPickerItems(warehouse?.kind);
   const pickerItems: PickerItem[] = useMemo(
     () =>
-      (itemPage?.items ?? []).map((i) => ({
-        code: i.code,
-        name: itemName(i),
-        hex: i.colorHex ?? '#8a93a3',
-        kind: itemKind(i.base.category.code),
-      })),
-    [itemPage, itemName],
+      (itemPage?.items ?? [])
+        // Customers' own fabric lives in its own store, and only its owner sends it.
+        .filter((i) => !i.customerId || (isCustomerMaterial && i.customerId === partyId))
+        .map((i) => ({
+          code: i.code,
+          name: itemName(i),
+          hex: i.colorHex ?? '#8a93a3',
+          kind: itemKind(i.base.category.code),
+        })),
+    [itemPage, itemName, isCustomerMaterial, partyId],
   );
   const addedCodes = lines.map((l) => l.item.code);
 

@@ -424,6 +424,87 @@ describe('receipts (e2e)', () => {
     expect(res.body.message).toContain(f.item.code);
   });
 
+  it('customer material: the keeper sees the customer’s open orders and links the receipt to one', async () => {
+    const f = await customerMaterialFixture();
+    const [mine, theirs] = await Promise.all(
+      [
+        customer.id,
+        (
+          await raw.customer.create({
+            data: {
+              nameAr: `عميل ${randomUUID().slice(0, 6)}`,
+              type: 'WHOLESALE',
+              searchText: 'test',
+            },
+          })
+        ).id,
+      ].map(
+        async (customerId) =>
+          (
+            await http(app)
+              .post('/customer-fabric-orders')
+              .set(gamal.auth)
+              .send({ factoryId: w.f1.id, customerId, lines: [{ itemId: f.item.id }] })
+              .expect(201)
+          ).body,
+      ),
+    );
+    const listed = await http(app)
+      .get(`/customer-fabric-orders?customerId=${customer.id}&factoryId=${w.f1.id}&status=OPEN`)
+      .set(keeper.auth)
+      .expect(200);
+    expect(listed.body.items.map((o: { id: string }) => o.id)).toContain(mine.id);
+    const receipt = async (customerFabricOrderId: string) =>
+      (
+        await createDraft(keeper.auth, {
+          factoryId: w.f1.id,
+          warehouseId: f.wh.id,
+          customerId: customer.id,
+          customerFabricOrderId,
+          supplierInvoiceNo: randomUUID(),
+          lines: [
+            { itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+          ],
+        })
+      ).body.id;
+    const wrong = await http(app)
+      .post(`/receipts/${await receipt(theirs.id)}/submit`)
+      .set(keeper.auth)
+      .send({})
+      .expect(409);
+    expect(wrong.body.code).toBe('ORDER_MISMATCH');
+    const id = await receipt(mine.id);
+    await http(app).post(`/receipts/${id}/submit`).set(keeper.auth).send({}).expect(200);
+    await http(app).post(`/receipts/${id}/confirm`).set(gamal.auth).send().expect(200);
+    const order = await http(app)
+      .get(`/customer-fabric-orders/${mine.id}`)
+      .set(gamal.auth)
+      .expect(200);
+    expect(order.body.lines[0].received).toBe('10.000');
+  });
+
+  it('a customer’s own fabric is refused in a company store', async () => {
+    const f = await fabricFixture();
+    await raw.item.update({ where: { id: f.item.id }, data: { customerId: customer.id } });
+    const draft = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f.wh.id,
+        supplierId: supplier.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [
+          { itemId: f.item.id, rolls: [{ lot: 'L1', supplierLength: '10', actualLength: '10' }] },
+        ],
+      })
+    ).body;
+    const res = await http(app)
+      .post(`/receipts/${draft.id}/submit`)
+      .set(keeper.auth)
+      .send({})
+      .expect(409);
+    expect(res.body.code).toBe('ITEM_OF_CUSTOMER');
+  });
+
   it('reversal: works on a fresh receipt; fails, naming the roll, once a roll is consumed', async () => {
     const f = await fabricFixture();
     const draft = (

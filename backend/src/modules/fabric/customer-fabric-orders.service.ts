@@ -48,7 +48,11 @@ export class CustomerFabricOrdersService {
   ) {}
 
   async list(q: CustomerFabricOrderListQuery) {
-    const seen = await this.access.visible(['fabric_orders.manage'], q.factoryId);
+    // Whoever receives or issues a customer's fabric has to say which order it is for.
+    const seen = await this.access.visible(
+      ['fabric_orders.manage', 'receipts.create', 'fabric.issue'],
+      q.factoryId,
+    );
     const page = Number(q.page ?? 1);
     const { items, total } = await this.orders.findPage(q, seen, page);
     return {

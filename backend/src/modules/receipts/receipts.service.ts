@@ -34,6 +34,7 @@ import { ReceiptRepository, type ReceiptHeader } from './receipt.repository';
 import { DocumentRepository } from '../documents/document.repository';
 import { DocumentLineRepository } from '../documents/document-line.repository';
 import { ItemRepository } from '../catalog/item.repository';
+import { CustomerFabricOrderRepository } from '../fabric/customer-fabric-order.repository';
 import { UserRepository } from '../users/user.repository';
 import { ApprovalRepository } from '../approvals/approval.repository';
 
@@ -71,6 +72,7 @@ export class ReceiptsService {
     private readonly documents: DocumentRepository,
     private readonly lines: DocumentLineRepository,
     private readonly items: ItemRepository,
+    private readonly fabricOrders: CustomerFabricOrderRepository,
     private readonly users: UserRepository,
     private readonly approvalRows: ApprovalRepository,
     private readonly warehouses: WarehouseRepository,
@@ -310,6 +312,16 @@ export class ReceiptsService {
         undefined,
         isCustomerMaterial ? 'A customer is required' : 'A supplier is required',
       );
+    if (doc.customerFabricOrderId) {
+      const order = await this.fabricOrders.findById(doc.customerFabricOrderId);
+      if (order?.customerId !== doc.customerId || order?.factoryId !== doc.factoryId)
+        throw conflict(
+          'ORDER_MISMATCH',
+          'الطلبية مش بتاعة العميل ده في المصنع ده',
+          { customerFabricOrderId: doc.customerFabricOrderId },
+          'The order is not this customer’s in this factory',
+        );
+    }
     if (!doc.supplierInvoiceNo?.trim())
       throw badRequest(
         'INVOICE_REQUIRED',
@@ -352,6 +364,13 @@ export class ReceiptsService {
           `الصنف ${line.item.code} خاص بعميل آخر`,
           { itemId: line.itemId },
           `Item ${line.item.code} belongs to a different customer`,
+        );
+      if (!isCustomerMaterial && line.item.customerId)
+        throw conflict(
+          'ITEM_OF_CUSTOMER',
+          `الصنف ${line.item.code} خامة عميل، ومكانها مخزن خامات العملاء`,
+          { itemId: line.itemId },
+          `Item ${line.item.code} is a customer's own material; receive it in the customer-material store`,
         );
       if (line.item.base.category.trackingMode === 'ROLL') {
         if (line.rolls.length === 0)

@@ -48,6 +48,14 @@ const warehouseAcc = {
   locations: [],
 };
 
+const warehouseCus = {
+  ...warehouseFab,
+  id: 'w3',
+  code: 'F1-CUS',
+  nameAr: 'خامات العملاء',
+  kind: 'CUSTOMER_MATERIAL',
+};
+
 const buttonBase = {
   id: 'i-btn',
   code: 'BH-01',
@@ -107,10 +115,25 @@ describe('receipt form: live unit conversion', () => {
         if (p.startsWith('/me/permissions')) return json(200, perm('receipts.create'));
         if (p.startsWith('/structure/tree'))
           return json(200, {
-            factories: [{ ...factory, warehouses: [warehouseFab, warehouseAcc] }],
+            factories: [{ ...factory, warehouses: [warehouseFab, warehouseAcc, warehouseCus] }],
           });
-        if (p.startsWith('/items'))
-          return json(200, { items: [buttonBase], total: 1, page: 1, pageSize: 500 });
+        if (p.startsWith('/items')) {
+          const items = [
+            buttonBase,
+            { ...buttonBase, id: 'i-c1', code: 'OF-C1', customerId: 'c1' },
+            { ...buttonBase, id: 'i-c2', code: 'OF-C2', customerId: 'c2' },
+          ];
+          return json(200, { items, total: 3, page: 1, pageSize: 500 });
+        }
+        if (p.startsWith('/customer-fabric-orders'))
+          return json(200, { items: [{ id: 'o1', displayNo: 'S9', model: 'M-1' }], total: 1 });
+        if (p.startsWith('/customers'))
+          return json(200, {
+            items: [{ id: 'c1', nameAr: 'عميل بخامته', nameEn: 'Own Fabric' }],
+            total: 1,
+            page: 1,
+            pageSize: 30,
+          });
         if (p.startsWith('/customers') || p.startsWith('/suppliers'))
           return json(200, { items: [], total: 0, page: 1, pageSize: 30 });
         return json(200, {});
@@ -147,6 +170,23 @@ describe('receipt form: live unit conversion', () => {
         .mock.calls.find(([u, i]) => String(u).endsWith('/receipts') && i?.method === 'POST');
       expect(JSON.parse(String(sent?.[1]?.body))).toMatchObject({ paperSerialNo: '1207' });
     });
+  });
+
+  it('a keeper links customers’ fabric to an order, and is offered nobody else’s fabric', async () => {
+    stub();
+    await authStore.restore();
+    render(wrap(<ReceiptFormRoute />, perm('receipts.create')));
+    const store = (await screen.findByText('مخزن الأقمشة · المصنع الأول')).closest('select')!;
+    fireEvent.change(store, { target: { value: 'w1' } });
+    expect(await screen.findByText('BH-01')).toBeInTheDocument();
+    expect(screen.queryByText('OF-C1')).toBeNull();
+
+    fireEvent.change(store, { target: { value: 'w3' } });
+    const customer = (await screen.findByText('عميل بخامته')).closest('select')!;
+    fireEvent.change(customer, { target: { value: 'c1' } });
+    expect(await screen.findByText('OF-C1')).toBeInTheDocument();
+    expect(screen.queryByText('OF-C2')).toBeNull();
+    expect(await screen.findByRole('option', { name: 'S9 · M-1' })).toBeInTheDocument();
   });
 });
 

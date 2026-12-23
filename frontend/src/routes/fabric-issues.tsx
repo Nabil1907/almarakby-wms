@@ -175,10 +175,9 @@ export function FabricIssueNewRoute() {
   // A customer's fabric may go to a maker too: then say whose it is.
   const makerOfCustomer = kind === 'OUTSIDE_MAKER' && warehouse?.kind === 'CUSTOMER_MATERIAL';
   const asksCustomer = forCustomer || makerOfCustomer;
-  const seesOrders = useAnyPermission(['fabric_orders.manage']);
   const { data: orders } = useFabricOrders(
     { customerId, factoryId: warehouse?.factoryId, status: 'OPEN' },
-    seesOrders && asksCustomer && !!customerId,
+    asksCustomer && !!customerId,
   );
 
   const owner = toCutting ? (picked?.customerId ?? '') : asksCustomer ? customerId : '';
