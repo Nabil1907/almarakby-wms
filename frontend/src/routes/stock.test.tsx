@@ -2,7 +2,7 @@ import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RollDrawer } from '../components/roll-drawer';
 import { RollScanProvider, ScanBox, useRollScan } from '../components/roll-scan';
@@ -117,6 +117,29 @@ describe('scan box', () => {
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(await screen.findByText('B-204')).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('closes the drawer when another page opens', async () => {
+    stub();
+    const Go = () => {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate('/moves')}>moves</button>;
+    };
+    render(
+      wrap(
+        <RollScanProvider>
+          <ScanBox />
+          <Go />
+        </RollScanProvider>,
+        perm('rolls.view'),
+      ),
+    );
+    const box = screen.getByLabelText('مسح باركود');
+    fireEvent.change(box, { target: { value: 'T-000001' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await screen.findByText('B-204');
+    fireEvent.click(screen.getByText('moves'));
+    await waitFor(() => expect(screen.queryByText('B-204')).toBeNull());
   });
 
   it('the / key focuses the box, but not while typing in another field', () => {

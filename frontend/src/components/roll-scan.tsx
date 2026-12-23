@@ -1,12 +1,25 @@
 import { IconBarcode } from '@tabler/icons-react';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useLocation } from 'react-router-dom';
 import { S, both } from '../i18n';
 import { ApiError, api } from '../lib/api';
 import { notifyError, notifyOk } from '../lib/notify';
 import { usePermission } from '../lib/permissions';
 import { RollDrawer } from './roll-drawer';
 
-export interface ScannedRoll { id: string; code: string }
+export interface ScannedRoll {
+  id: string;
+  code: string;
+}
 
 interface RollScanApi {
   /** Opens a roll's drawer (from anywhere in the app). */
@@ -23,6 +36,9 @@ const Ctx = createContext<RollScanApi | null>(null);
 /** Mount once inside the router. Owns the global roll drawer and the scan lookup. */
 export function RollScanProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<string | null>(null);
+  const { pathname } = useLocation();
+  // A link in the drawer, or Back: the drawer belongs to the page it was opened on.
+  useEffect(() => setOpen(null), [pathname]);
   const openRoll = useCallback((id: string) => setOpen(id), []);
   const scan = useCallback(async (raw: string, onFound?: (roll: ScannedRoll) => void) => {
     const code = raw.trim();
@@ -36,8 +52,7 @@ export function RollScanProvider({ children }: { children: ReactNode }) {
       if (e instanceof ApiError && e.status === 404) {
         const msg = both((d) => d.stk.scan.notFound);
         notifyError(new ApiError(404, 'ROLL_NOT_FOUND', msg.ar, undefined, msg.ar, msg.en));
-      }
-      else notifyError(e);
+      } else notifyError(e);
       return null;
     }
   }, []);
@@ -59,7 +74,13 @@ export function useRollScan(): RollScanApi {
 
 const isTyping = (el: EventTarget | null) => {
   const n = el as HTMLElement | null;
-  return !!n && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || n.tagName === 'SELECT' || n.isContentEditable);
+  return (
+    !!n &&
+    (n.tagName === 'INPUT' ||
+      n.tagName === 'TEXTAREA' ||
+      n.tagName === 'SELECT' ||
+      n.isContentEditable)
+  );
 };
 
 /** Top-bar scan box. USB scanners type the code and press Enter; `/` focuses the box from anywhere. */
