@@ -25,6 +25,7 @@ Env files and real business data are git-ignored. Get the data folders privately
 | Path                                                  | Needed for                                                                            |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `backend/.env`, `frontend/.env`                       | Running the app (create them as shown below)                                          |
+| `backend/.env.test`                                   | Backend e2e tests (see Tests)                                                         |
 | `backend/prisma/seed/`                                | `pnpm db:seed`, `pnpm db:reset`, `pnpm typecheck`, backend e2e tests, some unit tests |
 | `docs/print-templates/samples/`, `preview/`           | `pnpm --filter backend print:check` and the print renderer unit test                  |
 | `docs/print-templates/from-app/`, `docs/paper-forms/` | Reference only                                                                        |
@@ -73,20 +74,36 @@ Log in at http://localhost:5173/login. The sidebar shows only what the user's pe
 
 ## Scripts (run from the repo root)
 
-| Script                             | What it does                                                                                                                                                                                                                 |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm db:up` / `db:down`           | Start / stop docker-compose (waits until healthy)                                                                                                                                                                            |
-| `pnpm db:migrate`                  | `prisma migrate deploy` (apply committed migrations)                                                                                                                                                                         |
-| `pnpm db:migrate:dev`              | `prisma migrate dev` (create a new migration while developing)                                                                                                                                                               |
-| `pnpm db:seed`                     | Idempotent seed                                                                                                                                                                                                              |
-| `pnpm db:reset`                    | Drop, migrate and seed (**destroys the dev database**)                                                                                                                                                                       |
-| `pnpm dev`                         | Backend and frontend together (`dev:backend`, `dev:frontend` for one)                                                                                                                                                        |
-| `pnpm lint` / `typecheck` / `test` | ESLint (0 warnings allowed) / `tsc --noEmit` in both projects / Jest + Vitest. The backend e2e tests need `pnpm db:up`: they build a throwaway `almarakby_test` database and use Redis db 1 (the dev data is never touched). |
-| `pnpm format`                      | Prettier                                                                                                                                                                                                                     |
+| Script                             | What it does                                                                                                                                                |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm db:up` / `db:down`           | Start / stop docker-compose (waits until healthy)                                                                                                           |
+| `pnpm db:migrate`                  | `prisma migrate deploy` (apply committed migrations)                                                                                                        |
+| `pnpm db:migrate:dev`              | `prisma migrate dev` (create a new migration while developing)                                                                                              |
+| `pnpm db:seed`                     | Idempotent seed                                                                                                                                             |
+| `pnpm db:reset`                    | Drop, migrate and seed (**destroys the dev database**)                                                                                                      |
+| `pnpm dev`                         | Backend and frontend together (`dev:backend`, `dev:frontend` for one)                                                                                       |
+| `pnpm lint` / `typecheck` / `test` | ESLint (0 warnings allowed) / `tsc --noEmit` in both projects / Jest + Vitest. The backend e2e tests need `pnpm db:up` and `backend/.env.test` (see Tests). |
+| `pnpm test:e2e`                    | Backend e2e tests only, on their own database (see Tests)                                                                                                   |
+| `pnpm format`                      | Prettier                                                                                                                                                    |
 
 A Husky pre-commit hook runs lint-staged on staged files: ESLint + Prettier on backend and frontend code, Prettier on
 JSON, Markdown, YAML, CSS and HTML. It skips `schema.prisma` (Prettier has no Prisma plugin here; use
 `pnpm --filter backend exec prisma format`) and the scripts in `docs/print-templates/` (ignored by ESLint).
+
+## Tests
+
+The e2e tests never touch the development database. They read `backend/.env.test` (git-ignored, create it once):
+
+```dotenv
+# The database name must end in _test
+DATABASE_URL=postgresql://almarakby:almarakby@localhost:5432/almarakby_test?schema=public
+REDIS_URL=redis://localhost:6379/1
+```
+
+Use the same port as in `backend/.env`. `pnpm test:e2e` drops and recreates that database, migrates and seeds it, and
+truncates it back to the seeded rows before every test file (`test/reset-database.ts`), together with the test Redis
+database. A guard (`assertTestDatabase` in `test/env.ts`) refuses to run when the database name does not end in `_test`;
+the shared helpers call it too, so a single spec started with a hand-written jest config is also stopped.
 
 ## Structure
 

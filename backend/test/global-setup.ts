@@ -1,16 +1,15 @@
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
-import Redis from 'ioredis';
 import { testEnv } from './env';
+import { saveBaseline } from './reset-database';
 
 /**
- * Builds a fresh `<db>_test` database (migrations + seed) once per test run.
- * It only ever touches a database whose name ends in `_test`.
+ * Once per run: builds a fresh test database (`backend/.env.test`), migrates and seeds it, and remembers that state.
+ * `setup-suite.ts` goes back to it before every test file.
  */
 export default async function globalSetup(): Promise<void> {
   const { testName, adminUrl, env } = testEnv();
-  if (!testName.endsWith('_test')) throw new Error('refusing to touch a non-test database');
 
   const admin = new PrismaClient({ datasourceUrl: adminUrl });
   try {
@@ -25,7 +24,11 @@ export default async function globalSetup(): Promise<void> {
   execSync('npx prisma migrate deploy', opts);
   execSync('npx tsx prisma/seed/index.ts', opts);
 
-  const redis = new Redis(env.REDIS_URL);
-  await redis.flushdb(); // db 1 only
-  redis.disconnect();
+  Object.assign(process.env, env);
+  const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
+  try {
+    await saveBaseline(prisma);
+  } finally {
+    await prisma.$disconnect();
+  }
 }

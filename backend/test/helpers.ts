@@ -6,6 +6,10 @@ import argon2 from 'argon2';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { assertTestDatabase } from './env';
+
+// Also guards a spec started with an ad-hoc jest config, which skips the project's setup files.
+assertTestDatabase();
 
 export const PASSWORD = 'Demo@1234';
 

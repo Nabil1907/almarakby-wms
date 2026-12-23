@@ -71,7 +71,10 @@
         "testRegex": ".*\\.e2e-spec\\.ts$",
         "globalSetup": "<rootDir>/test/global-setup.ts",
         "setupFiles": [
-          "<rootDir>/test/env.ts"
+          "<rootDir>/test/setup-env.ts"
+        ],
+        "setupFilesAfterEnv": [
+          "<rootDir>/test/setup-suite.ts"
         ],
         "testTimeout": 40000
       }
