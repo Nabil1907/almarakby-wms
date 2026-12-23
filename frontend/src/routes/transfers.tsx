@@ -376,11 +376,13 @@ function TransferDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               className="ds-input"
               rows={3}
               value={reason}
+              aria-label={S.ds.rejectReason}
               onChange={(e) => setReason(e.target.value)}
             />
           </>
         }
         confirmLabel={S.ds.reject}
+        ready={!!reason.trim()}
         onConfirm={() => {
           void run(() => decideTransfer(doc.id, { decision: 'REJECTED', reason }), S.ds.reject);
           setReason('');

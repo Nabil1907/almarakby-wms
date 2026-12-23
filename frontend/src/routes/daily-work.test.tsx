@@ -351,6 +351,31 @@ it('the transfers list names the factory at both ends', async () => {
   expect(screen.getByText('شبرا')).toBeInTheDocument();
 });
 
+it('a transfer is refused only with a reason', async () => {
+  const doc = transfer({ status: 'APPROVED' });
+  const posted = server([
+    ['/transfers/t1', 200, doc],
+    [
+      '/transfers',
+      200,
+      [{ ...doc, toWarehouse: { ...doc.toWarehouse, factory: ref('f2', 'شبرا') } }],
+    ],
+  ]);
+  show(<TransfersRoute />, ['transfers.approve']);
+  fireEvent.click(await screen.findByText('F1-T-26/9'));
+  fireEvent.click(await screen.findByRole('button', { name: 'رفض' }));
+  const why = await screen.findByRole('textbox', { name: 'اكتب سبب الرفض' });
+  const confirm = () => screen.getAllByRole('button', { name: 'رفض' }).at(-1)!;
+  expect(confirm()).toBeDisabled();
+  fireEvent.change(why, { target: { value: 'مش محتاجينه' } });
+  fireEvent.click(confirm());
+  await waitFor(() =>
+    expect(posted).toEqual([
+      { path: '/transfers/t1/decide', body: { decision: 'REJECTED', reason: 'مش محتاجينه' } },
+    ]),
+  );
+});
+
 it('the approvals page says what needs approval under the current rules', async () => {
   server([
     ['/approvals/rules', 200, { docTypes: ['TRANSFER', 'FABRIC_ISSUE'] }],
