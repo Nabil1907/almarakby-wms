@@ -5,6 +5,7 @@ import { OpeningBalanceService } from './opening-balance/opening-balance.service
 import { StockController } from './stock.controller';
 import { StockReadController } from './stock-read.controller';
 import { StockReadService } from './stock-read.service';
+import { InStoreService } from './in-store.service';
 import { StockEngine } from './stock.engine';
 import { StockIntegrityJob } from './stock-integrity.job';
 import { StockIntegrityService } from './stock-integrity.service';
@@ -13,7 +14,14 @@ import { StockIntegrityService } from './stock-integrity.service';
 @Module({
   imports: [DocumentsModule],
   controllers: [StockController, StockReadController, OpeningBalanceController],
-  providers: [StockEngine, StockIntegrityService, StockIntegrityJob, StockReadService, OpeningBalanceService],
-  exports: [StockEngine, StockIntegrityService],
+  providers: [
+    InStoreService,
+    StockEngine,
+    StockIntegrityService,
+    StockIntegrityJob,
+    StockReadService,
+    OpeningBalanceService,
+  ],
+  exports: [InStoreService, StockEngine, StockIntegrityService],
 })
 export class StockModule {}

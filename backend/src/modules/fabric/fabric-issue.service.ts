@@ -16,6 +16,7 @@ import { parseCopies } from '../documents/print-copies';
 import { GoodsNoteRepository } from '../goods-notes/goods-note.repository';
 import { AccessService } from '../rbac/access.service';
 import { SettingsService } from '../settings/settings.service';
+import { InStoreService } from '../stock/in-store.service';
 import { StockEngine } from '../stock/stock.engine';
 import { docNoOf } from '../stock/stock-view';
 import type {
@@ -66,6 +67,7 @@ export class FabricIssueService {
     private readonly audit: AuditService,
     private readonly numbering: NumberingService,
     private readonly stock: StockEngine,
+    private readonly inStore: InStoreService,
     private readonly approvals: ApprovalService,
     private readonly documentPdf: DocumentPdfService,
     private readonly settings: SettingsService,
@@ -215,6 +217,7 @@ export class FabricIssueService {
 
     const movementType = MOVEMENT_TYPE[dto.kind];
 
+    await this.inStore.require(dto.warehouseId, dto.lines);
     return this.tx.run(async () => {
       const { number, year } = await this.numbering.next(dto.factoryId, 'FABRIC_ISSUE');
       const workOrderNo =

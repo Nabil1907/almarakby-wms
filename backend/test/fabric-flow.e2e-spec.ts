@@ -306,6 +306,38 @@ describe('fabric flow (e2e)', () => {
     });
   });
 
+  it('no paper asks for more than the roll has', async () => {
+    const item = await world.item('fabric');
+    const [wh, other] = [await fabricWarehouse('MORE'), await fabricWarehouse('MORE2')];
+    const [roll] = await receiveRoll(item.id, wh.id, '70');
+    const [customer, supplier] = await Promise.all([
+      h.prisma.customer.findFirstOrThrow({ where: { isSystemUnknownOwner: false } }),
+      h.prisma.supplier.findFirstOrThrow(),
+    ]);
+    const send = (path: string, warehouseId: string, body: object, ...lengths: string[]) =>
+      http(app)
+        .post(path)
+        .set(owner.auth)
+        .send({
+          factoryId: world.f1.id,
+          warehouseId,
+          ...body,
+          lines: lengths.map((length) => ({
+            itemId: item.id,
+            rollId: roll.id,
+            length,
+            ...(path === '/supplier-returns' ? { reason: 'DEFECT' } : {}),
+          })),
+        });
+    const sold = { kind: 'SOLD', customerId: customer.id };
+    const code = async (r: ReturnType<typeof send>) => (await r.expect(409)).body.code;
+    expect(await code(send('/fabric-issues', wh.id, sold, '71'))).toBe('INSUFFICIENT_STOCK');
+    expect(await code(send('/fabric-issues', wh.id, sold, '40', '40'))).toBe('INSUFFICIENT_STOCK');
+    expect(await code(send('/fabric-issues', other.id, sold, '5'))).toBe('ROLL_NOT_AVAILABLE');
+    const back = { supplierId: supplier.id };
+    expect(await code(send('/supplier-returns', wh.id, back, '71'))).toBe('INSUFFICIENT_STOCK');
+  });
+
   it('two approvals at the same moment move the stock once', async () => {
     const item = await world.item('fabric');
     const wh = await fabricWarehouse('TWICE');
