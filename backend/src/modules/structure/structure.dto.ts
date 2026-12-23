@@ -1,6 +1,7 @@
 import { WarehouseKind } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsEnum,
   IsInt,
   IsOptional,
@@ -50,12 +51,14 @@ export class CreateWarehouseDto {
   @NameAr(2, 80) nameAr!: string;
   @NameEn(2, 80) nameEn!: string;
   @IsEnum(WarehouseKind) kind!: WarehouseKind;
+  @IsOptional() @IsBoolean() isDamaged?: boolean;
 }
 
 export class UpdateWarehouseDto {
   @NameArOptional(2, 80) nameAr?: string;
   @NameEnPatch(2, 80) nameEn?: string;
   @IsOptional() @IsEnum(WarehouseKind) kind?: WarehouseKind;
+  @IsOptional() @IsBoolean() isDamaged?: boolean;
   @IsOptional() @IsUUID() factoryId?: string;
 }
 

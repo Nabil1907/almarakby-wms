@@ -3,7 +3,7 @@ import Decimal from 'decimal.js';
 import ExcelJS from 'exceljs';
 import { categoryClass, WAREHOUSE_KINDS_FOR_CLASS } from '../../../common/enums';
 import { badRequest, conflict, notFound } from '../../../common/errors';
-import { resolveRollLength } from '../../../common/roll-length';
+import { lengthOfWeight, resolveRollLength } from '../../../common/roll-length';
 import { RequestContext } from '../../../common/request-context';
 import { TransactionManager } from '../../../prisma/transaction-manager';
 import { AuditService } from '../../audit/audit.service';
@@ -109,7 +109,7 @@ export class OpeningBalanceService {
       'ورقة Rolls: صف لكل توب (الطول بوحدة المخزون). ورقة Quantities: صف لكل صنف كمّي (الكمية بوحدة المخزون).',
       'Sheet Rolls: one row per roll (length in the stock unit). Sheet Quantities: one row per quantity item (quantity in the stock unit).',
       'لا تغيّر عناوين الأعمدة. كود المكان اختياري ويجب أن يتبع هذا المخزن. / Keep the column headers. The location code is optional and must belong to this warehouse.',
-      'في ورقة Rolls: اكتب الطول أو الوزن (كجم)، وليس الاثنين معًا. الوزن يُحوَّل لطول عن طريق معامل تصميم الصنف. / In the Rolls sheet: enter either the length or the weight (kg), not both. Weight is converted to length via the item’s design factor.',
+      'في ورقة Rolls: اكتب الطول أو الوزن (كجم)، وليس الاثنين معًا. الوزن يُحوَّل لطول عن طريق معامل تصميم الصنف، ولو المعامل مش متسجل التوب يدخل بالوزن وطوله يفضل ناقص لحد ما يتسجل. / In the Rolls sheet: enter either the length or the weight (kg), not both. Weight is converted to length via the item’s design factor; without one the roll comes in by weight and its length stays pending until it is entered.',
       'عمود الملكية (اختياري) في ورقة Rolls: اكتب "غير معروف" للقماش القديم اللي لسه ملكيته مش معروفة؛ سيبه فاضي لو القماش ملك الشركة. / Owner column (optional) in the Rolls sheet: write "unknown" for old fabric whose owner isn’t known yet; leave it blank for company-owned fabric.',
       'لن يتغير الرصيد قبل أن يعتمد المالك المسودة. / Stock does not change until the owner posts the draft.',
     ])
@@ -256,12 +256,25 @@ export class OpeningBalanceService {
     const errors: ObError[] = [];
     const rollKeys = new Map<string, string>();
     const qtyKeys = new Map<string, string>();
-    const keyOfRoll = (itemId: string, lot: string, len: string, loc: string) =>
-      `${itemId}|${lot.toLowerCase()}|${new Decimal(len).toFixed(3)}|${loc}`;
+    const keyOfRoll = (
+      itemId: string,
+      lot: string,
+      size: { length: string | null; weightKg: string | null },
+      loc: string,
+    ) =>
+      `${itemId}|${lot.toLowerCase()}|${size.length ? D(size.length).toFixed(3) : `${D(size.weightKg).toFixed(3)}kg`}|${loc}`;
     for (const l of existing)
       for (const r of l.rolls)
         rollKeys.set(
-          keyOfRoll(l.itemId, r.lot ?? '', r.actualLength!.toString(), r.locationId ?? ''),
+          keyOfRoll(
+            l.itemId,
+            r.lot ?? '',
+            {
+              length: r.actualLength?.toString() ?? null,
+              weightKg: r.weightKg?.toString() ?? null,
+            },
+            r.locationId ?? '',
+          ),
           'draft',
         );
     for (const l of existing)
@@ -272,7 +285,7 @@ export class OpeningBalanceService {
       rolls: [] as {
         item: (typeof items)[number];
         lot: string | null;
-        length: string;
+        length: string | null;
         weightKg: string | null;
         ownerUnknown: boolean;
         locationId: string | null;
@@ -361,24 +374,18 @@ export class OpeningBalanceService {
               'Enter the measured length or the weight (kg)',
             );
           else if (weight) {
-            try {
-              const resolved = resolveRollLength(
-                { weightKg: weight },
-                item?.design?.metersPerKg ?? null,
-              );
-              len = resolved.actualLength;
-              resolvedWeight = resolved.weightKg;
-            } catch {
-              e(
-                'weight',
-                'لا يوجد معامل تحويل (متر لكل كجم) لتصميم هذا الصنف، لا يمكن الاستلام بالوزن',
-                "This item's design has no meters-per-kg factor set, so it can't be received by weight",
-              );
-            }
+            const resolved = resolveRollLength({ weightKg: weight }, item?.design?.metersPerKg);
+            len = resolved.actualLength;
+            resolvedWeight = resolved.weightKg;
           }
         }
-        if (errors.length === mark && item && len) {
-          const key = keyOfRoll(item.id, r.cells.lot, len, locationId ?? '');
+        if (errors.length === mark && item) {
+          const key = keyOfRoll(
+            item.id,
+            r.cells.lot,
+            { length: len, weightKg: resolvedWeight },
+            locationId ?? '',
+          );
           const dup = rollKeys.get(key);
           if (dup)
             e(
@@ -461,14 +468,19 @@ export class OpeningBalanceService {
   private async summaryOf(documentId: string) {
     const lines = await this.openings.findLines(documentId);
     let rolls = 0;
+    let pendingRolls = 0;
+    let pendingKg = new Decimal(0);
     let totalLength = new Decimal(0);
     let totalQty = new Decimal(0);
     for (const l of lines) {
       if (l.item.base.category.trackingMode === 'ROLL') {
         rolls += l.rolls.length;
-        totalLength = totalLength.plus(
-          l.rolls.reduce((a, r) => a.plus(D(r.actualLength)), new Decimal(0)),
-        );
+        for (const r of l.rolls)
+          if (r.actualLength) totalLength = totalLength.plus(D(r.actualLength));
+          else {
+            pendingRolls++;
+            pendingKg = pendingKg.plus(D(r.weightKg));
+          }
       } else totalQty = totalQty.plus(D(l.qtyActual));
     }
     return {
@@ -476,6 +488,9 @@ export class OpeningBalanceService {
       lines: lines.length,
       rolls,
       totalLength: qty3(totalLength),
+      /** Weighed rolls that have no length yet: they are not in `totalLength`. */
+      pendingRolls,
+      pendingKg: qty3(pendingKg),
       totalQty: qty3(totalQty),
     };
   }
@@ -541,7 +556,7 @@ export class OpeningBalanceService {
               rolls: l.rolls.map((r) => ({
                 id: r.id,
                 lot: r.lot,
-                actualLength: qty3(r.actualLength!),
+                actualLength: r.actualLength ? qty3(r.actualLength) : null,
                 weightKg: r.weightKg ? qty3(r.weightKg) : null,
                 fromWeight: !!r.weightKg,
                 ownerUnknown: r.ownerUnknown,
@@ -648,7 +663,11 @@ export class OpeningBalanceService {
         factoryId: doc.factoryId,
         before: {
           totals: before,
-          removedRoll: { item: row.line.item.code, lot: row.lot, length: qty3(row.actualLength!) },
+          removedRoll: {
+            item: row.line.item.code,
+            lot: row.lot,
+            length: row.actualLength ? qty3(row.actualLength) : null,
+          },
         },
         after: { totals: await this.summaryOf(documentId) },
       });
@@ -657,6 +676,23 @@ export class OpeningBalanceService {
   }
 
   // ───────────────────────────── post ─────────────────────────────
+
+  /** Weighed rolls whose design got its metres per kilo while the paper waited: their length is known now. */
+  private async settleLengths<
+    T extends {
+      itemId: string;
+      rolls: { id: string; actualLength: unknown; weightKg: { toString(): string } | null }[];
+    },
+  >(lines: T[]): Promise<void> {
+    for (const line of lines) {
+      const waiting = line.rolls.filter((r) => !r.actualLength && r.weightKg);
+      if (waiting.length === 0) continue;
+      const metersPerKg = await this.items.findMetersPerKg(line.itemId);
+      if (metersPerKg == null) continue;
+      for (const r of waiting)
+        await this.lines.setRollLength(r.id, lengthOfWeight(r.weightKg!.toString(), metersPerKg));
+    }
+  }
 
   /**
    * One transaction: lock the draft, take the number, call the engine for every line (items in id order, so two
@@ -684,6 +720,7 @@ export class OpeningBalanceService {
           { liveFrom: wh.liveFrom },
           `Warehouse ${wh.nameEn} is live; an opening balance cannot post any more`,
         );
+      await this.settleLengths(await this.openings.findLines(documentId));
       const lines = await this.openings.findLines(documentId);
       if (lines.length === 0)
         throw badRequest(
@@ -709,7 +746,8 @@ export class OpeningBalanceService {
             itemId: line.itemId,
             rolls: rows.map((r) => ({
               lot: r.lot,
-              actualLength: r.actualLength!.toString(),
+              actualLength: r.actualLength?.toString() ?? null,
+              weightKg: r.weightKg?.toString() ?? null,
               locationId: r.locationId,
               unitCostEgp: r.unitCostEgp?.toString() ?? null,
             })),

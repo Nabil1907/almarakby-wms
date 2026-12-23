@@ -14,6 +14,7 @@ import { parseCopies } from '../documents/print-copies';
 import { docNoOf } from '../stock/stock-view';
 import { AccessService } from '../rbac/access.service';
 import { SettingsService } from '../settings/settings.service';
+import { printLine } from './invoice-print';
 import { InvoiceRepository } from './invoice.repository';
 import { AttachmentRepository } from '../documents/attachment.repository';
 import { UserRepository } from '../users/user.repository';
@@ -80,13 +81,7 @@ export class DeliveryNoteService {
         invoiceNo: formatGlobalDocNo('I', inv.year, inv.number),
         issueNo: docNoOf(inv.issueDocument) ?? '—',
       },
-      lines: inv.lines.map((l) => ({
-        code: l.item.code,
-        itemName: `${l.item.base.nameAr} ${l.item.variantNameAr}`,
-        colorName: l.item.color?.nameAr,
-        pieces: l.pieces,
-        unitPrice: Number(l.unitPrice),
-      })),
+      lines: inv.lines.map(printLine),
     });
   }
 

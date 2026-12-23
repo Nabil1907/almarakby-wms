@@ -148,6 +148,7 @@ export class StructureService {
           nameAr: dto.nameAr,
           nameEn: dto.nameEn,
           kind: dto.kind,
+          isDamaged: dto.isDamaged,
           searchText: buildSearchText(dto.nameAr, dto.nameEn, dto.code),
           createdById: this.ctx.userId,
         });
@@ -193,6 +194,7 @@ export class StructureService {
           nameAr,
           nameEn,
           kind: dto.kind,
+          isDamaged: dto.isDamaged,
           factoryId: dto.factoryId,
           searchText: buildSearchText(nameAr, nameEn, before.code),
         });

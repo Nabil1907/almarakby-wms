@@ -59,32 +59,4 @@ export class FinishedIssueRepository extends BaseRepository {
     });
     return rows.map((d) => d.id);
   }
-
-  findForInvoicing(id: string) {
-    return this.db.document.findFirst({
-      where: { id, type: 'FINISHED_ISSUE' },
-      include: { invoice: true, salesOrder: true },
-    });
-  }
-
-  /** The issue's lines, each with the style-color its size SKU belongs to. */
-  findLinesWithStyleColor(documentId: string) {
-    return this.db.documentLine.findMany({
-      where: { documentId },
-      include: { item: { select: { parentItemId: true } } },
-    });
-  }
-
-  /** Posted issues without a live invoice, in the factories the user may invoice for. */
-  findAwaitingInvoice(factories: Set<string> | 'ALL') {
-    return this.db.document.findMany({
-      where: {
-        type: 'FINISHED_ISSUE',
-        status: 'POSTED',
-        OR: [{ invoice: null }, { invoice: { status: 'CANCELLED' } }],
-        ...(factories === 'ALL' ? {} : { factoryId: { in: [...factories] } }),
-      },
-      include: { factory: true },
-    });
-  }
 }

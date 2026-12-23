@@ -11,7 +11,10 @@ export class InvoiceLineResponseDto {
   itemId?: string;
   nameAr?: string;
   nameEn?: string;
-  pieces?: number;
+  /** Finished goods; null for fabric, which has `qty` in `unit`. */
+  pieces?: number | null;
+  qty?: string | null;
+  unit?: { code: string; nameAr: string; nameEn: string } | null;
   @PriceField() unitPrice?: string;
   @PriceField() lineTotal?: string;
 }
@@ -27,10 +30,34 @@ export class InvoiceResponseDto {
   customerId?: string;
   customer?: { nameAr: string; nameEn: string | null };
   issueDocNo?: string | null;
-  orderDocNo?: string;
-  salesOrderId?: string;
+  /** Null for sold fabric. */
+  orderDocNo?: string | null;
+  salesOrderId?: string | null;
   issueDocumentId?: string;
   cancelReason?: string | null;
   lines?: InvoiceLineResponseDto[];
   @PriceField() totalEgp?: string;
+}
+
+// @response-dto
+export class InvoiceDraftLineDto {
+  itemId?: string;
+  factoryId?: string;
+  nameAr?: string;
+  nameEn?: string;
+  code?: string;
+  quantity?: string;
+  /** Null for finished goods, which are pieces. */
+  unit?: { code: string; nameAr: string; nameEn: string } | null;
+  @PriceField() suggestedPrice?: string | null;
+}
+
+// @response-dto
+export class InvoiceDraftDto {
+  issueDocumentId?: string;
+  issueDocNo?: string | null;
+  factoryId?: string;
+  customerId?: string;
+  customer?: { nameAr: string; nameEn: string | null } | null;
+  lines?: InvoiceDraftLineDto[];
 }

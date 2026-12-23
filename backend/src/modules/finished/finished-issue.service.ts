@@ -10,6 +10,7 @@ import { DocumentPdfService } from '../documents/document-pdf.service';
 import { formatGlobalDocNo } from '../documents/numbering/global-numbering.service';
 import { NumberingService } from '../documents/numbering/numbering.service';
 import { parseCopies } from '../documents/print-copies';
+import { GoodsNoteRepository } from '../goods-notes/goods-note.repository';
 import { AccessService } from '../rbac/access.service';
 import { OrdersService } from '../sales/orders.service';
 import { buildSets } from '../sales/set-builder';
@@ -53,6 +54,7 @@ export class FinishedIssueService {
     private readonly finishedIssues: FinishedIssueRepository,
     private readonly documents: DocumentRepository,
     private readonly docLines: DocumentLineRepository,
+    private readonly goodsNotes: GoodsNoteRepository,
     private readonly orders: SalesOrderRepository,
     private readonly items: ItemRepository,
     private readonly balances: BalanceRepository,
@@ -328,6 +330,14 @@ export class FinishedIssueService {
       );
 
     return this.tx.run(async () => {
+      await this.documents.lockById(id);
+      if (await this.goodsNotes.hasLiveReturn(id))
+        throw badRequest(
+          'HAS_RETURN',
+          'العميل رجّع من الإذن ده، مينفعش يتعكس',
+          undefined,
+          'Goods of this issue were returned by the customer: it cannot be reversed',
+        );
       const { number, year } = await this.numbering.next(doc.factoryId, 'REVERSAL');
       const rev = await this.documents.createReversal(doc, {
         year,

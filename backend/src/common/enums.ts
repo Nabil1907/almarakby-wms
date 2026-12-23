@@ -104,7 +104,15 @@ export type GlobalSequenceKind = keyof typeof GLOBAL_SEQUENCE_LETTER;
 
 /** Allowed `Document.status` values per document type (status is a free String in the DB). */
 export const DOCUMENT_STATUSES = {
-  RECEIPT: ['DRAFT', 'PENDING_CONFIRM', 'RETURNED', 'POSTED', 'SHORTAGE_PENDING', 'CLOSED', 'REVERSED'],
+  RECEIPT: [
+    'DRAFT',
+    'PENDING_CONFIRM',
+    'RETURNED',
+    'POSTED',
+    'SHORTAGE_PENDING',
+    'CLOSED',
+    'REVERSED',
+  ],
   TRANSFER: [
     'DRAFT',
     'PENDING_APPROVAL',
@@ -115,11 +123,11 @@ export const DOCUMENT_STATUSES = {
     'REJECTED',
     'CANCELLED',
   ],
-  COUNT: ['DRAFT', 'SUBMITTED', 'PENDING_APPROVAL', 'POSTED', 'REJECTED', 'CANCELLED'],
+  COUNT: ['DRAFT', 'PENDING_APPROVAL', 'POSTED', 'REJECTED', 'CANCELLED'],
   OUTWORK: ['DRAFT', 'DISPATCHED', 'PARTIALLY_RETURNED', 'RETURNED', 'CANCELLED'],
-  CUSTOMER_RETURN: ['DRAFT', 'POSTED', 'CANCELLED'],
+  CUSTOMER_RETURN: ['PENDING_APPROVAL', 'POSTED', 'REJECTED'],
   SUPPLIER_RETURN: ['DRAFT', 'PENDING_APPROVAL', 'POSTED', 'CANCELLED'],
-  SCRAP: ['DRAFT', 'PENDING_APPROVAL', 'POSTED', 'REJECTED', 'CANCELLED'],
+  SCRAP: ['PENDING_APPROVAL', 'POSTED', 'REJECTED'],
   REVERSAL: ['POSTED'],
   OPENING_BALANCE: ['DRAFT', 'POSTED'],
   FINISHED_RECEIPT: ['DRAFT', 'POSTED', 'REVERSED'],
@@ -154,8 +162,9 @@ export function categoryClass(code: string, trackingMode: 'ROLL' | 'QUANTITY'): 
   return CATEGORY_CLASS[code] ?? (trackingMode === 'ROLL' ? 'FABRIC' : 'ACCESSORY');
 }
 
-export const WAREHOUSE_KINDS_FOR_CLASS: Record<ItemClass, readonly (keyof typeof WarehouseKind)[]> = {
-  FABRIC: ['FABRIC', 'WIP', 'CUSTOMER_MATERIAL'],
-  ACCESSORY: ['ACCESSORY', 'WIP', 'CUSTOMER_MATERIAL'],
-  FINISHED: ['FINISHED', 'SHOWROOM', 'WIP'],
-};
+export const WAREHOUSE_KINDS_FOR_CLASS: Record<ItemClass, readonly (keyof typeof WarehouseKind)[]> =
+  {
+    FABRIC: ['FABRIC', 'WIP', 'CUSTOMER_MATERIAL'],
+    ACCESSORY: ['ACCESSORY', 'WIP', 'CUSTOMER_MATERIAL'],
+    FINISHED: ['FINISHED', 'SHOWROOM', 'WIP'],
+  };

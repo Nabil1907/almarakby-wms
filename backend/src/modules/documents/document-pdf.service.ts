@@ -48,8 +48,12 @@ export interface PricedPrintLine {
   code: string;
   itemName: string;
   colorName?: string | null;
+  /** In `unit`; pieces when there is none. */
   pieces: number;
   unitPrice: number;
+  /** As recorded: a metre price times metres has to be rounded, and the paper must say the same as the invoice. */
+  lineTotal?: number;
+  unit?: PrintUnit;
 }
 
 export interface InvoicePrintData {
@@ -106,6 +110,73 @@ export interface SupplierReturnPrintData {
     notes?: string | null;
   };
   lines: ReasonedFabricLine[];
+}
+
+/** Customer returns and scrap notes. */
+export interface GoodsNotePrintData {
+  company: PrintCompany;
+  printedBy: string;
+  printedAt: string;
+  copies: PrintCopy[];
+  doc: {
+    titleAr: string;
+    titleEn: string;
+    number: string;
+    date: string;
+    warehouse: string;
+    customer?: string | null;
+    issueNo?: string | null;
+    waiting: boolean;
+    writtenBy: string;
+    otherParty: string;
+    approvedBy?: string | null;
+    notes?: string | null;
+  };
+  lines: {
+    itemName: string;
+    owner?: string;
+    code: string;
+    color?: string;
+    rolls: string[];
+    quantity: number;
+    unit: PrintUnit;
+    reason: string | null;
+  }[];
+}
+
+/** A row of the count sheet: a roll, or an item counted by quantity. */
+export interface CountPrintLine {
+  itemName: string;
+  owner?: string;
+  code: string;
+  unit: string;
+  roll?: string;
+  lot?: string | null;
+  location?: string;
+  found?: string | null;
+  counted: number | null;
+  system: string | null;
+  difference: string | null;
+}
+
+export interface CountPrintData {
+  company: PrintCompany;
+  printedBy: string;
+  printedAt: string;
+  copies: PrintCopy[];
+  doc: {
+    number: string;
+    date: string;
+    warehouse: string;
+    category: string;
+    round: number;
+    seesSystem: boolean;
+    hasRolls: boolean;
+    countedBy: string;
+    approvedBy?: string | null;
+    notes?: string | null;
+  };
+  lines: CountPrintLine[];
 }
 
 /** A finished-goods line broken down by size, in the exact shape `_size-table.hbs` expects
@@ -214,6 +285,17 @@ export interface TransferPrintData {
   finishedLines: SizedPrintLine[];
 }
 
+/** Finished goods keep the approved wording (pieces); fabric names its unit on every line. */
+function pricedLines(lines: PricedPrintLine[]) {
+  if (!lines.some((l) => l.unit)) return { lines };
+  const { units } = withUnits(lines, (l) => l.pieces);
+  return {
+    lines: lines.map((l) => ({ ...l, unitLabel: l.unit?.nameAr ?? 'قطعة' })),
+    // Metres alone have no `units`: they are the default of the fabric papers, not of this one.
+    units: units ?? { totals: [{ qty: lines.reduce((s, l) => s + l.pieces, 0) }] },
+  };
+}
+
 /**
  * Renders the approved paper-form documents. Thin typed wrappers around HtmlPdfRenderer, which does
  * the actual Handlebars → HTML → Puppeteer `page.pdf()` work from the verbatim templates in
@@ -248,11 +330,11 @@ export class DocumentPdfService {
   }
 
   renderInvoice(data: InvoicePrintData): Promise<Buffer> {
-    return this.renderer.renderPdf('invoice', data as unknown as Record<string, unknown>);
+    return this.renderer.renderPdf('invoice', { ...data, ...pricedLines(data.lines) });
   }
 
   renderDeliveryNote(data: DeliveryNotePrintData): Promise<Buffer> {
-    return this.renderer.renderPdf('delivery-note', data as unknown as Record<string, unknown>);
+    return this.renderer.renderPdf('delivery-note', { ...data, ...pricedLines(data.lines) });
   }
 
   renderSupplierReturn(data: SupplierReturnPrintData): Promise<Buffer> {
@@ -260,6 +342,14 @@ export class DocumentPdfService {
       ...data,
       ...withUnits(data.lines, (l) => l.totalMeters),
     });
+  }
+
+  renderGoodsNote(data: GoodsNotePrintData): Promise<Buffer> {
+    return this.renderer.renderPdf('goods-note', data as unknown as Record<string, unknown>);
+  }
+
+  renderCount(data: CountPrintData): Promise<Buffer> {
+    return this.renderer.renderPdf('count', data as unknown as Record<string, unknown>);
   }
 
   renderSeriesCard(data: SeriesCardPrintData): Promise<Buffer> {

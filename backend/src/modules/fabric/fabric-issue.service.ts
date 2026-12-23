@@ -13,6 +13,7 @@ import { AuditService } from '../audit/audit.service';
 import { DocumentPdfService } from '../documents/document-pdf.service';
 import { NumberingService } from '../documents/numbering/numbering.service';
 import { parseCopies } from '../documents/print-copies';
+import { GoodsNoteRepository } from '../goods-notes/goods-note.repository';
 import { AccessService } from '../rbac/access.service';
 import { SettingsService } from '../settings/settings.service';
 import { StockEngine } from '../stock/stock.engine';
@@ -54,6 +55,7 @@ export class FabricIssueService {
     private readonly fabricIssues: FabricIssueRepository,
     private readonly documents: DocumentRepository,
     private readonly docLines: DocumentLineRepository,
+    private readonly goodsNotes: GoodsNoteRepository,
     private readonly seriesRows: SeriesRepository,
     private readonly parties: PartyRepository,
     private readonly rolls: RollRepository,
@@ -175,12 +177,12 @@ export class FabricIssueService {
           undefined,
           'This customer fabric does not match the series customer',
         );
-      if (dto.kind === 'SOLD' && owner && owner !== dto.customerId)
+      if (dto.kind === 'SOLD' && owner)
         throw badRequest(
-          'OWNER_MISMATCH',
-          'قماش العميل ده مينفعش يتباع لعميل تاني',
+          'CUSTOMER_FABRIC',
+          'ده قماش عميل، مايتباعش. لو راجع له اختار «رجوع للعميل»',
           undefined,
-          'Customer fabric can only be sold to its own customer',
+          'Customer fabric is never sold. To give it back, choose "Back to customer"',
         );
       if (dto.kind === 'BACK_TO_CUSTOMER') {
         if (!owner)
@@ -199,6 +201,17 @@ export class FabricIssueService {
           );
       }
     }
+
+    if (
+      dto.kind === 'SOLD' &&
+      (await this.warehouses.findById(dto.warehouseId))?.kind === 'CUSTOMER_MATERIAL'
+    )
+      throw badRequest(
+        'CUSTOMER_FABRIC',
+        'مخزن خامات العملاء مايتباعش منه',
+        undefined,
+        'Nothing is sold from a customer-material warehouse',
+      );
 
     const movementType = MOVEMENT_TYPE[dto.kind];
 
@@ -463,7 +476,22 @@ export class FabricIssueService {
         undefined,
         'Cannot reverse a document in its current state',
       );
+    if (doc.invoice && doc.invoice.status !== 'CANCELLED')
+      throw badRequest(
+        'ALREADY_INVOICED',
+        'مينفعش تعكس إذن اتعمله فاتورة',
+        undefined,
+        'Cannot reverse an issue that already has an invoice',
+      );
     return this.tx.run(async () => {
+      await this.documents.lockById(id);
+      if (await this.goodsNotes.hasLiveReturn(id))
+        throw badRequest(
+          'HAS_RETURN',
+          'العميل رجّع من الإذن ده، مينفعش يتعكس',
+          undefined,
+          'Goods of this issue were returned by the customer: it cannot be reversed',
+        );
       const { number, year } = await this.numbering.next(doc.factoryId, 'REVERSAL');
       const rev = await this.documents.createReversal(doc, {
         year,

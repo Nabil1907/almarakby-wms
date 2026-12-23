@@ -14,7 +14,9 @@ import { AuditService } from '../audit/audit.service';
 import {
   D,
   assertLive,
+  assertMeasured,
   assertPlacement,
+  assertUsable,
   cost,
   fmtCost,
   fmtQty,
@@ -47,6 +49,7 @@ import type {
   ReverseInput,
   ReverseResult,
   SetCostInput,
+  SetRollLengthInput,
   SetCostResult,
   StartTransitInput,
   StartTransitResult,
@@ -145,6 +148,7 @@ export class StockEngine {
     unitCost: Decimal | null;
     type: MovementType;
     userId: string;
+    originLayerId?: string | null;
   }) {
     const layer = await this.layers.create({
       itemId: a.itemId,
@@ -154,6 +158,7 @@ export class StockEngine {
       qtyIn: fmtQty(a.qty),
       qtyRemaining: fmtQty(a.qty),
       unitCostEgp: a.unitCost ? fmtCost(a.unitCost) : null,
+      originLayerId: a.originLayerId ?? null,
       createdAt: this.clock(),
     });
     const movement = await this.move({
@@ -251,7 +256,15 @@ export class StockEngine {
     assertPlacement(item, wh, owner);
     if (input.rolls.length === 0)
       throw badRequest('NO_ROLLS', 'لا توجد أتواب', undefined, 'No rolls given');
-    const lengths = input.rolls.map((r) => positive(r.actualLength, 'طول التوب', 'Roll length'));
+    // A weighed roll without a length comes in as a roll with no metres: `setRollLength` adds them later.
+    const weights = input.rolls.map((r) =>
+      r.weightKg == null ? null : positive(r.weightKg, 'الوزن', 'Weight'),
+    );
+    const lengths = input.rolls.map((r, i) =>
+      r.actualLength == null && weights[i]
+        ? null
+        : positive(r.actualLength ?? 0, 'طول التوب', 'Roll length'),
+    );
 
     const locationIds = [
       ...new Set(input.rolls.map((r) => r.locationId).filter((x): x is string => !!x)),
@@ -296,14 +309,19 @@ export class StockEngine {
           r.supplierLength === null || r.supplierLength === undefined
             ? null
             : fmtQty(positive(r.supplierLength, 'طول المورد', 'Supplier length')),
-        originalLength: fmtQty(len),
-        remainingLength: fmtQty(len),
+        originalLength: fmtQty(len ?? new Decimal(0)),
+        remainingLength: fmtQty(len ?? new Decimal(0)),
+        weightKg: weights[i] ? fmtQty(weights[i]) : null,
+        lengthPending: !len,
+        originRollId: r.originRollId ?? null,
         ownerCustomerId: owner,
         receiptDocumentId: doc.id,
         unitCostEgp: c ? fmtCost(c) : null,
         createdById: userId,
         lastMovementAt: this.clock(),
       });
+      rolls.push(roll);
+      if (!len) continue;
       await this.move({
         documentId: doc.id,
         lineId: input.lineId,
@@ -316,7 +334,6 @@ export class StockEngine {
         unitCostEgp: c,
         userId,
       });
-      rolls.push(roll);
       total = total.plus(len);
     }
     bal.qty = bal.qty.plus(total);
@@ -373,6 +390,7 @@ export class StockEngine {
       unitCost: c,
       type: inType,
       userId,
+      originLayerId: input.originLayerId,
     });
     const bal = balances.get(keyOf(key))!;
     bal.qty = bal.qty.plus(qty);
@@ -400,6 +418,7 @@ export class StockEngine {
       look.item(peek.itemId),
     ]);
     assertLive(doc, wh, doc.type === 'OPENING_BALANCE', this.clock());
+    assertUsable(item, wh, input.type);
     const key: BalanceKey = {
       itemId: item.id,
       warehouseId: wh.id,
@@ -437,6 +456,7 @@ export class StockEngine {
         `Roll ${roll.code} is not available (${roll.status})`,
         { rollId: roll.id, status: roll.status },
       );
+    assertMeasured(roll, item, wh);
     const remaining = D(roll.remainingLength);
     const length =
       input.length === undefined ? remaining : positive(input.length, 'الطول', 'Length');
@@ -491,6 +511,7 @@ export class StockEngine {
         'هذا الصنف يُتتبع بالأتواب وليس بالكمية',
         'This item is tracked by roll, not by quantity',
       );
+    assertUsable(item, wh, input.type);
     const qty = positive(input.qty, 'الكمية', 'Quantity');
     const key: BalanceKey = { itemId: item.id, warehouseId: wh.id, ownerCustomerId: owner };
     const balances = await lockBalances(this.balances, [key]);
@@ -627,6 +648,7 @@ export class StockEngine {
           `Roll ${roll.code} is not available (${roll.status})`,
           { rollId: roll.id, status: roll.status },
         );
+      assertMeasured(roll, item, wh);
       const len = D(roll.remainingLength);
       const key: BalanceKey = {
         itemId: roll.itemId,
@@ -1015,7 +1037,11 @@ export class StockEngine {
           'Count this item by roll',
         );
       const owner = i.ownerCustomerId ?? null;
-      const counted = D(i.countedQty);
+      const key: BalanceKey = { itemId: i.itemId, warehouseId: wh.id, ownerCustomerId: owner };
+      const bal = balances.get(keyOf(key))!;
+      const counted = i.difference === undefined ? D(i.countedQty) : bal.qty.plus(D(i.difference));
+      if (i.difference !== undefined && counted.isNegative())
+        throw insufficient(item, wh, D(i.difference).abs(), bal.qty);
       if (counted.isNegative() || counted.decimalPlaces() > 3)
         throw badRequest(
           'INVALID_QTY',
@@ -1023,8 +1049,6 @@ export class StockEngine {
           undefined,
           'Invalid counted quantity',
         );
-      const key: BalanceKey = { itemId: i.itemId, warehouseId: wh.id, ownerCustomerId: owner };
-      const bal = balances.get(keyOf(key))!;
       const diff = counted.minus(bal.qty);
       if (diff.isZero()) continue;
       if (diff.isNegative()) {
@@ -1125,7 +1149,11 @@ export class StockEngine {
         }),
       )!;
       const remaining = D(roll.remainingLength);
-      const target = lost ? new Decimal(0) : D(counted!.countedLength);
+      const target = lost
+        ? new Decimal(0)
+        : counted!.difference === undefined
+          ? D(counted!.countedLength)
+          : remaining.plus(D(counted!.difference));
       if (target.isNegative() || target.decimalPlaces() > 3)
         throw badRequest(
           'INVALID_QTY',
@@ -1155,7 +1183,9 @@ export class StockEngine {
       await this.touch(roll.id, {
         remainingLength: fmtQty(target),
         originalLength: fmtQty(Decimal.max(D(roll.originalLength), target)),
-        status: lost ? 'LOST' : target.isZero() ? 'EMPTY' : 'AVAILABLE',
+        status: lost ? 'LOST' : target.isZero() && !roll.lengthPending ? 'EMPTY' : 'AVAILABLE',
+        // Lost, or measured by the count: either way nobody waits for its length any more.
+        ...(roll.lengthPending && (lost || target.gt(0)) ? { lengthPending: false } : {}),
       });
       differences.push({
         kind: lost ? 'LOST' : 'ROLL',
@@ -1182,7 +1212,9 @@ export class StockEngine {
       look.document(input.reversalDocumentId),
     ]);
     const originals = await this.movements.findOfDocumentForReversal(orig.id);
-    if (originals.length === 0)
+    // Rolls that came in by weight and never got a length have no movement to undo, only a roll.
+    const unmeasured = await this.rolls.findPendingOfReceipt(orig.id);
+    if (originals.length === 0 && unmeasured.length === 0)
       throw conflict(
         'NOTHING_TO_REVERSE',
         'المستند ليس له حركات مخزون',
@@ -1214,7 +1246,7 @@ export class StockEngine {
       );
 
     const opening = orig.type === 'OPENING_BALANCE';
-    for (const w of new Set(originals.map((m) => m.warehouseId)))
+    for (const w of new Set([...originals, ...unmeasured].map((m) => m.warehouseId)))
       assertLive(rev, await look.warehouse(w), opening, this.clock());
 
     const keys: BalanceKey[] = originals.map((m) => ({
@@ -1228,8 +1260,22 @@ export class StockEngine {
       ...new Set(originals.map((m) => m.costLayerId).filter((x): x is string => !!x)),
     ];
     const layers = await this.layers.lockByIds(layerIds);
-    const rollIds = [...new Set(originals.map((m) => m.rollId).filter((x): x is string => !!x))];
+    const rollIds = [
+      ...new Set([
+        ...originals.map((m) => m.rollId).filter((x): x is string => !!x),
+        ...unmeasured.map((r) => r.id),
+      ]),
+    ];
     const rolls = await this.rolls.lockByIds(rollIds);
+    // Read before the lock: a length filled in meanwhile has a movement this reversal does not know.
+    if (unmeasured.some((r) => !rolls.get(r.id)!.lengthPending))
+      throw conflict(
+        'ROLL_CHANGED',
+        'طول توب اتسجل أثناء العملية، جرّب تاني',
+        undefined,
+        "A roll's length was recorded meanwhile, try again",
+      );
+    const unmeasuredIds = new Set(unmeasured.map((r) => r.id));
 
     const layerQty = new Map([...layers].map(([id, l]) => [id, D(l.qtyRemaining)]));
     const rollState = new Map(
@@ -1334,7 +1380,8 @@ export class StockEngine {
       await this.touch(id, {
         remainingLength: fmtQty(s.remaining),
         originalLength: fmtQty(s.original),
-        status: s.status,
+        status: unmeasuredIds.has(id) ? 'EMPTY' : s.status,
+        ...(unmeasuredIds.has(id) ? { lengthPending: false } : {}),
       });
     await flushBalances(this.balances, balances, before);
     await this.record('stock.reverse', rev.id, rev.factoryId, {
@@ -1342,6 +1389,73 @@ export class StockEngine {
       movements: movements.length,
     });
     return { movements };
+  }
+
+  // ───────────────────────────── length of a weighed roll ─────────────────────────────
+
+  /**
+   * Gives a roll that came in by weight its length. The metres enter the ledger on the document that brought
+   * the roll in, as if they had been known then, so reversing that document takes them out again.
+   */
+  async setRollLength(input: SetRollLengthInput): Promise<Roll> {
+    const userId = this.user(input);
+    const look = this.lookups();
+    const peek = await this.rolls.findById(input.rollId);
+    if (!peek) throw notFound('التوب غير موجود', 'Roll not found');
+    const [item, wh] = await Promise.all([
+      look.item(peek.itemId),
+      look.warehouse(peek.warehouseId),
+    ]);
+    const length = positive(input.length, 'طول التوب', 'Roll length');
+    const key: BalanceKey = {
+      itemId: peek.itemId,
+      warehouseId: peek.warehouseId,
+      ownerCustomerId: peek.ownerCustomerId,
+    };
+    const balances = await lockBalances(this.balances, [key]);
+    const before = snapshotBalances(balances);
+    const roll = (await this.rolls.lockByIds([peek.id])).get(peek.id)!;
+    if (!roll.lengthPending || roll.status !== 'AVAILABLE' || !roll.receiptDocumentId)
+      throw stockError(
+        'LENGTH_NOT_PENDING',
+        item,
+        wh,
+        `التوب ${roll.code} طوله متسجل قبل كده`,
+        `The length of roll ${roll.code} is already recorded`,
+      );
+    const doc = await look.document(roll.receiptDocumentId);
+    const line = await this.rolls.findReceiptLine(roll.id, doc.id);
+    await this.move({
+      documentId: doc.id,
+      lineId: line?.lineId,
+      itemId: roll.itemId,
+      warehouseId: roll.warehouseId,
+      rollId: roll.id,
+      ownerCustomerId: roll.ownerCustomerId,
+      qty: length,
+      type: doc.type === 'OPENING_BALANCE' ? 'OPENING_BALANCE' : 'RECEIPT',
+      unitCostEgp: roll.unitCostEgp ? D(roll.unitCostEgp) : null,
+      userId,
+    });
+    // The paper that brought it in shows the length too, from now on.
+    if (line) await this.rolls.setReceiptLineLength(line, fmtQty(length));
+    const updated = await this.touch(roll.id, {
+      remainingLength: fmtQty(length),
+      originalLength: fmtQty(length),
+      lengthPending: false,
+    });
+    const bal = balances.get(keyOf(key))!;
+    bal.qty = bal.qty.plus(length);
+    await flushBalances(this.balances, balances, before);
+    await this.audit.record({
+      action: 'stock.set_roll_length',
+      entityType: 'Roll',
+      entityId: roll.id,
+      factoryId: wh.factoryId,
+      before: { code: roll.code, weightKg: roll.weightKg?.toString() ?? null, length: null },
+      after: { code: roll.code, length: length.toString(), source: input.source },
+    });
+    return updated;
   }
 
   // ───────────────────────────── cost and remnant ─────────────────────────────
@@ -1362,6 +1476,8 @@ export class StockEngine {
       const price = v ? fmtCost(v) : null;
       rollsUpdated += await this.rolls.setCostOfReceipt(doc.id, c.itemId, price);
       layersUpdated += await this.layers.setCostOfReceipt(doc.id, c.itemId, price);
+      // What customers brought back follows the cost of what they were sold.
+      rollsUpdated += await this.rolls.setCostOfReturned(doc.id, c.itemId, price);
       const own = await this.layers.findCreatedBy(doc.id, c.itemId);
       layersUpdated += await this.passCostOn(
         own.map((l) => l.id),
@@ -1380,16 +1496,15 @@ export class StockEngine {
   }
 
   /**
-   * Follows layers through their transfers. `endTransit` and `writeOffTransit` use a transfer's lots up in
+   * Follows layers through customer returns and their transfers. `endTransit` and `writeOffTransit` use a transfer's lots up in
    * order and make one layer per lot taken, so walking lots and layers side by side tells which came from which.
    */
   private async passCostOn(layerIds: string[], price: string | null): Promise<number> {
     if (layerIds.length === 0) return 0;
+    const next = (await this.layers.findReturnedTo(layerIds)).map((l) => l.id);
     const sent = await this.transitLots.findOfLayers(layerIds);
-    if (sent.length === 0) return 0;
     const mine = new Set(sent.map((l) => l.id));
     await this.transitLots.setCost([...mine], price);
-    const arrived: string[] = [];
     const seen = new Set<string>();
     for (const { documentId, itemId } of sent) {
       if (seen.has(`${documentId}|${itemId}`)) continue;
@@ -1405,10 +1520,11 @@ export class StockEngine {
         );
         if (!from) break;
         from.qty = from.qty.minus(D(layer.qtyIn));
-        if (mine.has(from.lot.id)) arrived.push(layer.id);
+        if (mine.has(from.lot.id)) next.push(layer.id);
       }
     }
-    return (await this.layers.setCost(arrived, price)) + (await this.passCostOn(arrived, price));
+    if (next.length === 0) return 0;
+    return (await this.layers.setCost(next, price)) + (await this.passCostOn(next, price));
   }
 
   async markRemnant(input: MarkRemnantInput): Promise<Roll> {

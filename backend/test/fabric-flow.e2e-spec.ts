@@ -192,7 +192,7 @@ describe('fabric flow (e2e)', () => {
         .send({
           factoryId: world.f1.id,
           warehouseId: wh.id,
-          kind: 'SOLD',
+          kind: 'BACK_TO_CUSTOMER',
           customerId: customer.id,
           lines: [{ itemId: item.id, rollId: roll[0].id }],
         })

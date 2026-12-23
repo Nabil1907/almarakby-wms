@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { CustomerType } from '@prisma/client';
 import Decimal from 'decimal.js';
-import { docNoOf } from '../stock/stock-view';
+import { D, docNoOf, qty3 } from '../stock/stock-view';
 import { cairoDate, cairoDateTime } from '../../common/cairo-time';
 import { badRequest, notFound } from '../../common/errors';
 import { RequestContext } from '../../common/request-context';
@@ -15,24 +15,28 @@ import {
 import { parseCopies } from '../documents/print-copies';
 import { AccessService } from '../rbac/access.service';
 import { SettingsService } from '../settings/settings.service';
-import { InvoiceLineResponseDto, InvoiceResponseDto, make } from './invoice-response.dto';
+import {
+  InvoiceDraftDto,
+  InvoiceDraftLineDto,
+  InvoiceLineResponseDto,
+  InvoiceResponseDto,
+  make,
+} from './invoice-response.dto';
 import type { CancelInvoiceDto, CreateInvoiceDto } from './invoices.dto';
 import { PricesService } from './prices.service';
-import { InvoiceRepository } from './invoice.repository';
-import { FinishedIssueRepository } from '../finished/finished-issue.repository';
+import { InvoiceRepository, type InvoiceDetail } from './invoice.repository';
+import { printLine } from './invoice-print';
 import { SalesOrderRepository } from './sales-order.repository';
 import { PartyRepository } from '../parties/party.repository';
 import { UserRepository } from '../users/user.repository';
 
-/** الفاتورة: exactly one per finished-goods issue. Pieces are never typed by hand — they come
- *  straight from the issue (summed per style-color across its size SKUs); only the price is set
- *  here. Cancelling reopens the issue to "waiting for an invoice" rather than deleting history. */
+/** الفاتورة: exactly one per issue of finished goods or sold fabric. Quantities are never typed by
+ *  hand — they come straight from the issue; only the price is set here. Cancelling reopens the issue to "waiting for an invoice" rather than deleting history. */
 @Injectable()
 export class InvoicesService {
   constructor(
     private readonly tx: TransactionManager,
     private readonly invoices: InvoiceRepository,
-    private readonly finishedIssues: FinishedIssueRepository,
     private readonly orders: SalesOrderRepository,
     private readonly parties: PartyRepository,
     private readonly users: UserRepository,
@@ -73,22 +77,54 @@ export class InvoicesService {
     return this.prices.currentFor(itemId, customer.type as CustomerType);
   }
 
-  /** Every style-color on the issue, with its total pieces summed across size SKUs. */
-  private async piecesByStyleColor(issueDocumentId: string): Promise<Map<string, number>> {
-    const lines = await this.finishedIssues.findLinesWithStyleColor(issueDocumentId);
-    const byParent = new Map<string, number>();
-    for (const l of lines) {
-      const parentId = l.item.parentItemId;
-      if (!parentId) continue;
-      byParent.set(parentId, (byParent.get(parentId) ?? 0) + Number(l.qtyActual ?? 0));
-    }
-    return byParent;
+  /** Issues that wait for an invoice, finished goods and sold fabric together, oldest first. */
+  async waiting() {
+    await this.access.require('sales.invoice');
+    const seen = await this.access.visible(['sales.invoice']);
+    const docs = await this.invoices.findIssuesAwaitingInvoice(seen);
+    return docs.map((d) => ({
+      id: d.id,
+      docNo: docNoOf(d),
+      type: d.type,
+      factoryId: d.factoryId,
+      factory: d.factory && { nameAr: d.factory.nameAr, nameEn: d.factory.nameEn },
+      customer: nameOf(d.salesOrder?.customer ?? d.customer),
+      createdAt: d.createdAt,
+    }));
   }
 
-  async create(dto: CreateInvoiceDto) {
-    const userId = this.ctx.requireUserId();
+  /** What an invoice for this issue bills, with a price to start from for each line. */
+  async draft(issueDocumentId: string) {
     await this.access.require('sales.invoice');
-    const issue = await this.finishedIssues.findForInvoicing(dto.issueDocumentId);
+    const b = await this.billable(issueDocumentId);
+    return make(InvoiceDraftDto, {
+      issueDocumentId,
+      issueDocNo: docNoOf(b.issue),
+      factoryId: b.issue.factoryId,
+      customerId: b.customerId,
+      customer: nameOf(b.issue.salesOrder?.customer ?? b.issue.customer),
+      lines: await Promise.all(
+        b.lines.map(async (l) =>
+          make(InvoiceDraftLineDto, {
+            itemId: l.item.id,
+            factoryId: b.issue.factoryId,
+            ...namesOf(l.item),
+            code: l.item.code,
+            quantity: l.quantity.toString(),
+            unit: l.pieces === null ? unitOf(l.item) : null,
+            suggestedPrice: await this.priceSuggestion(l.item.id, b.customerId),
+          }),
+        ),
+      ),
+    });
+  }
+
+  /**
+   * The issue and what it bills: pieces per style-color for finished goods, or the quantity in its own unit per
+   * item for fabric that was sold. A customer's own fabric is never sold to them, so it is never billed.
+   */
+  private async billable(issueDocumentId: string) {
+    const issue = await this.invoices.findIssueForInvoicing(issueDocumentId);
     if (!issue) throw notFound('إذن الصرف غير موجود', 'Issue document not found');
     if (issue.status !== 'POSTED')
       throw badRequest(
@@ -104,21 +140,57 @@ export class InvoicesService {
         undefined,
         'This issue already has an invoice',
       );
-    if (!issue.salesOrderId || !issue.salesOrder)
+    const fabric = issue.type === 'FABRIC_ISSUE';
+    if (
+      fabric &&
+      (issue.warehouse?.kind === 'CUSTOMER_MATERIAL' ||
+        issue.lines.some((l) => l.rolls.some((r) => r.roll?.ownerCustomerId)))
+    )
+      throw badRequest(
+        'CUSTOMER_FABRIC',
+        'ده قماش العميل نفسه، مايتعملوش فاتورة بيع',
+        undefined,
+        "This is the customer's own fabric: it cannot be invoiced as a sale",
+      );
+    const customerId = fabric ? issue.customerId : issue.salesOrder?.customerId;
+    if (!customerId)
       throw badRequest(
         'NO_ORDER',
         'إذن الصرف مش مربوط بأوردر',
         undefined,
         'The issue is not linked to an order',
       );
-
-    const piecesByParent = await this.piecesByStyleColor(dto.issueDocumentId);
-    if (piecesByParent.size === 0)
+    const byItem = new Map<string, { item: BilledItem; quantity: Decimal }>();
+    for (const l of issue.lines) {
+      const item: BilledItem | null = fabric ? l.item : l.item.parentItem;
+      if (!item) continue;
+      const qty =
+        l.rolls.length > 0
+          ? l.rolls.reduce((s, r) => s.plus(D(r.actualLength)), new Decimal(0))
+          : D(l.qtyActual);
+      const sum = byItem.get(item.id) ?? { item, quantity: new Decimal(0) };
+      sum.quantity = sum.quantity.plus(qty);
+      byItem.set(item.id, sum);
+    }
+    if (byItem.size === 0)
       throw badRequest('NO_LINES', 'إذن الصرف فاضي', undefined, 'The issue has no lines');
+    const lines = [...byItem.values()].map((l) => ({
+      ...l,
+      pieces: fabric ? null : l.quantity.toNumber(),
+    }));
+    return { issue, customerId, lines };
+  }
+
+  async create(dto: CreateInvoiceDto) {
+    const userId = this.ctx.requireUserId();
+    await this.access.require('sales.invoice');
+    const { issue, customerId, lines } = await this.billable(dto.issueDocumentId);
+    const billed = new Map(lines.map((l) => [l.item.id, l]));
     const dtoItemIds = new Set(dto.lines.map((l) => l.itemId));
     if (
-      dtoItemIds.size !== piecesByParent.size ||
-      [...piecesByParent.keys()].some((id) => !dtoItemIds.has(id))
+      dto.lines.length !== billed.size ||
+      dtoItemIds.size !== billed.size ||
+      [...billed.keys()].some((id) => !dtoItemIds.has(id))
     )
       throw badRequest(
         'LINES_MISMATCH',
@@ -129,13 +201,19 @@ export class InvoicesService {
 
     let total = new Decimal(0);
     const lineData = dto.lines.map((l) => {
-      const pieces = piecesByParent.get(l.itemId)!;
-      const lineTotal = new Decimal(l.unitPrice).times(pieces);
+      const { pieces, quantity } = billed.get(l.itemId)!;
+      // Rounded per line, so the lines on the paper always add up to its total.
+      const lineTotal = new Decimal(l.unitPrice).times(quantity).toDecimalPlaces(2);
       total = total.plus(lineTotal);
-      return { itemId: l.itemId, pieces, unitPrice: l.unitPrice, lineTotal: lineTotal.toFixed(2) };
+      return {
+        itemId: l.itemId,
+        pieces,
+        qty: pieces === null ? qty3(quantity) : null,
+        unitPrice: l.unitPrice,
+        lineTotal: lineTotal.toFixed(2),
+      };
     });
 
-    const customerId = issue.salesOrder.customerId;
     const existingId = issue.invoice?.id;
 
     return this.tx.run(async () => {
@@ -155,7 +233,7 @@ export class InvoicesService {
           year,
           number,
           issueDocumentId: dto.issueDocumentId,
-          salesOrderId: issue.salesOrderId!,
+          salesOrderId: issue.salesOrderId,
           customerId,
           createdById: userId,
         });
@@ -203,7 +281,7 @@ export class InvoicesService {
     await this.access.requireAny(['sales.invoice', 'invoices.view']);
     const settings = await this.settings.getAll();
     const printedBy = await this.users.findArabicName(this.ctx.requireUserId());
-    const totalSets = await this.orders.sumOrderedSets(inv.salesOrderId);
+    const totalSets = inv.salesOrderId ? await this.orders.sumOrderedSets(inv.salesOrderId) : 0;
     return this.documentPdf.renderInvoice({
       company: {
         legalNameAr: settings['company.legalNameAr'],
@@ -217,46 +295,40 @@ export class InvoicesService {
         date: cairoDate(inv.date),
         customer: inv.customer.nameAr,
         issueNo: docNoOf(inv.issueDocument) ?? '—',
-        orderNo: formatGlobalDocNo('O', inv.salesOrder.year, inv.salesOrder.number),
+        orderNo: inv.salesOrder
+          ? formatGlobalDocNo('O', inv.salesOrder.year, inv.salesOrder.number)
+          : null,
         sets: totalSets > 0 ? String(totalSets) : undefined,
       },
-      lines: inv.lines.map((l) => ({
-        code: l.item.code,
-        itemName: `${l.item.base.nameAr} ${l.item.variantNameAr}`,
-        colorName: l.item.color?.nameAr,
-        pieces: l.pieces,
-        unitPrice: Number(l.unitPrice),
-      })),
+      lines: inv.lines.map(printLine),
     });
   }
 }
 
-function toResponse(inv: {
+type BilledItem = {
   id: string;
-  year: number;
-  number: number;
-  status: string;
-  date: Date;
-  customerId: string;
-  customer: { nameAr: string; nameEn: string | null };
-  salesOrderId: string;
-  salesOrder: { year: number; number: number };
-  issueDocumentId: string;
-  issueDocument: Parameters<typeof docNoOf>[0];
-  cancelReason: string | null;
-  lines: {
-    id: string;
-    itemId: string;
-    pieces: number;
-    unitPrice: unknown;
-    lineTotal: unknown;
-    item: {
-      base: { nameAr: string; nameEn: string };
-      variantNameAr: string;
-      variantNameEn: string;
-    };
-  }[];
-}) {
+  code: string;
+  variantNameAr: string;
+  variantNameEn: string;
+  base: {
+    nameAr: string;
+    nameEn: string;
+    stockUnit: { code: string; nameAr: string; nameEn: string };
+  };
+};
+const nameOf = (c: { nameAr: string; nameEn: string | null } | null | undefined) =>
+  c ? { nameAr: c.nameAr, nameEn: c.nameEn } : null;
+const namesOf = (i: BilledItem) => ({
+  nameAr: `${i.base.nameAr} ${i.variantNameAr}`,
+  nameEn: `${i.base.nameEn} ${i.variantNameEn}`,
+});
+const unitOf = ({ base: { stockUnit: u } }: BilledItem) => ({
+  code: u.code,
+  nameAr: u.nameAr,
+  nameEn: u.nameEn,
+});
+
+function toResponse(inv: InvoiceDetail) {
   const total = inv.lines.reduce((s, l) => s.plus(l.lineTotal as never), new Decimal(0));
   return make(InvoiceResponseDto, {
     id: inv.id,
@@ -268,7 +340,9 @@ function toResponse(inv: {
     customerId: inv.customerId,
     customer: { nameAr: inv.customer.nameAr, nameEn: inv.customer.nameEn },
     issueDocNo: docNoOf(inv.issueDocument),
-    orderDocNo: formatGlobalDocNo('O', inv.salesOrder.year, inv.salesOrder.number),
+    orderDocNo: inv.salesOrder
+      ? formatGlobalDocNo('O', inv.salesOrder.year, inv.salesOrder.number)
+      : null,
     salesOrderId: inv.salesOrderId,
     issueDocumentId: inv.issueDocumentId,
     cancelReason: inv.cancelReason,
@@ -277,9 +351,10 @@ function toResponse(inv: {
       make(InvoiceLineResponseDto, {
         id: l.id,
         itemId: l.itemId,
-        nameAr: `${l.item.base.nameAr} ${l.item.variantNameAr}`,
-        nameEn: `${l.item.base.nameEn} ${l.item.variantNameEn}`,
+        ...namesOf(l.item),
         pieces: l.pieces,
+        qty: l.qty ? qty3(l.qty) : null,
+        unit: l.qty ? unitOf(l.item) : null,
         unitPrice: l.unitPrice!.toString(),
         lineTotal: l.lineTotal!.toString(),
       }),

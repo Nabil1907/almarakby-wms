@@ -19,8 +19,11 @@ export type ConsumeType = 'SALE' | 'ISSUE_TO_WIP' | 'SCRAP' | 'RETURN_OUT' | 'RE
 export interface ReceiveRollInput {
   lot?: string | null;
   supplierLength?: Dec | null;
-  /** Measured length, in the item's stock unit. */
-  actualLength: Dec;
+  /** Measured length, in the item's stock unit. Left out only with `weightKg`: the length is then pending. */
+  actualLength?: Dec | null;
+  weightKg?: Dec | null;
+  /** The sold roll this one came back from: it keeps that roll's cost, also when the cost is set later. */
+  originRollId?: string | null;
   locationId?: string | null;
   unitCostEgp?: Dec | null;
 }
@@ -38,6 +41,8 @@ export interface ReceiveQtyInput extends EngineCall {
   /** In stock units. */
   qty: Dec;
   unitCostEgp?: Dec | null;
+  /** The layer these goods were sold from, when a customer returns them. */
+  originLayerId?: string | null;
 }
 export interface ReceiveQtyResult {
   movement: StockMovement;
@@ -130,15 +135,22 @@ export interface WriteOffTransitResult {
   lost: { itemId: string; rollId?: string; qty: string }[];
 }
 
+type CountedAs<K extends string> =
+  | ({ [k in K]: Dec } & { difference?: undefined })
+  | ({ [k in K]?: undefined } & { difference: Dec });
+
 export interface AdjustInput {
   documentId: string;
   lineId?: string | null;
   userId?: string;
   warehouseId: string;
-  /** Quantity items: set the balance to the counted quantity. */
-  items?: { itemId: string; ownerCustomerId?: string | null; countedQty: Dec }[];
-  /** Rolls: set the remaining length to the counted length. */
-  rolls?: { rollId: string; countedLength: Dec }[];
+  /**
+   * Quantity items: set the balance to `countedQty`, or move it by `difference` when stock may have moved
+   * since it was counted.
+   */
+  items?: ({ itemId: string; ownerCustomerId?: string | null } & CountedAs<'countedQty'>)[];
+  /** Rolls: the same for the remaining length. */
+  rolls?: ({ rollId: string } & CountedAs<'countedLength'>)[];
   /** Rolls that were not found. AVAILABLE ones are written off with a movement; IN_TRANSIT ones just become LOST. */
   lostRollIds?: string[];
 }
@@ -154,6 +166,14 @@ export interface AdjustDifference {
 export interface AdjustResult {
   movements: StockMovement[];
   differences: AdjustDifference[];
+}
+
+export interface SetRollLengthInput {
+  rollId: string;
+  length: Dec;
+  /** Where the length comes from: a tape, or the design's metres per kilo. */
+  source: 'MEASURED' | 'DESIGN';
+  userId?: string;
 }
 
 export interface ReverseInput {

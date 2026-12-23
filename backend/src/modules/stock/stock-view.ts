@@ -49,6 +49,7 @@ export interface ScopedWarehouse {
   factoryId: string;
   isActive: boolean;
   liveFrom: Date | null;
+  isDamaged: boolean;
   factory: { id: string; code: string; nameAr: string; nameEn: string };
 }
 

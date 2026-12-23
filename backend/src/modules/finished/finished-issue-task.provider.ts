@@ -2,24 +2,23 @@ import { Injectable } from '@nestjs/common';
 import { PermissionService } from '../rbac/permission.service';
 import { docNoOf } from '../stock/stock-view';
 import type { TaskItem, TaskProvider } from '../tasks/task.types';
-import { FinishedIssueRepository } from './finished-issue.repository';
+import { narrowScope } from '../rbac/visible-scope';
+import { InvoiceRepository } from '../sales/invoice.repository';
 
-/** إذن صرف مستني فاتورة: posted issues with no invoice yet, for whoever can invoice. */
+/** إذن صرف مستني فاتورة: posted issues of finished goods and sold fabric with no invoice yet, for whoever can invoice. */
 @Injectable()
 export class FinishedIssueTaskProvider implements TaskProvider {
   constructor(
-    private readonly finishedIssues: FinishedIssueRepository,
+    private readonly invoices: InvoiceRepository,
     private readonly perms: PermissionService,
   ) {}
 
   async tasksFor(userId: string): Promise<TaskItem[]> {
     const snap = await this.perms.snapshot(userId);
     const scopes = snap.permissions['sales.invoice']?.scopes ?? [];
-    const allFactories = scopes.some((s) => s.type === 'ALL');
-    const factoryIds = new Set(scopes.filter((s) => s.type === 'FACTORY').map((s) => s.factoryId!));
-    if (!allFactories && factoryIds.size === 0) return [];
-
-    const docs = await this.finishedIssues.findAwaitingInvoice(allFactories ? 'ALL' : factoryIds);
+    const seen = narrowScope(scopes);
+    if (!seen) return [];
+    const docs = await this.invoices.findIssuesAwaitingInvoice(seen);
 
     return docs.map((d) => ({
       type: 'finished_issue.invoice',

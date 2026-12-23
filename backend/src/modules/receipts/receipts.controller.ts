@@ -25,13 +25,17 @@ import {
   SubmitReceiptDto,
   UpdateReceiptDto,
 } from './receipts.dto';
+import { DocumentAttachmentsService } from '../documents/document-attachments.service';
 import { ReceiptsService } from './receipts.service';
 
 @ApiTags('receipts')
 @MaskRawPrices()
 @Controller('receipts')
 export class ReceiptsController {
-  constructor(private readonly receipts: ReceiptsService) {}
+  constructor(
+    private readonly receipts: ReceiptsService,
+    private readonly attachments: DocumentAttachmentsService,
+  ) {}
 
   @Get()
   @Authenticated()
@@ -116,12 +120,12 @@ export class ReceiptsController {
     @UploadedFile() file?: Express.Multer.File,
   ) {
     if (!file) throw badRequest('NO_FILE', 'لم يتم رفع ملف', undefined, 'No file was uploaded');
-    return this.receipts.addAttachment(id, file);
+    return this.attachments.add(id, file);
   }
 
   @Get(':id/attachments')
   @Authenticated()
   listAttachments(@Param('id', ParseUUIDPipe) id: string) {
-    return this.receipts.listAttachments(id);
+    return this.attachments.list(id);
   }
 }

@@ -456,6 +456,8 @@ export class StockReadService {
       remainingLength: qty3(r.remainingLength),
       isPartial: r.status === 'AVAILABLE' && D(r.remainingLength).lt(D(r.originalLength)),
       status: r.status,
+      weightKg: r.weightKg ? qty3(r.weightKg) : null,
+      lengthPending: r.lengthPending,
       isRemnant: r.isRemnant,
       remnantAt: r.remnantAt,
       ownerCustomer: r.ownerCustomer,
@@ -485,6 +487,7 @@ export class StockReadService {
         itemId: q.itemId,
         status: q.status,
         remnant: q.remnant === undefined ? undefined : q.remnant === 'true',
+        lengthPending: q.lengthPending === undefined ? undefined : q.lengthPending === 'true',
         owner: q.owner,
         search: q.q,
         sort: q.sort,
@@ -569,6 +572,18 @@ export class StockReadService {
     const sc = await this.scope(['rolls.view']);
     const roll = await this.rollForRead(sc, { code: code.trim().toUpperCase() });
     return { id: roll.id, code: roll.code };
+  }
+
+  /** The tape's answer for a roll that came in by weight. Once recorded, only a count changes it. */
+  async setLength(id: string, length: string) {
+    const roll = await this.rolls.findWithWarehouse(id);
+    if (!roll) throw notFound('التوب غير موجود', 'Roll not found');
+    await this.access.require('rolls.set_length', {
+      warehouseId: roll.warehouseId,
+      factoryId: roll.warehouse.factoryId,
+    });
+    await this.tx.run(() => this.engine.setRollLength({ rollId: id, length, source: 'MEASURED' }));
+    return this.rollDetail(id);
   }
 
   async setRemnant(id: string, on: boolean) {

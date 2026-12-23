@@ -56,6 +56,14 @@ export class CostLayerRepository extends BaseRepository {
     });
   }
 
+  /** Layers made when customers returned goods that were sold from these. */
+  findReturnedTo(originLayerIds: string[]) {
+    return this.db.costLayer.findMany({
+      where: { originLayerId: { in: originLayerIds } },
+      select: { id: true },
+    });
+  }
+
   async setCost(ids: string[], unitCostEgp: string | null): Promise<number> {
     const r = await this.db.costLayer.updateMany({
       where: { id: { in: ids } },

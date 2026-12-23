@@ -517,6 +517,8 @@ model Warehouse {
   /// Normalized Arabic name + code, see common/arabic-search.ts.
   searchText  String        @default("") @map("search_text")
   isActive    Boolean       @default(true) @map("is_active")
+  /// Holds damaged goods: nothing is sold or issued to production from it.
+  isDamaged   Boolean       @default(false) @map("is_damaged")
   createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   createdById String?       @map("created_by_id") @db.Uuid
   updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -582,6 +584,8 @@ model Category {
 
   createdBy User?      @relation("CategoryCreatedBy", fields: [createdById], references: [id])
   itemBases ItemBase[]
+
+  counts Document[]
 
   @@index([createdById])
   @@map("categories")
@@ -795,6 +799,8 @@ model Customer {
   series         Series[]
   fabricOrders   CustomerFabricOrder[]
 
+  countLines DocumentLine[]
+
   @@index([type])
   @@index([nameAr])
   @@index([createdById])
@@ -870,6 +876,12 @@ model Roll {
   originalLength    Decimal    @map("original_length") @db.Decimal(14, 3)
   remainingLength   Decimal    @map("remaining_length") @db.Decimal(14, 3)
   status            RollStatus @default(AVAILABLE)
+  /// Weighed instead of measured.
+  weightKg          Decimal?   @map("weight_kg") @db.Decimal(14, 3)
+  /// Weighed, and its length is not known yet: a roll and a weight, but no metres and no value.
+  lengthPending     Boolean    @default(false) @map("length_pending")
+  /// Came back from a customer: the roll it was cut from, whose cost it follows.
+  originRollId      String?    @map("origin_roll_id") @db.Uuid
   /// Set by hand; excludes the roll from sale.
   isRemnant         Boolean    @default(false) @map("is_remnant")
   /// Set when the roll is customer material.
@@ -895,9 +907,13 @@ model Roll {
   remnantBy       User?              @relation("RollRemnantBy", fields: [remnantById], references: [id])
   movements       StockMovement[]
   lineRolls       DocumentLineRoll[]
+  originRoll      Roll?              @relation("RollOrigin", fields: [originRollId], references: [id])
+  returnedRolls   Roll[]             @relation("RollOrigin")
+  returnLineRolls DocumentLineRoll[] @relation("LineRollSource")
 
   @@index([itemId, warehouseId, status])
   @@index([lot])
+  @@index([originRollId])
   @@index([locationId])
   @@index([warehouseId])
   @@index([ownerCustomerId])
@@ -1026,6 +1042,10 @@ model Document {
   fabricIssueKind        FabricIssueKind? @map("fabric_issue_kind")
   /// Receipts/issues/cutting returns linked to the customer fabric order they belong to. Sprint 6.
   customerFabricOrderId  String?          @map("customer_fabric_order_id") @db.Uuid
+  /// COUNT: which part of the warehouse is counted. Null = all of it.
+  countCategoryId        String?          @map("count_category_id") @db.Uuid
+  /// COUNT: 1 for the first count, 2 and up for recounts of the lines that differ.
+  countRound             Int?             @map("count_round")
   createdById            String           @map("created_by_id") @db.Uuid
   createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1061,6 +1081,7 @@ model Document {
   series              Series?              @relation(fields: [seriesId], references: [id])
   salesOrder          SalesOrder?          @relation(fields: [salesOrderId], references: [id])
   invoice             SalesInvoice?        @relation("InvoiceIssueDocument")
+  countCategory       Category?            @relation(fields: [countCategoryId], references: [id])
   customerFabricOrder CustomerFabricOrder? @relation(fields: [customerFabricOrderId], references: [id])
 
   @@unique([factoryId, type, year, number])
@@ -1079,6 +1100,7 @@ model Document {
   @@index([seriesId])
   @@index([salesOrderId])
   @@index([customerFabricOrderId])
+  @@index([countCategoryId])
   @@map("documents")
 }
 
@@ -1116,6 +1138,14 @@ model DocumentLine {
   diffResolvedById        String?   @map("diff_resolved_by_id") @db.Uuid
   /// Reclassification: the item (correct owner/code) this line's stock is moved to. Sprint 5, 0b.5.
   toItemId                String?   @map("to_item_id") @db.Uuid
+  /// Counts and scrap: whose quantity it is (null = the company's).
+  ownerCustomerId         String?   @map("owner_customer_id") @db.Uuid
+  /// Counts: the newest movement of this stock when `systemQty` was read.
+  systemMovementId        BigInt?   @map("system_movement_id")
+  /// Counts: this line is in the current round.
+  toCount                 Boolean   @default(false) @map("to_count")
+  /// Customer returns: the issue line the goods were sold on.
+  sourceLineId            String?   @map("source_line_id") @db.Uuid
   createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -1123,46 +1153,59 @@ model DocumentLine {
   document       Document           @relation(fields: [documentId], references: [id])
   item           Item               @relation("DocumentLineItem", fields: [itemId], references: [id])
   toItem         Item?              @relation("DocumentLineToItem", fields: [toItemId], references: [id])
+  ownerCustomer  Customer?          @relation(fields: [ownerCustomerId], references: [id])
+  sourceLine     DocumentLine?      @relation("DocumentLineSource", fields: [sourceLineId], references: [id])
+  returnLines    DocumentLine[]     @relation("DocumentLineSource")
   rolls          DocumentLineRoll[]
   stockMovements StockMovement[]
 
   @@unique([documentId, lineNo])
   @@index([itemId])
   @@index([locationId])
+  @@index([ownerCustomerId])
+  @@index([sourceLineId])
   @@map("document_lines")
 }
 
 model DocumentLineRoll {
-  id             String   @id @default(uuid()) @db.Uuid
-  lineId         String   @map("line_id") @db.Uuid
-  rollId         String?  @map("roll_id") @db.Uuid
-  lot            String?
-  supplierLength Decimal? @map("supplier_length") @db.Decimal(14, 3)
-  actualLength   Decimal? @map("actual_length") @db.Decimal(14, 3)
-  sentLength     Decimal? @map("sent_length") @db.Decimal(14, 3)
-  receivedLength Decimal? @map("received_length") @db.Decimal(14, 3)
-  systemLength   Decimal? @map("system_length") @db.Decimal(14, 3)
+  id               String   @id @default(uuid()) @db.Uuid
+  lineId           String   @map("line_id") @db.Uuid
+  rollId           String?  @map("roll_id") @db.Uuid
+  lot              String?
+  supplierLength   Decimal? @map("supplier_length") @db.Decimal(14, 3)
+  actualLength     Decimal? @map("actual_length") @db.Decimal(14, 3)
+  sentLength       Decimal? @map("sent_length") @db.Decimal(14, 3)
+  receivedLength   Decimal? @map("received_length") @db.Decimal(14, 3)
+  systemLength     Decimal? @map("system_length") @db.Decimal(14, 3)
   /// Counts only.
-  found          Boolean?
-  measuredLength Decimal? @map("measured_length") @db.Decimal(14, 3)
+  found            Boolean?
+  measuredLength   Decimal? @map("measured_length") @db.Decimal(14, 3)
   /// Opening balances: where the roll will be shelved.
-  locationId     String?  @map("location_id") @db.Uuid
+  locationId       String?  @map("location_id") @db.Uuid
   /// Opening balances: the optional cost of the roll (per stock unit).
-  unitCostEgp    Decimal? @map("unit_cost_egp") @db.Decimal(14, 2)
+  unitCostEgp      Decimal? @map("unit_cost_egp") @db.Decimal(14, 2)
   /// Weighed instead of measured (Sprint 5, 0b.6): the length is then `weightKg * design.metersPerKg`.
-  weightKg       Decimal? @map("weight_kg") @db.Decimal(14, 3)
+  weightKg         Decimal? @map("weight_kg") @db.Decimal(14, 3)
   /// Receipts/opening balance: owner isn't known yet (old Warraq stock). Sprint 5, 0b.5.
-  ownerUnknown   Boolean  @default(false) @map("owner_unknown")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  ownerUnknown     Boolean  @default(false) @map("owner_unknown")
+  /// Counts: the roll's newest movement when `systemLength` was read.
+  systemMovementId BigInt?  @map("system_movement_id")
+  /// Counts: this roll is in the current round.
+  toCount          Boolean  @default(false) @map("to_count")
+  /// Customer returns: the sold roll the returned length was cut from.
+  sourceRollId     String?  @map("source_roll_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  line     DocumentLine @relation(fields: [lineId], references: [id])
-  roll     Roll?        @relation(fields: [rollId], references: [id])
-  location Location?    @relation(fields: [locationId], references: [id])
+  line       DocumentLine @relation(fields: [lineId], references: [id])
+  roll       Roll?        @relation(fields: [rollId], references: [id])
+  sourceRoll Roll?        @relation("LineRollSource", fields: [sourceRollId], references: [id])
+  location   Location?    @relation(fields: [locationId], references: [id])
 
   @@index([lineId])
   @@index([rollId])
   @@index([locationId])
+  @@index([sourceRollId])
   @@map("document_line_rolls")
 }
 
@@ -1475,6 +1518,8 @@ model CostLayer {
   ownerCustomerId  String?  @map("owner_customer_id") @db.Uuid
   sourceDocumentId String   @map("source_document_id") @db.Uuid
   sourceMovementId BigInt?  @unique @map("source_movement_id")
+  /// Came back from a customer: the layer it was sold from, whose cost it follows.
+  originLayerId    String?  @map("origin_layer_id") @db.Uuid
   qtyIn            Decimal  @map("qty_in") @db.Decimal(14, 3)
   qtyRemaining     Decimal  @map("qty_remaining") @db.Decimal(14, 3)
   /// Null until the shipment is paid.
@@ -1488,11 +1533,14 @@ model CostLayer {
   sourceMovement StockMovement?  @relation("LayerSourceMovement", fields: [sourceMovementId], references: [id])
   movements      StockMovement[] @relation("MovementCostLayer")
   transitLots    TransitLot[]
+  originLayer    CostLayer?      @relation("LayerOrigin", fields: [originLayerId], references: [id])
+  returnedLayers CostLayer[]     @relation("LayerOrigin")
 
   @@index([itemId, warehouseId, ownerCustomerId, createdAt])
   @@index([warehouseId])
   @@index([ownerCustomerId])
   @@index([sourceDocumentId])
+  @@index([originLayerId])
   @@map("cost_layers")
 }
 
@@ -1724,9 +1772,10 @@ model SalesInvoice {
   id                            String    @id @default(uuid()) @db.Uuid
   year                          Int
   number                        Int
-  /// The FINISHED_ISSUE document this invoice covers (one invoice per issue).
+  /// The issue this invoice covers: FINISHED_ISSUE, or a FABRIC_ISSUE that sold fabric (one invoice per issue).
   issueDocumentId               String    @unique @map("issue_document_id") @db.Uuid
-  salesOrderId                  String    @map("sales_order_id") @db.Uuid
+  /// Null for sold fabric, which has no order.
+  salesOrderId                  String?   @map("sales_order_id") @db.Uuid
   customerId                    String    @map("customer_id") @db.Uuid
   date                          DateTime  @default(now()) @db.Timestamptz(6)
   status                        String    @default("DRAFT")
@@ -1740,7 +1789,7 @@ model SalesInvoice {
   updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   issueDocument Document           @relation("InvoiceIssueDocument", fields: [issueDocumentId], references: [id])
-  salesOrder    SalesOrder         @relation(fields: [salesOrderId], references: [id])
+  salesOrder    SalesOrder?        @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
   customer      Customer           @relation(fields: [customerId], references: [id])
   createdBy     User               @relation("SalesInvoiceCreatedBy", fields: [createdById], references: [id])
   signedBy      User?              @relation("SalesInvoiceSignedBy", fields: [deliveryNoteSignedById], references: [id])
@@ -1754,14 +1803,17 @@ model SalesInvoice {
 }
 
 model SalesInvoiceLine {
-  id             String  @id @default(uuid()) @db.Uuid
-  salesInvoiceId String  @map("sales_invoice_id") @db.Uuid
-  lineNo         Int     @map("line_no")
+  id             String   @id @default(uuid()) @db.Uuid
+  salesInvoiceId String   @map("sales_invoice_id") @db.Uuid
+  lineNo         Int      @map("line_no")
   /// The style-color parent item (pieces are summed across its sizes on the issue).
-  itemId         String  @map("item_id") @db.Uuid
-  pieces         Int
-  unitPrice      Decimal @map("unit_price") @db.Decimal(14, 2)
-  lineTotal      Decimal @map("line_total") @db.Decimal(14, 2)
+  itemId         String   @map("item_id") @db.Uuid
+  /// Finished goods; null for fabric.
+  pieces         Int?
+  /// Fabric, in the item's stock unit; null for finished goods.
+  qty            Decimal? @db.Decimal(14, 3)
+  unitPrice      Decimal  @map("unit_price") @db.Decimal(14, 2)
+  lineTotal      Decimal  @map("line_total") @db.Decimal(14, 2)
 
   salesInvoice SalesInvoice @relation(fields: [salesInvoiceId], references: [id])
   item         Item         @relation(fields: [itemId], references: [id])

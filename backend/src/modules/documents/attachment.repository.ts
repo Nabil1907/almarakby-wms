@@ -12,6 +12,10 @@ export class AttachmentRepository extends BaseRepository {
     return this.db.attachment.create({ data });
   }
 
+  countOfEntity(entityType: string, entityId: string) {
+    return this.db.attachment.count({ where: { entityType, entityId } });
+  }
+
   /** Newest first. */
   findOfEntity(entityType: string, entityId: string) {
     return this.db.attachment.findMany({

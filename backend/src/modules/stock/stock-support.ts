@@ -25,6 +25,25 @@ export interface ItemInfo {
   tracking: 'ROLL' | 'QUANTITY';
   cls: ItemClass;
 }
+/** An item as the stock rules see it. */
+export const itemInfoOf = (i: {
+  id: string;
+  code: string;
+  variantNameAr: string;
+  variantNameEn: string;
+  base: {
+    nameAr: string;
+    nameEn: string;
+    category: { code: string; trackingMode: 'ROLL' | 'QUANTITY' };
+  };
+}): ItemInfo => ({
+  id: i.id,
+  code: i.code,
+  nameAr: `${i.base.nameAr} ${i.variantNameAr}`,
+  nameEn: `${i.base.nameEn} ${i.variantNameEn}`,
+  tracking: i.base.category.trackingMode,
+  cls: categoryClass(i.base.category.code, i.base.category.trackingMode),
+});
 export interface WarehouseInfo {
   id: string;
   code: string;
@@ -33,6 +52,7 @@ export interface WarehouseInfo {
   kind: string;
   factoryId: string;
   liveFrom: Date | null;
+  isDamaged: boolean;
 }
 export interface DocInfo {
   id: string;
@@ -58,14 +78,7 @@ export class Lookups {
     if (hit) return hit;
     const i = await this.repos.items.findWithCategory(id);
     if (!i) throw notFound('الصنف غير موجود', 'Item not found');
-    const info: ItemInfo = {
-      id: i.id,
-      code: i.code,
-      nameAr: `${i.base.nameAr} ${i.variantNameAr}`,
-      nameEn: `${i.base.nameEn} ${i.variantNameEn}`,
-      tracking: i.base.category.trackingMode,
-      cls: categoryClass(i.base.category.code, i.base.category.trackingMode),
-    };
+    const info = itemInfoOf(i);
     this.items.set(id, info);
     return info;
   }
@@ -83,6 +96,7 @@ export class Lookups {
       kind: w.kind,
       factoryId: w.factoryId,
       liveFrom: w.liveFrom,
+      isDamaged: w.isDamaged,
     };
     this.whs.set(id, info);
     return info;
@@ -156,6 +170,34 @@ export function assertPlacement(i: ItemInfo, w: WarehouseInfo, owner: string | n
       w,
       'مخزن خامات العملاء لا يقبل مخزون الشركة',
       'A customer-material warehouse cannot hold company stock',
+    );
+}
+
+/** Damaged goods can be counted, moved, scrapped or sent back, but never sold or cut. */
+export function assertUsable(i: ItemInfo, w: WarehouseInfo, type: string) {
+  if (w.isDamaged && (type === 'SALE' || type === 'ISSUE_TO_WIP'))
+    throw stockError(
+      'DAMAGED_STOCK',
+      i,
+      w,
+      'ده مخزن تالف، مينفعش يتباع أو يتصرف منه',
+      'This warehouse holds damaged goods: nothing is sold or issued from it',
+    );
+}
+
+/** A weighed roll cannot leave until its length is known: the ledger would not know what left. */
+export function assertMeasured(
+  roll: { code: string; lengthPending: boolean },
+  i: ItemInfo,
+  w: WarehouseInfo,
+) {
+  if (roll.lengthPending)
+    throw stockError(
+      'LENGTH_PENDING',
+      i,
+      w,
+      `التوب ${roll.code} طوله ناقص، سجّل طوله الأول`,
+      `The length of roll ${roll.code} is missing: record it first`,
     );
 }
 

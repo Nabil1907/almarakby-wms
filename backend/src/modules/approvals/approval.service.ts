@@ -55,6 +55,19 @@ export class ApprovalService {
     return this.approvals.createPending(input.documentId, rule.id);
   }
 
+  /** The same for documents that never post without an approval: refuses instead of returning null. */
+  async requestAlways(input: RequestApprovalInput): Promise<Approval> {
+    const approval = await this.request(input);
+    if (!approval)
+      throw conflict(
+        'NO_APPROVAL_RULE',
+        'مفيش قاعدة اعتماد شغالة للمستند ده، كلّم مدير النظام',
+        { docType: input.docType },
+        'No active approval rule for this document type; ask the system admin',
+      );
+    return approval;
+  }
+
   /**
    * Checks the decider holds the rule's permission in the document's scope, records whether it
    * was via delegation, and refuses if the decider created the document.

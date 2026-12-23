@@ -58,6 +58,9 @@ export const ROLE_DEFS: readonly RoleDef[] = [
       'transfers.send',
       'transfers.receive',
       'counts.create',
+      'rolls.set_length',
+      'customer_returns.create',
+      'scrap.create',
       'outwork.dispatch',
       'outwork.receive',
       'customer_materials.manage',
@@ -84,6 +87,9 @@ export const ROLE_DEFS: readonly RoleDef[] = [
       'transfers.receive',
       'supplier_returns.create',
       'counts.create',
+      'rolls.set_length',
+      'customer_returns.create',
+      'scrap.create',
     ],
   },
   {
@@ -96,6 +102,8 @@ export const ROLE_DEFS: readonly RoleDef[] = [
       'prices.view',
       'invoices.view',
       'price_list.view',
+      'customer_returns.view',
+      'scrap.view',
       'reports.view',
       'export.excel',
       'audit.view',
@@ -112,6 +120,7 @@ export const ROLE_DEFS: readonly RoleDef[] = [
       'orders.close',
       'finished.view',
       'fabric_sales.view',
+      'customer_returns.view',
       'sales.invoice',
       'prices.set',
       'delivery_note.print',
@@ -126,6 +135,15 @@ export const ROLE_DEFS: readonly RoleDef[] = [
  * `seed.roleKeysApplied` setting), so an admin who later removes it is not overridden by a re-seed.
  */
 const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
+  owner: [
+    'rolls.set_length',
+    'customer_returns.create',
+    'customer_returns.approve',
+    'customer_returns.view',
+    'scrap.create',
+    'scrap.approve',
+    'scrap.view',
+  ],
   purchasing_sales: ['imports.run'],
   warehouse_manager: [
     'stock.opening_balance',
@@ -140,6 +158,9 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'fabric.return_from_cutting',
     'supplier_returns.create',
     'imports.run',
+    'rolls.set_length',
+    'customer_returns.create',
+    'scrap.create',
   ],
   storekeeper: [
     'finished.receive',
@@ -151,9 +172,12 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'transfers.receive',
     'supplier_returns.create',
     'series.view',
+    'rolls.set_length',
+    'customer_returns.create',
+    'scrap.create',
   ],
-  accountant: ['invoices.view', 'price_list.view'],
-  invoicing: ['finished.view', 'fabric_sales.view'],
+  accountant: ['invoices.view', 'price_list.view', 'customer_returns.view', 'scrap.view'],
+  invoicing: ['finished.view', 'fabric_sales.view', 'customer_returns.view'],
 };
 
 /**

@@ -14,6 +14,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { CostingModule } from './modules/costing/costing.module';
+import { GoodsNotesModule } from './modules/goods-notes/goods-notes.module';
 import { CountsModule } from './modules/counts/counts.module';
 import { LabelsModule } from './modules/labels/labels.module';
 import { ImportsModule } from './modules/imports/imports.module';
@@ -79,6 +80,7 @@ import { RedisModule } from './redis/redis.module';
     SalesModule,
     TransfersModule,
     CountsModule,
+    GoodsNotesModule,
     CostingModule,
     OutworkModule,
     ApprovalsModule,

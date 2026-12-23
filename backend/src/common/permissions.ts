@@ -49,6 +49,14 @@ export const PERMISSIONS = {
     nameEn: 'Approve and post the opening balance',
   },
   'labels.print': { module: 'stock', nameAr: 'طباعة ليبل الأتواب', nameEn: 'Print roll labels' },
+  'rolls.set_length': {
+    module: 'stock',
+    nameAr: 'تسجيل طول توب داخل بالوزن',
+    nameEn: 'Record the length of a weighed roll',
+  },
+  'scrap.create': { module: 'stock', nameAr: 'إنشاء إذن هالك', nameEn: 'Create a scrap note' },
+  'scrap.approve': { module: 'stock', nameAr: 'اعتماد إذن هالك', nameEn: 'Approve a scrap note' },
+  'scrap.view': { module: 'stock', nameAr: 'عرض أذون الهالك', nameEn: 'View scrap notes' },
   'stock.integrity': {
     module: 'stock',
     nameAr: 'فحص سلامة المخزون',
@@ -138,6 +146,21 @@ export const PERMISSIONS = {
     nameEn: 'View invoices and delivery notes',
   },
   'invoices.cancel': { module: 'sales', nameAr: 'إلغاء فاتورة', nameEn: 'Cancel an invoice' },
+  'customer_returns.create': {
+    module: 'sales',
+    nameAr: 'استلام مرتجع عميل',
+    nameEn: 'Receive a customer return',
+  },
+  'customer_returns.approve': {
+    module: 'sales',
+    nameAr: 'اعتماد مرتجع عميل',
+    nameEn: 'Approve a customer return',
+  },
+  'customer_returns.view': {
+    module: 'sales',
+    nameAr: 'عرض مرتجعات العملاء',
+    nameEn: 'View customer returns',
+  },
   'prices.set': {
     module: 'sales',
     nameAr: 'إدارة قائمة الأسعار',

@@ -5,6 +5,8 @@ import { BalanceRepository } from '../modules/stock/balance.repository';
 import { CategoryRepository } from '../modules/catalog/category.repository';
 import { ColorRepository } from '../modules/catalog/color.repository';
 import { CostLayerRepository } from '../modules/stock/cost-layer.repository';
+import { CountRepository } from '../modules/counts/count.repository';
+import { GoodsNoteRepository } from '../modules/goods-notes/goods-note.repository';
 import { CurrencyRepository } from '../modules/settings/currency.repository';
 import { CustomerFabricOrderRepository } from '../modules/fabric/customer-fabric-order.repository';
 import { CuttingReturnRepository } from '../modules/fabric/cutting-return.repository';
@@ -58,6 +60,8 @@ export const REPOSITORIES = [
   CategoryRepository,
   ColorRepository,
   CostLayerRepository,
+  CountRepository,
+  GoodsNoteRepository,
   CurrencyRepository,
   CustomerFabricOrderRepository,
   CuttingReturnRepository,

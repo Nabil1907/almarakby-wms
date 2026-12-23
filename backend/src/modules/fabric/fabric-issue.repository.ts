@@ -9,6 +9,7 @@ const detailInclude = {
   warehouse: true,
   customer: true,
   workshop: true,
+  invoice: { select: { id: true, year: true, number: true, status: true } },
   series: { include: { factory: true } },
   createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
   lines: {

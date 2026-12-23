@@ -2,15 +2,11 @@ import { Injectable } from '@nestjs/common';
 import type { Document } from '@prisma/client';
 import Decimal from 'decimal.js';
 import { cairoDate, cairoDateTime } from '../../common/cairo-time';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import { categoryClass, WAREHOUSE_KINDS_FOR_CLASS } from '../../common/enums';
 import { badRequest, conflict, notFound } from '../../common/errors';
-import { uploadsDir } from '../../common/uploads';
 import { RequestContext } from '../../common/request-context';
 import { fabricOwnerLabel } from '../../common/fabric-code';
-import { resolveRollLength } from '../../common/roll-length';
+import { lengthOfWeight, resolveRollLength } from '../../common/roll-length';
 import { toStockUnits } from '../../common/units';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { ApprovalService } from '../approvals/approval.service';
@@ -39,7 +35,6 @@ import { DocumentRepository } from '../documents/document.repository';
 import { DocumentLineRepository } from '../documents/document-line.repository';
 import { ItemRepository } from '../catalog/item.repository';
 import { UserRepository } from '../users/user.repository';
-import { AttachmentRepository } from '../documents/attachment.repository';
 import { ApprovalRepository } from '../approvals/approval.repository';
 
 const D = (v: Decimal.Value) => new Decimal(v);
@@ -77,7 +72,6 @@ export class ReceiptsService {
     private readonly lines: DocumentLineRepository,
     private readonly items: ItemRepository,
     private readonly users: UserRepository,
-    private readonly attachments: AttachmentRepository,
     private readonly approvalRows: ApprovalRepository,
     private readonly warehouses: WarehouseRepository,
     private readonly access: AccessService,
@@ -368,6 +362,8 @@ export class ReceiptsService {
             `Add at least one roll for item ${line.item.code}`,
           );
         for (const r of line.rolls) {
+          // Weighed: its length comes from the design, or later.
+          if (r.weightKg) continue;
           if (!r.actualLength || D(r.actualLength).lte(0))
             throw badRequest(
               'INVALID_ROLL_LENGTH',
@@ -468,8 +464,26 @@ export class ReceiptsService {
     });
   }
 
+  /** Weighed rolls whose design got its metres per kilo while the paper waited: their length is known now. */
+  private async settleLengths<
+    T extends {
+      itemId: string;
+      rolls: { id: string; actualLength: unknown; weightKg: { toString(): string } | null }[];
+    },
+  >(lines: T[]): Promise<void> {
+    for (const line of lines) {
+      const waiting = line.rolls.filter((r) => !r.actualLength && r.weightKg);
+      if (waiting.length === 0) continue;
+      const metersPerKg = await this.items.findMetersPerKg(line.itemId);
+      if (metersPerKg == null) continue;
+      for (const r of waiting)
+        await this.lines.setRollLength(r.id, lengthOfWeight(r.weightKg!.toString(), metersPerKg));
+    }
+  }
+
   /** Posts the measured/counted quantities through StockEngine, computes the shortage, and closes or opens the shortage approval. */
   private async postReceipt(doc: Document, confirmerId: string) {
+    await this.settleLengths(await this.receipts.findLinesForPosting(doc.id));
     const lines = await this.receipts.findLinesForPosting(doc.id);
     const shortages: ShortageLine[] = [];
 
@@ -484,15 +498,16 @@ export class ReceiptsService {
           rolls: line.rolls.map((r) => ({
             lot: r.lot,
             supplierLength: r.supplierLength ?? undefined,
-            actualLength: r.actualLength!,
+            actualLength: r.actualLength,
+            weightKg: r.weightKg,
             locationId: r.locationId ?? line.locationId,
           })),
           userId: confirmerId,
         });
         for (const [i, r] of line.rolls.entries()) {
           await this.lines.linkRoll(r.id, rolls[i].id);
-          if (r.supplierLength && D(r.actualLength!).lt(D(r.supplierLength))) {
-            const shortage = D(r.supplierLength).minus(D(r.actualLength!));
+          if (r.supplierLength && r.actualLength && D(r.actualLength).lt(D(r.supplierLength))) {
+            const shortage = D(r.supplierLength).minus(D(r.actualLength));
             shortages.push({
               itemId: line.itemId,
               itemCode: line.item.code,
@@ -500,7 +515,7 @@ export class ReceiptsService {
               rollId: rolls[i].id,
               rollLot: r.lot,
               expected: r.supplierLength.toString(),
-              actual: r.actualLength!.toString(),
+              actual: r.actualLength.toString(),
               shortage: shortage.toString(),
             });
           }
@@ -740,59 +755,6 @@ export class ReceiptsService {
     });
   }
 
-  // ───────────────────────────── attachments ─────────────────────────────
-
-  static readonly MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-  static readonly ALLOWED_ATTACHMENT_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
-  private readonly uploadsDir = uploadsDir('receipts');
-
-  async addAttachment(
-    documentId: string,
-    file: { originalname: string; mimetype: string; size: number; buffer: Buffer },
-  ) {
-    const userId = this.ctx.requireUserId();
-    const doc = await this.load(documentId);
-    await this.access.require('receipts.create', {
-      factoryId: doc.factoryId,
-      warehouseId: doc.warehouseId ?? undefined,
-    });
-    if (!ReceiptsService.ALLOWED_ATTACHMENT_TYPES.includes(file.mimetype))
-      throw badRequest(
-        'INVALID_FILE_TYPE',
-        'نوع الملف غير مسموح (JPEG أو PNG أو PDF فقط)',
-        undefined,
-        'File type not allowed (JPEG, PNG or PDF only)',
-      );
-    if (file.size > ReceiptsService.MAX_ATTACHMENT_BYTES)
-      throw badRequest(
-        'FILE_TOO_LARGE',
-        'حجم الملف أكبر من 10 ميجابايت',
-        undefined,
-        'The file is larger than 10 MB',
-      );
-    await mkdir(this.uploadsDir, { recursive: true });
-    const key = `${randomUUID()}-${file.originalname}`.replace(/[^\w.-]/g, '_');
-    await writeFile(join(this.uploadsDir, key), file.buffer);
-    return this.attachments.create({
-      entityType: 'Document',
-      entityId: documentId,
-      storageKey: key,
-      fileName: file.originalname,
-      mimeType: file.mimetype,
-      sizeBytes: file.size,
-      uploadedById: userId,
-    });
-  }
-
-  async listAttachments(documentId: string) {
-    const doc = await this.load(documentId);
-    await this.access.requireAny(['receipts.create', 'receipts.confirm', 'stock.view'], {
-      factoryId: doc.factoryId,
-      warehouseId: doc.warehouseId ?? undefined,
-    });
-    return this.attachments.findOfEntity('Document', documentId);
-  }
-
   // ───────────────────────────── PDF ─────────────────────────────
 
   async pdf(id: string): Promise<Buffer> {
@@ -815,12 +777,12 @@ export class ReceiptsService {
           : (l.item.designNo ?? undefined),
         color: l.item.color?.nameAr ?? undefined,
         code: l.item.code,
-        rolls: isRoll ? l.rolls.map((r) => Number(r.actualLength ?? 0)) : [],
+        rolls: l.rolls.filter((r) => r.actualLength).map((r) => Number(r.actualLength)),
         totalMeters: isRoll
           ? l.rolls.reduce((s, r) => s.plus(D(r.actualLength ?? 0)), new Decimal(0)).toNumber()
           : D(l.qtyActualPurchaseUnit ?? 0).toNumber(),
         unit: isRoll ? l.item.base.stockUnit : l.item.base.purchaseUnit,
-        notes: l.notes ?? undefined,
+        notes: [l.notes, weighedNote(l.rolls)].filter(Boolean).join(' · ') || undefined,
       };
     });
     await this.audit.recordStandalone({
@@ -856,4 +818,12 @@ export class ReceiptsService {
       lines,
     });
   }
+}
+
+/** Rolls that came in by weight and have no length yet, as the paper says it. */
+function weighedNote(rolls: { actualLength: unknown; weightKg: Decimal.Value | null }[]) {
+  const waiting = rolls.filter((r) => !r.actualLength && r.weightKg);
+  if (waiting.length === 0) return null;
+  const kg = waiting.reduce((s, r) => s.plus(D(r.weightKg!)), new Decimal(0));
+  return `${waiting.length} توب بالوزن (${kg.toString()} كجم)، الطول ناقص`;
 }

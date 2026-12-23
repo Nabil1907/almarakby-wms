@@ -45,6 +45,10 @@ export class DocumentRepository extends BaseRepository {
     });
   }
 
+  findById(id: string) {
+    return this.db.document.findUnique({ where: { id } });
+  }
+
   getById(id: string) {
     return this.db.document.findUniqueOrThrow({ where: { id } });
   }

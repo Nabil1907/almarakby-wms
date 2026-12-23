@@ -1,0 +1,46 @@
+{{!-- page: A4 portrait --}}
+{{!-- ورقة جرد. Not part of the approved print pack: built from its grid, partials and classes. Open: an empty
+     sheet to write on, with no system quantities. Sent: what was counted, and the differences for those who may
+     see them. --}}
+{{> header titleAr="ورقة جرد" titleEn="Stock Count"}}
+<section class="meta c4">
+  <div class="field"><span class="k">التاريخ</span><span class="v num">{{doc.date}}</span></div>
+  <div class="field"><span class="k">المخزن</span><span class="v">{{doc.warehouse}}</span></div>
+  <div class="field"><span class="k">النوع</span><span class="v">{{doc.category}}</span></div>
+  <div class="field"><span class="k">العدّة رقم</span><span class="v num">{{doc.round}}</span></div>
+</section>
+<table class="grid">
+  <thead><tr>
+    <th>م</th>
+    <th style="width:26%">الصنف<span class="en">Item</span></th>
+    <th>الكود الداخلي<span class="en">Code</span></th>
+    {{#if doc.hasRolls}}<th>التوب<span class="en">Roll</span></th>
+    <th>لقيته؟<span class="en">Found</span></th>{{/if}}
+    <th style="width:14%">{{#if doc.hasRolls}}العدد / الطول<span class="en">Count / length</span>{{else}}العدد<span class="en">Count</span>{{/if}}</th>
+    <th>الوحدة<span class="en">Unit</span></th>
+    {{#if doc.seesSystem}}<th>السيستم<span class="en">System</span></th>
+    <th>الفرق<span class="en">Difference</span></th>{{/if}}
+  </tr></thead>
+  <tbody>
+    {{#each lines}}
+    <tr>
+      <td class="n">{{inc @index}}</td>
+      <td>{{itemName}}{{#if owner}}<span class="subcode">{{owner}}</span>{{/if}}</td>
+      <td class="code num">{{code}}</td>
+      {{#if ../doc.hasRolls}}<td class="code num">{{roll}}{{#if location}}<span class="subcode">{{location}}</span>{{/if}}</td>
+      <td class="c">{{found}}</td>{{/if}}
+      <td class="c num"><b>{{counted}}</b></td>
+      <td class="c">{{unit}}</td>
+      {{#if ../doc.seesSystem}}<td class="c num">{{system}}</td>
+      <td class="c num"><b dir="ltr">{{difference}}</b></td>{{/if}}
+    </tr>
+    {{/each}}
+  </tbody>
+</table>
+{{#if doc.notes}}<div class="summary"><div class="note">ملاحظات: {{doc.notes}}</div></div>{{/if}}
+<section class="signs c3">
+  <div class="sign"><div class="line"></div><div class="who">اللي عدّ</div><div class="hint">{{doc.countedBy}}</div></div>
+  <div class="sign"><div class="line"></div><div class="who">أمين المخزن</div></div>
+  <div class="sign"><div class="line"></div><div class="who">اعتماد</div><div class="hint">{{doc.approvedBy}}</div></div>
+</section>
+{{> footer}}

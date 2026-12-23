@@ -571,7 +571,7 @@ describe('receipts (e2e)', () => {
       expect(line.actualLength).toBe('25');
     });
 
-    it("refuses a weighed roll when the item's design has no metersPerKg", async () => {
+    it('takes a weighed roll whose design has no metersPerKg, and leaves its length empty', async () => {
       const f = await fabricFixture();
       await http(app)
         .post('/receipts')
@@ -584,8 +584,11 @@ describe('receipts (e2e)', () => {
           supplierInvoiceNo: randomUUID(),
           lines: [{ itemId: f.item.id, rolls: [{ lot: 'L1', weightKg: '10' }] }],
         })
-        .expect(400)
-        .then((r) => expect(r.body.code).toBe('NO_METERS_PER_KG'));
+        .expect(201);
+      const row = await raw.documentLineRoll.findFirstOrThrow({
+        where: { line: { itemId: f.item.id } },
+      });
+      expect([row.actualLength, Number(row.weightKg)]).toEqual([null, 10]);
     });
 
     it('refuses a roll with neither a length nor a weight', async () => {

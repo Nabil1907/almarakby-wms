@@ -1,8 +1,18 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, StreamableFile } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Authenticated, RequirePermission } from '../../common/decorators';
 import { AccessService } from '../rbac/access.service';
-import { MovesQuery, RemnantDto, RollQuery, StockQuery } from './stock-read.dto';
+import { MovesQuery, RemnantDto, RollLengthDto, RollQuery, StockQuery } from './stock-read.dto';
 import { StockReadService } from './stock-read.service';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -61,6 +71,13 @@ export class StockReadController {
   }
 
   // The warehouse is the roll's own: checked in the service after loading the roll.
+  @Post('rolls/:id/length')
+  @HttpCode(200)
+  @RequirePermission('rolls.set_length')
+  length(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RollLengthDto) {
+    return this.read.setLength(id, dto.length);
+  }
+
   @Post('rolls/:id/remnant')
   @HttpCode(200)
   @RequirePermission('rolls.mark_remnant')
@@ -74,7 +91,11 @@ export class StockReadController {
   async moves(@Query() q: MovesQuery) {
     await this.access.requireAny(['stock.view', 'reports.view']);
     const res = await this.read.moves(q);
-    if (Buffer.isBuffer(res)) return new StreamableFile(res, { type: XLSX, disposition: 'attachment; filename="moves.xlsx"' });
+    if (Buffer.isBuffer(res))
+      return new StreamableFile(res, {
+        type: XLSX,
+        disposition: 'attachment; filename="moves.xlsx"',
+      });
     return res;
   }
 }

@@ -8,6 +8,8 @@ const RULES: { docType: DocumentType; requiredPermission: PermissionKey }[] = [
   { docType: 'RECLASSIFICATION', requiredPermission: 'stock.opening_balance.post' }, // unknown-stock reclassification, Sprint 5 0b.5
   { docType: 'FABRIC_ISSUE', requiredPermission: 'fabric.issue.approve' }, // Sprint 6: all four kinds share one rule (see README#Assumptions)
   { docType: 'SUPPLIER_RETURN', requiredPermission: 'supplier_returns.approve' }, // Sprint 6
+  { docType: 'CUSTOMER_RETURN', requiredPermission: 'customer_returns.approve' },
+  { docType: 'SCRAP', requiredPermission: 'scrap.approve' },
 ];
 
 /** Rules have no natural unique key: idempotent by (docType, factory = all, requiredPermission). */

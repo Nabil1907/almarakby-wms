@@ -1,13 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { BaseRepository } from '../../prisma/base.repository';
+import { documentsIn, type VisibleScope } from '../rbac/visible-scope';
 
 const detailInclude = {
   customer: true,
   salesOrder: true,
   issueDocument: { include: { factory: true, warehouse: true } },
   createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  lines: { include: { item: { include: { base: true, color: true } } } },
+  lines: {
+    orderBy: { lineNo: 'asc' as const },
+    include: { item: { include: { base: { include: { stockUnit: true } }, color: true } } },
+  },
 } as const;
 
 const deliveryNoteInclude = {
@@ -15,8 +19,27 @@ const deliveryNoteInclude = {
   salesOrder: true,
   issueDocument: { include: { factory: true } },
   signedBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  lines: { include: { item: { include: { base: true, color: true } } } },
+  lines: {
+    orderBy: { lineNo: 'asc' as const },
+    include: { item: { include: { base: { include: { stockUnit: true } }, color: true } } },
+  },
 } as const;
+
+export type InvoiceDetail = Prisma.SalesInvoiceGetPayload<{ include: typeof detailInclude }>;
+
+/** Issues that can be billed: finished goods, and company fabric that was sold. */
+const BILLABLE: Prisma.DocumentWhereInput = {
+  status: 'POSTED',
+  OR: [
+    { type: 'FINISHED_ISSUE' },
+    {
+      type: 'FABRIC_ISSUE',
+      fabricIssueKind: 'SOLD',
+      customerId: { not: null },
+      warehouse: { kind: { not: 'CUSTOMER_MATERIAL' } },
+    },
+  ],
+};
 
 @Injectable()
 export class InvoiceRepository extends BaseRepository {
@@ -51,7 +74,7 @@ export class InvoiceRepository extends BaseRepository {
     year: number;
     number: number;
     issueDocumentId: string;
-    salesOrderId: string;
+    salesOrderId: string | null;
     customerId: string;
     createdById: string;
   }) {
@@ -70,7 +93,13 @@ export class InvoiceRepository extends BaseRepository {
   /** Numbered from 1 in the order given. */
   async addLines(
     salesInvoiceId: string,
-    lines: { itemId: string; pieces: number; unitPrice: string; lineTotal: string }[],
+    lines: {
+      itemId: string;
+      pieces: number | null;
+      qty: string | null;
+      unitPrice: string;
+      lineTotal: string;
+    }[],
   ): Promise<void> {
     await this.db.salesInvoiceLine.createMany({
       data: lines.map((l, i) => ({ ...l, salesInvoiceId, lineNo: i + 1 })),
@@ -89,6 +118,47 @@ export class InvoiceRepository extends BaseRepository {
     return this.db.salesInvoiceLine.findFirst({
       where: { itemId, salesInvoice: { customerId, status: { not: 'CANCELLED' } } },
       orderBy: { salesInvoice: { date: 'desc' } },
+    });
+  }
+
+  // ── issues to bill ──
+
+  /** Posted issues without a live invoice, oldest first. */
+  findIssuesAwaitingInvoice(seen: VisibleScope) {
+    return this.db.document.findMany({
+      where: {
+        AND: [
+          BILLABLE,
+          documentsIn(seen),
+          { OR: [{ invoice: null }, { invoice: { status: 'CANCELLED' } }] },
+        ],
+      },
+      include: { factory: true, customer: true, salesOrder: { include: { customer: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  findIssueForInvoicing(id: string) {
+    const item = { include: { base: { include: { stockUnit: true } } } } as const;
+    return this.db.document.findFirst({
+      where: {
+        id,
+        OR: [{ type: 'FINISHED_ISSUE' }, { type: 'FABRIC_ISSUE', fabricIssueKind: 'SOLD' }],
+      },
+      include: {
+        factory: true,
+        warehouse: { select: { kind: true } },
+        customer: true,
+        invoice: true,
+        salesOrder: { include: { customer: true } },
+        lines: {
+          orderBy: { lineNo: 'asc' },
+          include: {
+            item: { include: { ...item.include, parentItem: item } },
+            rolls: { include: { roll: { select: { ownerCustomerId: true } } } },
+          },
+        },
+      },
     });
   }
 

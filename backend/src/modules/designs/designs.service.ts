@@ -1,9 +1,13 @@
 import { Injectable } from '@nestjs/common';
+import type Decimal from 'decimal.js';
 import { notFound } from '../../common/errors';
 import { type ListQuery } from '../../common/list-query';
+import { lengthOfWeight } from '../../common/roll-length';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
+import { RollRepository } from '../stock/roll.repository';
+import { StockEngine } from '../stock/stock.engine';
 import { DesignRepository } from './design.repository';
 
 /** Trim, upper case, remove spaces and dashes — so "s8-2074 /000123" and "S8 2074/000123" resolve the same design. */
@@ -16,6 +20,8 @@ export class DesignsService {
   constructor(
     private readonly tx: TransactionManager,
     private readonly designs: DesignRepository,
+    private readonly rolls: RollRepository,
+    private readonly engine: StockEngine,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
   ) {}
@@ -80,7 +86,20 @@ export class DesignsService {
         before,
         after,
       });
-      return after;
+      const filled = after.metersPerKg ? await this.fillLengths(id, after.metersPerKg) : 0;
+      return { ...after, lengthsFilled: filled };
     });
+  }
+
+  /** Rolls of the design that came in by weight and waited for this factor get their length now. */
+  private async fillLengths(designId: string, metersPerKg: Decimal.Value): Promise<number> {
+    const rolls = await this.rolls.findPendingOfDesign(designId);
+    for (const r of rolls)
+      await this.engine.setRollLength({
+        rollId: r.id,
+        length: lengthOfWeight(r.weightKg!, metersPerKg),
+        source: 'DESIGN',
+      });
+    return rolls.length;
   }
 }

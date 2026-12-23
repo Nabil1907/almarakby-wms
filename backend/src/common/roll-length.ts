@@ -9,28 +9,34 @@ export interface RollLengthInput {
 }
 
 export interface ResolvedRollLength {
-  actualLength: string;
+  /** Null while it is pending: weighed, and the design has no metres per kilo yet. */
+  actualLength: string | null;
   weightKg: string | null;
-  fromWeight: boolean;
 }
 
+/** The length of a weighed roll, once its design says how many metres a kilo is. */
+export const lengthOfWeight = (weightKg: Decimal.Value, metersPerKg: Decimal.Value): string =>
+  D(weightKg).mul(D(metersPerKg)).toFixed(3);
+
 /**
- * Roll lines (receipts, opening balances — Sprint 5, 0b.6) accept a measured length OR a weight
- * in kg. With a weight, the length is `weightKg * design.metersPerKg`; without the design's
- * factor set, a weighed roll is refused rather than silently skipping the conversion.
+ * Roll lines (receipts, opening balances) accept a measured length OR a weight in kg. With a weight, the length is
+ * `weightKg * design.metersPerKg`; without that factor the roll keeps its weight and its length stays pending.
  */
-export function resolveRollLength(row: RollLengthInput, metersPerKg: Decimal.Value | null | undefined): ResolvedRollLength {
-  if (row.weightKg) {
-    if (metersPerKg == null)
-      throw badRequest(
-        'NO_METERS_PER_KG',
-        'لا يوجد معامل تحويل (متر لكل كجم) لتصميم هذا الصنف، لا يمكن الاستلام بالوزن',
-        undefined,
-        "This item's design has no meters-per-kg factor set, so it can't be received by weight",
-      );
-    return { actualLength: D(row.weightKg).mul(D(metersPerKg)).toFixed(3), weightKg: D(row.weightKg).toFixed(3), fromWeight: true };
-  }
+export function resolveRollLength(
+  row: RollLengthInput,
+  metersPerKg: Decimal.Value | null | undefined,
+): ResolvedRollLength {
+  if (row.weightKg)
+    return {
+      actualLength: metersPerKg == null ? null : lengthOfWeight(row.weightKg, metersPerKg),
+      weightKg: D(row.weightKg).toFixed(3),
+    };
   if (!row.actualLength)
-    throw badRequest('MISSING_LENGTH_OR_WEIGHT', 'أدخل الطول المقاس أو الوزن', undefined, 'Enter the measured length or the weight');
-  return { actualLength: row.actualLength, weightKg: null, fromWeight: false };
+    throw badRequest(
+      'MISSING_LENGTH_OR_WEIGHT',
+      'أدخل الطول المقاس أو الوزن',
+      undefined,
+      'Enter the measured length or the weight',
+    );
+  return { actualLength: row.actualLength, weightKg: null };
 }

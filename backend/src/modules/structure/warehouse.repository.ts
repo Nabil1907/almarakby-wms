@@ -69,6 +69,7 @@ export class WarehouseRepository extends BaseRepository {
         factoryId: true,
         isActive: true,
         liveFrom: true,
+        isDamaged: true,
         factory: { select: { id: true, code: true, nameAr: true, nameEn: true } },
       },
       orderBy: { code: 'asc' },

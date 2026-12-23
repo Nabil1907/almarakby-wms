@@ -1,10 +1,41 @@
 import { ConflictException } from '@nestjs/common';
 import { categoryClass, WAREHOUSE_KINDS_FOR_CLASS } from '../../common/enums';
-import { assertLive, assertPlacement, cost, keyOf, positive, cmpKey, type DocInfo, type ItemInfo, type WarehouseInfo } from './stock-support';
+import {
+  assertLive,
+  assertPlacement,
+  cost,
+  keyOf,
+  positive,
+  cmpKey,
+  type DocInfo,
+  type ItemInfo,
+  type WarehouseInfo,
+} from './stock-support';
 
-const item = (cls: ItemInfo['cls']): ItemInfo => ({ id: 'i', code: 'X-01', nameAr: 'صنف', nameEn: 'Item', tracking: cls === 'FABRIC' ? 'ROLL' : 'QUANTITY', cls });
-const wh = (kind: string, liveFrom: Date | null = null): WarehouseInfo => ({ id: 'w', code: 'W', nameAr: 'مخزن', nameEn: 'Warehouse', kind, factoryId: 'f', liveFrom });
-const doc = (type: string, postedAt: Date | null = null): DocInfo => ({ id: 'd', type, factoryId: 'f', postedAt });
+const item = (cls: ItemInfo['cls']): ItemInfo => ({
+  id: 'i',
+  code: 'X-01',
+  nameAr: 'صنف',
+  nameEn: 'Item',
+  tracking: cls === 'FABRIC' ? 'ROLL' : 'QUANTITY',
+  cls,
+});
+const wh = (kind: string, liveFrom: Date | null = null): WarehouseInfo => ({
+  id: 'w',
+  code: 'W',
+  nameAr: 'مخزن',
+  nameEn: 'Warehouse',
+  kind,
+  factoryId: 'f',
+  liveFrom,
+  isDamaged: false,
+});
+const doc = (type: string, postedAt: Date | null = null): DocInfo => ({
+  id: 'd',
+  type,
+  factoryId: 'f',
+  postedAt,
+});
 const code = (fn: () => void) => {
   try {
     fn();
@@ -17,27 +48,46 @@ const code = (fn: () => void) => {
 
 describe('categoryClass', () => {
   it.each([
-    ['FABRIC', 'ROLL', 'FABRIC'], ['LINING', 'ROLL', 'FABRIC'], ['BUTTON', 'QUANTITY', 'ACCESSORY'], ['THREAD', 'QUANTITY', 'ACCESSORY'],
-    ['ZIPPER', 'QUANTITY', 'ACCESSORY'], ['PADDING', 'QUANTITY', 'ACCESSORY'], ['PACKING', 'QUANTITY', 'ACCESSORY'], ['FINISHED', 'QUANTITY', 'FINISHED'],
-    ['NEWROLL', 'ROLL', 'FABRIC'], ['NEWQTY', 'QUANTITY', 'ACCESSORY'],
+    ['FABRIC', 'ROLL', 'FABRIC'],
+    ['LINING', 'ROLL', 'FABRIC'],
+    ['BUTTON', 'QUANTITY', 'ACCESSORY'],
+    ['THREAD', 'QUANTITY', 'ACCESSORY'],
+    ['ZIPPER', 'QUANTITY', 'ACCESSORY'],
+    ['PADDING', 'QUANTITY', 'ACCESSORY'],
+    ['PACKING', 'QUANTITY', 'ACCESSORY'],
+    ['FINISHED', 'QUANTITY', 'FINISHED'],
+    ['NEWROLL', 'ROLL', 'FABRIC'],
+    ['NEWQTY', 'QUANTITY', 'ACCESSORY'],
   ] as const)('%s (%s) → %s', (c, mode, cls) => expect(categoryClass(c, mode)).toBe(cls));
   it('the kind map matches the spec', () => {
-    expect(WAREHOUSE_KINDS_FOR_CLASS).toEqual({ FABRIC: ['FABRIC', 'WIP', 'CUSTOMER_MATERIAL'], ACCESSORY: ['ACCESSORY', 'WIP', 'CUSTOMER_MATERIAL'], FINISHED: ['FINISHED', 'SHOWROOM', 'WIP'] });
+    expect(WAREHOUSE_KINDS_FOR_CLASS).toEqual({
+      FABRIC: ['FABRIC', 'WIP', 'CUSTOMER_MATERIAL'],
+      ACCESSORY: ['ACCESSORY', 'WIP', 'CUSTOMER_MATERIAL'],
+      FINISHED: ['FINISHED', 'SHOWROOM', 'WIP'],
+    });
   });
 });
 
 describe('assertPlacement', () => {
   it('kind rule', () => {
     expect(code(() => assertPlacement(item('FABRIC'), wh('FABRIC'), null))).toBeNull();
-    expect(code(() => assertPlacement(item('FABRIC'), wh('ACCESSORY'), null))).toBe('WAREHOUSE_KIND_MISMATCH');
+    expect(code(() => assertPlacement(item('FABRIC'), wh('ACCESSORY'), null))).toBe(
+      'WAREHOUSE_KIND_MISMATCH',
+    );
     expect(code(() => assertPlacement(item('FINISHED'), wh('SHOWROOM'), null))).toBeNull();
-    expect(code(() => assertPlacement(item('FINISHED'), wh('FABRIC'), null))).toBe('WAREHOUSE_KIND_MISMATCH');
+    expect(code(() => assertPlacement(item('FINISHED'), wh('FABRIC'), null))).toBe(
+      'WAREHOUSE_KIND_MISMATCH',
+    );
   });
   it('customer material rule', () => {
     expect(code(() => assertPlacement(item('FABRIC'), wh('CUSTOMER_MATERIAL'), 'c'))).toBeNull();
     expect(code(() => assertPlacement(item('FABRIC'), wh('WIP'), 'c'))).toBeNull();
-    expect(code(() => assertPlacement(item('FABRIC'), wh('FABRIC'), 'c'))).toBe('CUSTOMER_MATERIAL_PLACEMENT');
-    expect(code(() => assertPlacement(item('FABRIC'), wh('CUSTOMER_MATERIAL'), null))).toBe('CUSTOMER_MATERIAL_PLACEMENT');
+    expect(code(() => assertPlacement(item('FABRIC'), wh('FABRIC'), 'c'))).toBe(
+      'CUSTOMER_MATERIAL_PLACEMENT',
+    );
+    expect(code(() => assertPlacement(item('FABRIC'), wh('CUSTOMER_MATERIAL'), null))).toBe(
+      'CUSTOMER_MATERIAL_PLACEMENT',
+    );
   });
 });
 
@@ -47,16 +97,35 @@ describe('assertLive', () => {
   const future = new Date('2026-12-01T00:00:00Z');
   it('normal documents need liveFrom in the past', () => {
     expect(code(() => assertLive(doc('RECEIPT'), wh('FABRIC', past), false, now))).toBeNull();
-    expect(code(() => assertLive(doc('RECEIPT'), wh('FABRIC', future), false, now))).toBe('WAREHOUSE_NOT_LIVE');
-    expect(code(() => assertLive(doc('RECEIPT'), wh('FABRIC', null), false, now))).toBe('WAREHOUSE_NOT_LIVE');
+    expect(code(() => assertLive(doc('RECEIPT'), wh('FABRIC', future), false, now))).toBe(
+      'WAREHOUSE_NOT_LIVE',
+    );
+    expect(code(() => assertLive(doc('RECEIPT'), wh('FABRIC', null), false, now))).toBe(
+      'WAREHOUSE_NOT_LIVE',
+    );
   });
   it('opening balances need liveFrom in the future or unset', () => {
-    expect(code(() => assertLive(doc('OPENING_BALANCE'), wh('FABRIC', future), true, now))).toBeNull();
-    expect(code(() => assertLive(doc('OPENING_BALANCE'), wh('FABRIC', null), true, now))).toBeNull();
-    expect(code(() => assertLive(doc('OPENING_BALANCE'), wh('FABRIC', past), true, now))).toBe('OPENING_AFTER_LIVE');
+    expect(
+      code(() => assertLive(doc('OPENING_BALANCE'), wh('FABRIC', future), true, now)),
+    ).toBeNull();
+    expect(
+      code(() => assertLive(doc('OPENING_BALANCE'), wh('FABRIC', null), true, now)),
+    ).toBeNull();
+    expect(code(() => assertLive(doc('OPENING_BALANCE'), wh('FABRIC', past), true, now))).toBe(
+      'OPENING_AFTER_LIVE',
+    );
   });
   it('uses the document postedAt when set', () => {
-    expect(code(() => assertLive(doc('RECEIPT', new Date('2026-12-02T00:00:00Z')), wh('FABRIC', future), false, now))).toBeNull();
+    expect(
+      code(() =>
+        assertLive(
+          doc('RECEIPT', new Date('2026-12-02T00:00:00Z')),
+          wh('FABRIC', future),
+          false,
+          now,
+        ),
+      ),
+    ).toBeNull();
   });
 });
 

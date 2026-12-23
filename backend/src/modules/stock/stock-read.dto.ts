@@ -6,10 +6,13 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { RollStatus } from '@prisma/client';
 import { PriceField } from '../../common/decorators';
 import { ListQuery } from '../../common/list-query';
+import { DECIMAL_3 } from '../catalog/catalog.dto';
 
 /**
  * Response classes. Only class instances are masked by PriceMaskInterceptor, so every payload that
@@ -78,6 +81,8 @@ export class RollQuery extends ListQuery {
   @IsOptional() @IsUUID() factoryId?: string;
   @IsOptional() @IsEnum(RollStatus) status?: RollStatus;
   @IsOptional() @IsBooleanString() remnant?: string;
+  /** Weighed rolls that have no length yet. */
+  @IsOptional() @IsBooleanString() lengthPending?: string;
   /** A customer id (customer material), `none` for company stock only, or `unknown` for unclassified fabric. */
   @IsOptional() @IsString() owner?: string;
 }
@@ -92,6 +97,12 @@ export class MovesQuery extends ListQuery {
   @IsOptional() @IsString() from?: string;
   @IsOptional() @IsString() to?: string;
   @IsOptional() @IsIn(['xlsx']) export?: 'xlsx';
+}
+
+export class RollLengthDto {
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'number' ? String(value) : value))
+  @Matches(DECIMAL_3, { message: 'الطول غير صالح' })
+  length!: string;
 }
 
 export class RemnantDto {

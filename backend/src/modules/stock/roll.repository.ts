@@ -15,6 +15,7 @@ export interface RollFilter {
   itemId?: string;
   status?: RollStatus;
   remnant?: boolean;
+  lengthPending?: boolean;
   /** A customer id, `none` (company stock) or `unknown`. */
   owner?: string;
   search?: string;
@@ -87,6 +88,7 @@ export class RollRepository extends BaseRepository {
       remainingLength?: string;
       originalLength?: string;
       status?: RollStatus;
+      lengthPending?: boolean;
       warehouseId?: string;
       locationId?: string | null;
     },
@@ -119,6 +121,55 @@ export class RollRepository extends BaseRepository {
       data: { unitCostEgp },
     });
     return r.count;
+  }
+
+  /** The same for rolls customers brought back that were cut from those, at any depth. */
+  setCostOfReturned(
+    receiptDocumentId: string,
+    itemId: string,
+    unitCostEgp: string | null,
+  ): Promise<number> {
+    return this.db.$executeRaw`
+      WITH RECURSIVE back AS (
+        SELECT r.id FROM rolls r JOIN rolls o ON o.id = r.origin_roll_id
+        WHERE o.receipt_document_id = ${receiptDocumentId}::uuid AND o.item_id = ${itemId}::uuid
+        UNION
+        SELECT r.id FROM rolls r JOIN back b ON r.origin_roll_id = b.id
+      )
+      UPDATE rolls SET unit_cost_egp = ${unitCostEgp}::numeric, updated_at = now() WHERE id IN (SELECT id FROM back)`;
+  }
+
+  /** Rolls a document brought in by weight whose length is still missing. */
+  findPendingOfReceipt(receiptDocumentId: string) {
+    return this.db.roll.findMany({ where: { receiptDocumentId, lengthPending: true } });
+  }
+
+  /** The same for every item of one design. */
+  findPendingOfDesign(designId: string) {
+    return this.db.roll.findMany({
+      where: { lengthPending: true, status: 'AVAILABLE', item: { designId } },
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  /** Writes a length that became known on the paper row, and adds it to the line's total where there is one. */
+  async setReceiptLineLength(row: { id: string; lineId: string }, length: string): Promise<void> {
+    await this.db.documentLineRoll.update({
+      where: { id: row.id },
+      data: { actualLength: length },
+    });
+    await this.db.documentLine.updateMany({
+      where: { id: row.lineId, qtyActual: { not: null } },
+      data: { qtyActual: { increment: length } },
+    });
+  }
+
+  /** The document row that brought a roll in. */
+  findReceiptLine(rollId: string, documentId: string) {
+    return this.db.documentLineRoll.findFirst({
+      where: { rollId, line: { documentId } },
+      select: { id: true, lineId: true },
+    });
   }
 
   /** The company's own available rolls in these warehouses, for the stock value. */
@@ -192,6 +243,7 @@ export class RollRepository extends BaseRepository {
       itemId: f.itemId,
       status: f.status,
       isRemnant: f.remnant,
+      lengthPending: f.lengthPending,
       ...(f.owner === 'unknown'
         ? { ownerUnknown: true }
         : { ownerCustomerId: f.owner === 'none' ? null : f.owner || undefined }),
