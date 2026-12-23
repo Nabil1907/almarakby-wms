@@ -651,6 +651,12 @@ describe('daily work by role (e2e)', () => {
       await get('mgamal', `/invoices/${inv.body.id}/delivery-note/pdf`).expect(200);
       expect(print.mock.calls[0][0].doc.issueNo).toBe(doc.body.docNo);
       print.mockRestore();
+
+      const invoice = jest.spyOn(app.get(DocumentPdfService), 'renderInvoice');
+      invoice.mockResolvedValue(Buffer.from('%PDF'));
+      await get('mgamal', `/invoices/${inv.body.id}/pdf`).expect(200);
+      expect(invoice.mock.calls[0][0].doc.issueNo).toBe(doc.body.docNo);
+      invoice.mockRestore();
     });
 
     it('the set proposal shows the whole size grid with the stock of each size', async () => {

@@ -10,6 +10,7 @@ import { InfoGrid } from '../components/info-grid';
 import { ItemCell } from '../components/item-cell';
 import { DrawerPending } from '../components/load-error';
 import { PageHeader } from '../components/page-header';
+import { PrintButton } from '../components/print-button';
 import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
@@ -255,6 +256,12 @@ function OrderDrawer({
                       <StatusChip type="FINISHED_ISSUE" status={d.status} />
                     </td>
                     <td>
+                      <PrintButton
+                        small
+                        path={`/finished/issues/${d.id}/pdf`}
+                        fileName={d.docNo ?? d.id}
+                        perms={['finished.issue', 'finished.view']}
+                      />{' '}
                       {canReverse && d.status === 'POSTED' && (
                         <button
                           type="button"

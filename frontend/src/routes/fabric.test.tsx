@@ -410,3 +410,16 @@ it('pieces above the plan are explained as "other", never as waste', async () =>
   fireEvent.click(await screen.findByRole('button', { name: 'سجّل فرق' }));
   expect(within(screen.getByLabelText('السبب')).getAllByRole('option')).toHaveLength(1);
 });
+
+it('the series card can be printed from the series', async () => {
+  const api = server([
+    ['/series/s1', { ...SERIES, isClosed: true, reconciliation: [], fabric: [] }],
+    ['/series', [SERIES]],
+  ]);
+  vi.stubGlobal('open', vi.fn());
+  URL.createObjectURL = vi.fn(() => 'blob:x');
+  show(<SeriesRoute />, ['series.view']);
+  fireEvent.click(await screen.findByText('W7'));
+  fireEvent.click(await screen.findByRole('button', { name: 'اطبع' }));
+  await waitFor(() => expect(api.calls.map((c) => c.path)).toContain('/series/s1/pdf'));
+});

@@ -216,7 +216,7 @@ export class InvoicesService {
         number: formatGlobalDocNo('I', inv.year, inv.number),
         date: cairoDate(inv.date),
         customer: inv.customer.nameAr,
-        issueNo: `${inv.issueDocument.year}/${inv.issueDocument.number}`,
+        issueNo: docNoOf(inv.issueDocument) ?? '—',
         orderNo: formatGlobalDocNo('O', inv.salesOrder.year, inv.salesOrder.number),
         sets: totalSets > 0 ? String(totalSets) : undefined,
       },

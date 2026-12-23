@@ -9,6 +9,7 @@ import { FilterToolbar, useUrlFilters } from '../components/filter-toolbar';
 import { InfoGrid } from '../components/info-grid';
 import { DrawerPending } from '../components/load-error';
 import { PageHeader } from '../components/page-header';
+import { PrintButton } from '../components/print-button';
 import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { QtyInput } from '../components/qty-input';
@@ -153,24 +154,31 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         />
       }
       footer={
-        canReconcile && !s.isClosed ? (
-          <button
-            type="button"
-            className="ds-btn ok"
-            onClick={async () => {
-              try {
-                await closeSeries(s.id);
-                notifyOk(m().closeSeries);
-                await refresh();
-                onClose();
-              } catch (e) {
-                notifyError(e);
-              }
-            }}
-          >
-            {m().closeSeries}
-          </button>
-        ) : null
+        <>
+          <PrintButton
+            path={`/series/${s.id}/pdf`}
+            fileName={s.displayNo}
+            perms={['series.reconcile', 'series.manage', 'series.view']}
+          />
+          {canReconcile && !s.isClosed && (
+            <button
+              type="button"
+              className="ds-btn ok"
+              onClick={async () => {
+                try {
+                  await closeSeries(s.id);
+                  notifyOk(m().closeSeries);
+                  await refresh();
+                  onClose();
+                } catch (e) {
+                  notifyError(e);
+                }
+              }}
+            >
+              {m().closeSeries}
+            </button>
+          )}
+        </>
       }
     >
       <InfoGrid

@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import Decimal from 'decimal.js';
+import { DocumentPdfService } from '../src/modules/documents/document-pdf.service';
 import { PermissionService } from '../src/modules/rbac/permission.service';
 import { http, login, makeUser } from './helpers';
 import { harness, stockWorld, type Harness } from './stock-helpers';
@@ -246,6 +247,16 @@ describe('fabric screens (e2e)', () => {
     }).expect(201);
     const posted = await decide('supplier-returns', ret.body.id);
     expect(Number(posted.body.lines[0].rolls[0].actualLength)).toBe(25);
+
+    const print = jest.spyOn(app.get(DocumentPdfService), 'renderSupplierReturn');
+    print.mockResolvedValue(Buffer.from('%PDF'));
+    await http(app).get(`/supplier-returns/${ret.body.id}/pdf`).set(owner.auth).expect(200);
+    expect(print.mock.calls[0][0].lines[0]).toMatchObject({
+      rolls: [25],
+      totalMeters: 25,
+      reason: 'عيب في القماش',
+    });
+    print.mockRestore();
   });
 
   it('company stock counted by quantity can be sold to a customer', async () => {

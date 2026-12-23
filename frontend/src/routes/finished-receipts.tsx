@@ -8,6 +8,7 @@ import { InfoGrid } from '../components/info-grid';
 import { ItemCell } from '../components/item-cell';
 import { DrawerPending } from '../components/load-error';
 import { PageHeader } from '../components/page-header';
+import { PrintButton } from '../components/print-button';
 import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
@@ -118,6 +119,13 @@ function FinishedReceiptDrawer({ id, onClose }: { id: string; onClose: () => voi
       onClose={onClose}
       title={doc.docNo ?? ''}
       chip={<StatusChip type="FINISHED_RECEIPT" status={doc.status} />}
+      footer={
+        <PrintButton
+          path={`/finished/receipts/${id}/pdf`}
+          fileName={doc.docNo ?? id}
+          perms={['finished.receive']}
+        />
+      }
     >
       <InfoGrid
         items={[

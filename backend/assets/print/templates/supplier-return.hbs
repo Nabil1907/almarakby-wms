@@ -30,15 +30,15 @@
       <td class="c">{{color}}</td>
       <td class="code num">{{code}}</td>
       <td class="rolls">{{join rolls " / "}}</td>
-      <td class="c num"><b>{{fmt totalMeters}}</b></td>
+      <td class="c num"><b>{{#if totalMeters}}{{fmt totalMeters}}{{else}}—{{/if}}</b></td>
       <td class="muted">{{reason}}</td>
     </tr>
     {{/each}}
     {{#each (blank lines 8)}}<tr class="empty">{{#times 8}}<td>.</td>{{/times}}</tr>{{/each}}
   </tbody>
   <tfoot><tr>
-    <td colspan="5" class="label">الإجمالي</td>
-    <td class="num">{{fmt (sum lines "totalMeters")}}</td>
+    <td colspan="6" class="label">الإجمالي</td>
+    <td class="c num">{{#if (sum lines "totalMeters")}}{{fmt (sum lines "totalMeters")}}{{else}}—{{/if}}</td>
     <td></td>
   </tr></tfoot>
 </table>

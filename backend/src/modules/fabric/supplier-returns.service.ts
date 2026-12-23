@@ -24,6 +24,14 @@ import { DocumentRepository } from '../documents/document.repository';
 import { DocumentLineRepository } from '../documents/document-line.repository';
 import { UserRepository } from '../users/user.repository';
 
+/** The reason as the supplier reads it on the paper. */
+const REASON_AR: Record<string, string> = {
+  DEFECT: 'عيب في القماش',
+  WRONG_COLOR: 'لون غلط',
+  SHORT_LENGTH: 'طول ناقص',
+  OTHER: 'سبب تاني',
+};
+
 /** The length going back: what was typed, or the whole roll while it still waits for approval. */
 const rollLength = (r: {
   actualLength: Decimal.Value | null;
@@ -256,11 +264,12 @@ export class SupplierReturnsService {
           : (l.item.designNo ?? undefined),
         color: l.item.color?.nameAr ?? undefined,
         code: l.item.code,
-        rolls: isRoll ? l.rolls.map((r) => rollLength(r).toNumber()) : [],
+        // Returns posted before lengths were kept have none to print.
+        rolls: l.rolls.map((r) => rollLength(r).toNumber()).filter((n) => n > 0),
         totalMeters: isRoll
           ? l.rolls.reduce((s, r) => s.plus(rollLength(r)), new Decimal(0)).toNumber()
           : Number(l.qtyActual ?? 0),
-        reason: l.reason,
+        reason: l.reason ? (REASON_AR[l.reason] ?? l.reason) : null,
       };
     });
     await this.audit.recordStandalone({

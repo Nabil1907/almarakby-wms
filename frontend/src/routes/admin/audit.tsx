@@ -140,11 +140,15 @@ export function AuditRoute() {
     onError: notifyError,
   });
 
+  // Some actions are both an event and a permission; the Select throws on a repeated value.
+  const eventKeys = new Set(events.map((e) => e.value));
   const actionOptions = [
     { group: S.audit.action, items: events.map((e) => ({ value: e.value, label: name(e) })) },
     ...modules.map((m) => ({
       group: name(m),
-      items: m.permissions.map((p) => ({ value: p.key, label: name(p) })),
+      items: m.permissions
+        .filter((p) => !eventKeys.has(p.key))
+        .map((p) => ({ value: p.key, label: name(p) })),
     })),
   ];
 
