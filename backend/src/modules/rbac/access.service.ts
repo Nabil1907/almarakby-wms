@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import { FORBIDDEN_BODY } from './permission.guard';
 import { PermissionService } from './permission.service';
 import type { RequiredScope } from './resolver';
+import { narrowScope, type VisibleScope } from './visible-scope';
 
 /**
  * For endpoints whose scope is only known after loading the record (`PATCH /warehouses/:id`
@@ -27,8 +28,29 @@ export class AccessService {
         if (await this.perms.can(userId, key, scope)) return key;
       }
     }
+    return this.deny(keys[0], scope);
+  }
+
+  /**
+   * For lists: which factories and warehouses the user may see through ANY of the keys, narrowed to
+   * one factory when asked. 403 when that leaves nothing.
+   */
+  async visible(keys: PermissionKey[], factoryId?: string): Promise<VisibleScope> {
+    const userId = this.ctx.userId;
+    if (userId) {
+      const { permissions } = await this.perms.snapshot(userId);
+      const seen = narrowScope(
+        keys.flatMap((k) => permissions[k]?.scopes ?? []),
+        factoryId,
+      );
+      if (seen) return seen;
+    }
+    return this.deny(keys[0], { factoryId });
+  }
+
+  private async deny(key: PermissionKey, scope?: RequiredScope): Promise<never> {
     await this.audit.recordStandaloneSafe({
-      action: keys[0],
+      action: key,
       entityType: 'endpoint',
       factoryId: scope?.factoryId ?? null,
       result: 'DENIED',

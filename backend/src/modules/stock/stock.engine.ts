@@ -38,6 +38,8 @@ import type {
   ConsumeRollResult,
   EndTransitInput,
   EndTransitResult,
+  WriteOffTransitInput,
+  WriteOffTransitResult,
   MarkRemnantInput,
   ReceiveQtyInput,
   ReceiveQtyResult,
@@ -745,6 +747,7 @@ export class StockEngine {
 
     const lots = await this.transitLots.lockOpenOfDocument(doc.id);
     const rolls = await this.rolls.lockByIds(docRollIds);
+    const onRoad = await this.movements.sumOnRoadByRoll(doc.id);
 
     const movements: StockMovement[] = [];
     const arrivedRolls: Roll[] = [];
@@ -753,7 +756,10 @@ export class StockEngine {
     for (const r of recvRolls) {
       const roll = rolls.get(r.rollId)!;
       const item = await look.item(roll.itemId);
-      if (roll.status !== 'IN_TRANSIT')
+      const sent = D(onRoad.get(roll.id) ?? 0);
+      // The rest of a roll that arrived short earlier, found later: it joins the piece already here.
+      const rest = roll.status === 'AVAILABLE' && roll.warehouseId === dest.id && sent.gt(0);
+      if (roll.status !== 'IN_TRANSIT' && !rest)
         throw stockError(
           'ROLL_NOT_IN_TRANSIT',
           item,
@@ -762,7 +768,6 @@ export class StockEngine {
           `Roll ${roll.code} is not in transit`,
           { rollId: roll.id, status: roll.status },
         );
-      const sent = D(roll.remainingLength);
       const got =
         r.receivedLength === undefined
           ? sent
@@ -797,44 +802,30 @@ export class StockEngine {
           warehouseId: dest.id,
           rollId: roll.id,
           ownerCustomerId: roll.ownerCustomerId,
-          qty: sent,
+          qty: got,
           type: 'TRANSFER_IN',
           unitCostEgp: c,
           userId,
         }),
       );
-      bal.qty = bal.qty.plus(sent);
+      bal.qty = bal.qty.plus(got);
+      // What did not arrive stays on the road until somebody decides (writeOffTransit) or it turns up.
       if (got.lt(sent)) {
-        const diff = sent.minus(got);
-        movements.push(
-          await this.move({
-            documentId: doc.id,
-            itemId: roll.itemId,
-            warehouseId: dest.id,
-            rollId: roll.id,
-            ownerCustomerId: roll.ownerCustomerId,
-            qty: diff.neg(),
-            type: 'COUNT_ADJUSTMENT',
-            unitCostEgp: c,
-            userId,
-          }),
-        );
-        bal.qty = bal.qty.minus(diff);
         differences.push({
           itemId: roll.itemId,
           rollId: roll.id,
           ownerCustomerId: roll.ownerCustomerId,
           sent: sent.toString(),
           received: got.toString(),
-          difference: diff.toString(),
+          difference: sent.minus(got).toString(),
         });
       }
       arrivedRolls.push(
         await this.touch(roll.id, {
           warehouseId: dest.id,
           status: 'AVAILABLE',
-          remainingLength: fmtQty(got),
-          locationId: r.locationId ?? null,
+          remainingLength: fmtQty(rest ? D(roll.remainingLength).plus(got) : got),
+          locationId: r.locationId ?? (rest ? roll.locationId : null),
         }),
       );
     }
@@ -904,6 +895,79 @@ export class StockEngine {
       differences,
     });
     return { movements, arrivedRolls, missingRolls, differences };
+  }
+
+  /**
+   * Gives up on what a transfer still has on the road. It is booked back into the source warehouse and
+   * written off there in the same step, so the loss shows in the ledger with its cost and no balance moves.
+   */
+  async writeOffTransit(input: WriteOffTransitInput): Promise<WriteOffTransitResult> {
+    const userId = this.user(input);
+    const look = this.lookups();
+    const doc = await look.document(input.documentId);
+    const source = await look.warehouse(input.fromWarehouseId);
+    const rollIds = [...new Set(input.rollIds ?? [])];
+    const itemIds = new Set(input.itemIds ?? []);
+    const lots = (await this.transitLots.lockOpenOfDocument(doc.id)).filter((l) =>
+      itemIds.has(l.itemId),
+    );
+    const rolls = await this.rolls.lockByIds(rollIds);
+    const onRoad = await this.movements.sumOnRoadByRoll(doc.id);
+    const movements: StockMovement[] = [];
+    const lost: WriteOffTransitResult['lost'] = [];
+
+    for (const roll of [...rolls.values()].sort((a, b) => (a.code < b.code ? -1 : 1))) {
+      const left = D(onRoad.get(roll.id) ?? 0);
+      if (left.lte(0)) continue;
+      const base = {
+        documentId: doc.id,
+        itemId: roll.itemId,
+        warehouseId: source.id,
+        rollId: roll.id,
+        ownerCustomerId: roll.ownerCustomerId,
+        unitCostEgp: roll.unitCostEgp ? D(roll.unitCostEgp) : null,
+        userId,
+      };
+      movements.push(await this.move({ ...base, qty: left, type: 'TRANSFER_IN' }));
+      movements.push(await this.move({ ...base, qty: left.neg(), type: 'COUNT_ADJUSTMENT' }));
+      // A roll that arrived short is already in its new warehouse with the length that came.
+      if (roll.status === 'IN_TRANSIT')
+        await this.touch(roll.id, { status: 'LOST', remainingLength: '0' });
+      lost.push({ itemId: roll.itemId, rollId: roll.id, qty: left.toString() });
+    }
+    for (const lot of lots) {
+      const left = D(lot.qtyRemaining);
+      const unitCost = lot.unitCostEgp ? D(lot.unitCostEgp) : null;
+      const { layer, movement } = await this.newLayer({
+        documentId: doc.id,
+        itemId: lot.itemId,
+        warehouseId: source.id,
+        owner: lot.ownerCustomerId,
+        qty: left,
+        unitCost,
+        type: 'TRANSFER_IN',
+        userId,
+      });
+      movements.push(movement);
+      movements.push(
+        await this.move({
+          documentId: doc.id,
+          itemId: lot.itemId,
+          warehouseId: source.id,
+          ownerCustomerId: lot.ownerCustomerId,
+          qty: left.neg(),
+          type: 'COUNT_ADJUSTMENT',
+          unitCostEgp: unitCost,
+          costLayerId: layer.id,
+          userId,
+        }),
+      );
+      await this.layers.saveRemaining(layer.id, '0');
+      await this.transitLots.saveRemaining(lot.id, '0');
+      lost.push({ itemId: lot.itemId, qty: left.toString() });
+    }
+    await this.record('stock.write_off_transit', doc.id, source.factoryId, { lost });
+    return { movements, lost };
   }
 
   // ───────────────────────────── adjust ─────────────────────────────

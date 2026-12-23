@@ -40,6 +40,20 @@ export class MovementRepository extends BaseRepository {
     return [...new Set(rows.map((m) => m.rollId!))];
   }
 
+  /** Per roll of a transfer: sent minus arrived. */
+  async sumOnRoadByRoll(documentId: string): Promise<Map<string, Prisma.Decimal>> {
+    const rows = await this.db.stockMovement.groupBy({
+      by: ['rollId'],
+      where: {
+        documentId,
+        rollId: { not: null },
+        movementType: { in: ['TRANSFER_OUT', 'TRANSFER_IN'] },
+      },
+      _sum: { qty: true },
+    });
+    return new Map(rows.flatMap((r) => (r._sum.qty ? [[r.rollId!, r._sum.qty.neg()]] : [])));
+  }
+
   findHistoryOfRoll(rollId: string) {
     return this.db.stockMovement.findMany({
       where: { rollId },

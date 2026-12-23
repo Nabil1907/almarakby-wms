@@ -45,11 +45,19 @@ export class DocumentLineRepository extends BaseRepository {
     await this.db.documentLineRoll.update({ where: { id: rowId }, data: { actualLength } });
   }
 
-  /** Records on the transfer's own roll row what arrived. */
-  async setRollArrival(
+  /** A decision that no longer settles the line: more arrived, and it is still short. */
+  async clearDifferenceDecision(id: string): Promise<void> {
+    await this.db.documentLine.update({
+      where: { id },
+      data: { diffDecision: null, diffResolvedAt: null, diffResolvedById: null },
+    });
+  }
+
+  /** Records on the transfer's own roll row what was sent, or what arrived. */
+  async setRollTransit(
     lineIds: string[],
     rollId: string,
-    data: Pick<Prisma.DocumentLineRollUncheckedUpdateManyInput, 'receivedLength' | 'sentLength'>,
+    data: { sentLength?: string; receivedLength?: string },
   ): Promise<void> {
     await this.db.documentLineRoll.updateMany({ where: { lineId: { in: lineIds }, rollId }, data });
   }

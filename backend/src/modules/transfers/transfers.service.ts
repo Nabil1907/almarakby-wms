@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { badRequest, notFound } from '../../common/errors';
+import type { PermissionKey } from '../../common/permissions';
 import { formatSeriesNo } from '../../common/document-number';
 import { fabricOwnerLabel } from '../../common/fabric-code';
 import { sizeGridFor } from '../../common/size-grid';
@@ -21,10 +22,20 @@ import type {
   ReceiveTransferDto,
   ResolveTransferDiffDto,
 } from './transfers.dto';
-import { TransferRepository } from './transfer.repository';
+import { openLines, outstandingOf } from './transfer-difference';
+import { TransferRepository, type TransferDetail } from './transfer.repository';
 import { DocumentRepository } from '../documents/document.repository';
 import { DocumentLineRepository } from '../documents/document-line.repository';
 import { UserRepository } from '../users/user.repository';
+
+/** Any of these, at either end, lets a user open a transfer. */
+const TRANSFER_KEYS: PermissionKey[] = [
+  'transfers.create',
+  'transfers.receive',
+  'transfers.send',
+  'transfers.approve',
+  'transfers.decide_diff',
+];
 
 /** `create()` folds driver/vehicle into `notes` as "السائق: X — السيارة: Y — free text" (no
  *  dedicated columns this sprint) — parsed back out for printing, same format, nowhere else writes it. */
@@ -56,21 +67,28 @@ export class TransfersService {
   ) {}
 
   async list(q: { factoryId?: string; status?: string }) {
-    await this.access.require(
-      'transfers.create',
-      q.factoryId ? { factoryId: q.factoryId } : undefined,
-    );
-    const items = await this.transfers.findRecent(q);
+    const seen = await this.access.visible(TRANSFER_KEYS, q.factoryId);
+    const items = await this.transfers.findRecent(seen, { status: q.status });
     return items.map((d) => ({ ...d, docNo: docNoOf(d) }));
   }
 
   async get(id: string) {
     const doc = await this.load(id);
-    await this.access.require('transfers.create', {
-      factoryId: doc.factoryId,
-      warehouseId: doc.warehouseId ?? undefined,
-    });
+    await this.requireEitherEnd(doc);
     return { ...doc, docNo: docNoOf(doc) };
+  }
+
+  /** The receiving side opens a transfer just like the sending side. */
+  private async requireEitherEnd(doc: TransferDetail): Promise<void> {
+    const destination = {
+      factoryId: doc.toWarehouse?.factoryId ?? doc.factoryId,
+      warehouseId: doc.toWarehouseId,
+    };
+    for (const key of TRANSFER_KEYS) if (await this.access.has(key, destination)) return;
+    await this.access.requireAny(TRANSFER_KEYS, {
+      factoryId: doc.factoryId,
+      warehouseId: doc.warehouseId,
+    });
   }
 
   private async load(id: string) {
@@ -210,7 +228,19 @@ export class TransfersService {
           warehouseId: doc.warehouseId!,
           qty: new Decimal(l.qtySent!),
         }));
-      await this.stock.startTransit({ documentId: id, rollIds, items, userId });
+      const { movements } = await this.stock.startTransit({
+        documentId: id,
+        rollIds,
+        items,
+        userId,
+      });
+      // Kept on the document: the roll's own length changes once it arrives short or is used.
+      const lineIds = doc.lines.map((l) => l.id);
+      for (const m of movements)
+        if (m.rollId)
+          await this.docLines.setRollTransit(lineIds, m.rollId, {
+            sentLength: m.qty.abs().toString(),
+          });
       const after = await this.documents.setStatus(id, 'SENT');
       await this.audit.record({
         action: 'transfers.send',
@@ -243,6 +273,7 @@ export class TransfersService {
       );
 
     return this.tx.run(async () => {
+      const before = await this.lockForArrival(id);
       const result = await this.stock.endTransit({
         documentId: id,
         toWarehouseId: doc.toWarehouseId!,
@@ -256,28 +287,43 @@ export class TransfersService {
         },
         userId,
       });
-      for (const r of dto.rolls ?? [])
-        await this.docLines.setRollArrival(
-          doc.lines.map((l) => l.id),
-          r.rollId,
-          {
-            receivedLength: r.receivedLength ?? null,
-            sentLength: result.arrivedRolls.find((x) => x.id === r.rollId)?.remainingLength,
-          },
-        );
-      for (const i of dto.items ?? []) {
-        const line = doc.lines.find((l) => l.itemId === i.itemId);
-        if (line) await this.docLines.setReceivedQty(line.id, i.qty);
+      // Received adds up over several arrivals; what was sent never changes.
+      const touched = new Set<string>();
+      for (const m of result.movements.filter((x) => x.rollId)) {
+        const line = before.lines.find((l) => l.rolls.some((r) => r.rollId === m.rollId));
+        const row = line?.rolls.find((r) => r.rollId === m.rollId);
+        if (!line || !row) continue;
+        touched.add(line.id);
+        await this.docLines.setRollTransit([line.id], m.rollId!, {
+          sentLength: (row.sentLength ?? row.roll!.remainingLength).toString(),
+          receivedLength: new Decimal(String(row.receivedLength ?? 0))
+            .plus(m.qty.toString())
+            .toString(),
+        });
       }
-      const hasDiff = result.differences.length > 0 || result.missingRolls.length > 0;
-      const status = hasDiff ? 'RECEIVED_WITH_DIFF' : 'RECEIVED';
-      const after = await this.documents.setStatus(id, status);
+      for (const i of dto.items ?? []) {
+        const line = before.lines.find((l) => l.itemId === i.itemId);
+        if (!line) continue;
+        touched.add(line.id);
+        await this.docLines.setReceivedQty(
+          line.id,
+          new Decimal(String(line.qtyReceived ?? 0)).plus(i.qty).toString(),
+        );
+      }
+      const open = openLines((await this.transfers.getDetail(id)).lines);
+      // "Found later" was the answer to the previous gap; if it is still short, ask again.
+      for (const l of open)
+        if (touched.has(l.id) && l.diffDecision) await this.docLines.clearDifferenceDecision(l.id);
+      const after = await this.documents.setStatus(
+        id,
+        open.length > 0 ? 'RECEIVED_WITH_DIFF' : 'RECEIVED',
+      );
       await this.audit.record({
         action: 'transfers.receive',
         entityType: 'Document',
         entityId: id,
         factoryId: doc.factoryId,
-        before: { status: doc.status },
+        before: { status: before.status },
         after: {
           status: after.status,
           differences: result.differences.length,
@@ -288,36 +334,113 @@ export class TransfersService {
     });
   }
 
-  /** The owner's decision on a short/extra line. FOUND_LATER: call receive() again once it turns
-   *  up. LOST/SENT_BACK record the decision; writing the stock off needs a StockEngine primitive
-   *  this sprint doesn't add (see README#Assumptions) — flagged, not silently done. */
+  /** Reads the transfer again under a lock, so two people cannot receive or decide it at once. */
+  private async lockForArrival(id: string, only?: 'RECEIVED_WITH_DIFF') {
+    await this.documents.lockById(id);
+    const doc = await this.transfers.getDetail(id);
+    if (only ? doc.status !== only : !['SENT', 'RECEIVED_WITH_DIFF'].includes(doc.status))
+      throw only
+        ? badRequest(
+            'NO_DIFF',
+            'لا يوجد فرق مفتوح على هذا المستند',
+            { status: doc.status },
+            'There is no open difference on this document',
+          )
+        : badRequest(
+            'NOT_READY_TO_RECEIVE',
+            'المستند مش في الطريق',
+            { status: doc.status },
+            'The document is not in transit',
+          );
+    return doc;
+  }
+
+  /**
+   * The owner's decision on what did not arrive. Until then it stays in transit.
+   * LOST writes it off; SENT_BACK returns it to the source warehouse; FOUND_LATER leaves it in transit
+   * for receive() to be called again. Without a line, the decision covers every open line.
+   */
   async resolve(id: string, dto: ResolveTransferDiffDto) {
     const userId = this.ctx.requireUserId();
     const doc = await this.load(id);
     await this.access.require('transfers.decide_diff', { factoryId: doc.factoryId });
-    if (doc.status !== 'RECEIVED_WITH_DIFF')
-      throw badRequest(
-        'NO_DIFF',
-        'لا يوجد فرق مفتوح على هذا المستند',
-        { status: doc.status },
-        'There is no open difference on this document',
-      );
     return this.tx.run(async () => {
-      if (dto.lineId) await this.docLines.saveDifferenceDecision(dto.lineId, dto.decision, userId);
+      const before = await this.lockForArrival(id, 'RECEIVED_WITH_DIFF');
+      const lines = openLines(before.lines).filter(
+        (l) =>
+          (!dto.lineId || l.id === dto.lineId) &&
+          (!dto.rollRowId || l.rolls.some((r) => r.id === dto.rollRowId)),
+      );
+      if (lines.length === 0)
+        throw badRequest(
+          'NO_DIFF',
+          'لا يوجد فرق مفتوح على هذا المستند',
+          { status: before.status },
+          'There is no open difference on this document',
+        );
+      await this.settle(before, lines, dto.decision, userId);
+      for (const l of lines) await this.docLines.saveDifferenceDecision(l.id, dto.decision, userId);
+
+      const open = openLines((await this.transfers.getDetail(id)).lines);
+      const after = await this.documents.setStatus(
+        id,
+        open.length > 0 ? 'RECEIVED_WITH_DIFF' : 'RECEIVED',
+      );
       await this.audit.record({
         action: 'transfers.decide_diff',
         entityType: 'Document',
         entityId: id,
         factoryId: doc.factoryId,
-        before: null,
+        before: {
+          status: before.status,
+          lines: lines.map((l) => ({ lineId: l.id, decision: l.diffDecision })),
+        },
         after: {
+          status: after.status,
           decision: dto.decision,
-          lineId: dto.lineId,
-          rollRowId: dto.rollRowId,
-          reason: dto.reason,
+          reason: dto.reason ?? null,
+          lines: lines.map((l) => ({ lineId: l.id, missing: outstandingOf(l).toString() })),
         },
       });
       return this.full(id);
+    });
+  }
+
+  /** The stock side of a decision. */
+  private async settle(
+    doc: TransferDetail,
+    lines: TransferDetail['lines'],
+    decision: ResolveTransferDiffDto['decision'],
+    userId: string,
+  ): Promise<void> {
+    if (decision === 'FOUND_LATER') return;
+    const rolls = lines.flatMap((l) => l.rolls).filter((r) => !!r.rollId);
+    const quantities = lines.filter((l) => l.rolls.length === 0);
+    if (decision === 'LOST') {
+      await this.stock.writeOffTransit({
+        documentId: doc.id,
+        fromWarehouseId: doc.warehouseId!,
+        rollIds: rolls.map((r) => r.rollId!),
+        itemIds: quantities.map((l) => l.itemId),
+        userId,
+      });
+      return;
+    }
+    if (rolls.some((r) => r.receivedLength != null))
+      throw badRequest(
+        'CANNOT_SEND_BACK_PART',
+        'التوب وصل ناقص، فالجزء الناقص مينفعش يرجع لوحده. اختار فقد أو اتلقى بعدين',
+        undefined,
+        'The roll arrived short, so its missing part cannot go back by itself. Choose lost or found later',
+      );
+    await this.stock.endTransit({
+      documentId: doc.id,
+      toWarehouseId: doc.warehouseId!,
+      received: {
+        rolls: rolls.map((r) => ({ rollId: r.rollId! })),
+        items: quantities.map((l) => ({ itemId: l.itemId, qty: outstandingOf(l) })),
+      },
+      userId,
     });
   }
 
@@ -328,10 +451,7 @@ export class TransfersService {
 
   async pdf(id: string): Promise<Buffer> {
     const doc = await this.load(id);
-    await this.access.require('transfers.create', {
-      factoryId: doc.factoryId,
-      warehouseId: doc.warehouseId ?? undefined,
-    });
+    await this.requireEitherEnd(doc);
     const settings = await this.settings.getAll();
     const printedBy = await this.users.findArabicName(this.ctx.requireUserId());
     const { driver, vehicle } = parseDriverVehicle(doc.notes);
@@ -347,10 +467,10 @@ export class TransfersService {
         : (l.item.designNo ?? undefined),
       color: l.item.color?.nameAr ?? undefined,
       code: l.item.code,
-      rolls: l.rolls.map((r) => Number(r.roll?.remainingLength ?? 0)),
+      rolls: l.rolls.map((r) => Number(r.sentLength ?? r.roll?.remainingLength ?? 0)),
       totalMeters:
         l.rolls.length > 0
-          ? l.rolls.reduce((s, r) => s + Number(r.roll?.remainingLength ?? 0), 0)
+          ? l.rolls.reduce((s, r) => s + Number(r.sentLength ?? r.roll?.remainingLength ?? 0), 0)
           : Number(l.qtySent ?? 0),
     }));
 

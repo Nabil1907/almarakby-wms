@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { DocumentsModule } from '../documents/documents.module';
 import { SettingsModule } from '../settings/settings.module';
 import { StockModule } from '../stock/stock.module';
+import { TransferTaskProvider } from './transfer-task.provider';
 import { TransfersController } from './transfers.controller';
 import { TransfersService } from './transfers.service';
 
@@ -9,7 +10,7 @@ import { TransfersService } from './transfers.service';
 @Module({
   imports: [StockModule, DocumentsModule, SettingsModule],
   controllers: [TransfersController],
-  providers: [TransfersService],
-  exports: [TransfersService],
+  providers: [TransfersService, TransferTaskProvider],
+  exports: [TransfersService, TransferTaskProvider],
 })
 export class TransfersModule {}

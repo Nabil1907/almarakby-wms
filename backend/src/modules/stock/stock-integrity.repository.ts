@@ -31,7 +31,10 @@ export class StockIntegrityRepository extends BaseRepository {
       ORDER BY 1, 2, 3`;
   }
 
-  /** Rolls whose length is not the sum of their movements, transfers left out. */
+  /**
+   * Rolls whose length is not the sum of their movements. A transfer counts only once the roll arrived:
+   * then sent minus arrived is what the roll came short by (zero when it all came).
+   */
   findRollDifferences(warehouseId: string | null) {
     const whRoll = warehouseId
       ? Prisma.sql`AND r.warehouse_id = ${warehouseId}::uuid`
@@ -43,7 +46,10 @@ export class StockIntegrityRepository extends BaseRepository {
         SELECT m.roll_id, sum(m.qty) AS q
         FROM stock_movements m
         LEFT JOIN stock_movements o ON o.id = m.reverses_movement_id
-        WHERE m.roll_id IS NOT NULL AND coalesce(o.movement_type, m.movement_type) NOT IN ('TRANSFER_OUT', 'TRANSFER_IN')
+        WHERE m.roll_id IS NOT NULL
+          AND (coalesce(o.movement_type, m.movement_type) NOT IN ('TRANSFER_OUT', 'TRANSFER_IN')
+            OR EXISTS (SELECT 1 FROM stock_movements a
+                       WHERE a.document_id = m.document_id AND a.roll_id = m.roll_id AND a.movement_type = 'TRANSFER_IN'))
         GROUP BY m.roll_id
       ) x ON x.roll_id = r.id
       WHERE r.remaining_length <> coalesce(x.q, 0) ${whRoll}

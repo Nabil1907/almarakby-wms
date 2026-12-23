@@ -32,7 +32,7 @@ const s = (v: unknown) => (v === null || v === undefined ? '0' : new Decimal(Str
  * difference means a bug, so it is reported and investigated, never overwritten.
  *
  *  - balances: sum of movements per (item, warehouse, owner)
- *  - rolls: sum of the roll's movements, leaving out transfers (they move a roll, they do not change its length)
+ *  - rolls: sum of the roll's movements; a transfer counts once the roll arrived, and then only by what it came short
  *  - layers: sum of the movements that point at the layer
  *  - transit (whole-company runs only): sent minus arrived per document and item equals the open transit lots
  */
