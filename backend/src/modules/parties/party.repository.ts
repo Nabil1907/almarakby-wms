@@ -110,4 +110,8 @@ export class PartyRepository extends BaseRepository {
   createWorkshop(data: Prisma.WorkshopUncheckedCreateInput) {
     return this.db.workshop.create({ data });
   }
+
+  getCustomer(id: string) {
+    return this.db.customer.findUniqueOrThrow({ where: { id } });
+  }
 }

@@ -78,4 +78,9 @@ export class WarehouseRepository extends BaseRepository {
   setLiveFrom(id: string, liveFrom: Date | null) {
     return this.db.warehouse.update({ where: { id }, data: { liveFrom } });
   }
+
+  /** The factory's work-in-progress warehouse, if it has one. */
+  findWipOfFactory(factoryId: string) {
+    return this.db.warehouse.findFirst({ where: { factoryId, kind: 'WIP' } });
+  }
 }

@@ -20,21 +20,13 @@ import type {
   FinishedIssueListQuery,
   ProposeBatchDto,
 } from './finished-issue.dto';
-
-const INCLUDE = {
-  factory: true,
-  warehouse: true,
-  salesOrder: { include: { customer: true } },
-  createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  lines: {
-    include: {
-      item: {
-        include: { base: { include: { category: true } }, parentItem: { include: { base: true } } },
-      },
-    },
-  },
-  invoice: true,
-} as const;
+import { FinishedIssueRepository } from './finished-issue.repository';
+import { DocumentRepository } from '../documents/document.repository';
+import { DocumentLineRepository } from '../documents/document-line.repository';
+import { SalesOrderRepository } from '../sales/sales-order.repository';
+import { ItemRepository } from '../catalog/item.repository';
+import { BalanceRepository } from '../stock/balance.repository';
+import { UserRepository } from '../users/user.repository';
 
 /** الأولى، الثانية، … — falls back to a plain ordinal past 10th, which this factory's batch counts
  *  never realistically reach. */
@@ -57,6 +49,13 @@ const BATCH_ORDINALS = [
 export class FinishedIssueService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly finishedIssues: FinishedIssueRepository,
+    private readonly documents: DocumentRepository,
+    private readonly docLines: DocumentLineRepository,
+    private readonly orders: SalesOrderRepository,
+    private readonly items: ItemRepository,
+    private readonly balances: BalanceRepository,
+    private readonly users: UserRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -72,21 +71,7 @@ export class FinishedIssueService {
       q.factoryId ? { factoryId: q.factoryId } : undefined,
     );
     const page = Number(q.page ?? 1);
-    const where = {
-      type: 'FINISHED_ISSUE' as const,
-      ...(q.factoryId ? { factoryId: q.factoryId } : {}),
-      ...(q.salesOrderId ? { salesOrderId: q.salesOrderId } : {}),
-    };
-    const [items, total] = await Promise.all([
-      this.tx.client.document.findMany({
-        where,
-        include: INCLUDE,
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * 50,
-        take: 50,
-      }),
-      this.tx.client.document.count({ where }),
-    ]);
+    const { items, total } = await this.finishedIssues.findPage(q, page);
     return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
   }
 
@@ -100,19 +85,15 @@ export class FinishedIssueService {
   }
 
   private async load(id: string) {
-    const doc = await this.tx.client.document.findUnique({ where: { id }, include: INCLUDE });
-    if (!doc || doc.type !== 'FINISHED_ISSUE')
-      throw notFound('المستند غير موجود', 'Document not found');
+    const doc = await this.finishedIssues.findDetail(id);
+    if (!doc) throw notFound('المستند غير موجود', 'Document not found');
     return doc;
   }
 
   /** Current stock per size for one style-color in one warehouse, and what the set builder proposes. */
   async proposeBatch(dto: ProposeBatchDto) {
     await this.access.require('finished.issue', { warehouseId: dto.warehouseId });
-    const sizes = await this.tx.client.item.findMany({
-      where: { parentItemId: dto.itemId },
-      select: { id: true, size: true },
-    });
+    const sizes = await this.items.findSizesOf([dto.itemId]);
     if (sizes.length === 0)
       throw badRequest(
         'NOT_A_STYLE_COLOR',
@@ -120,12 +101,10 @@ export class FinishedIssueService {
         undefined,
         'This item has no size SKUs',
       );
-    const balances = await this.tx.client.stockBalance.groupBy({
-      by: ['itemId'],
-      where: { itemId: { in: sizes.map((s) => s.id) }, warehouseId: dto.warehouseId },
-      _sum: { qty: true },
-    });
-    const qtyByItemId = new Map(balances.map((b) => [b.itemId, Number(b._sum.qty ?? 0)]));
+    const qtyByItemId = await this.balances.sumOnHandByItem(
+      sizes.map((s) => s.id),
+      dto.warehouseId,
+    );
     const stockBySize: Record<string, number> = {};
     const itemIdBySize: Record<string, string> = {};
     for (const s of sizes) {
@@ -151,10 +130,7 @@ export class FinishedIssueService {
         'At least one line is required',
       );
 
-    const order = await this.tx.client.salesOrder.findUnique({
-      where: { id: dto.salesOrderId },
-      include: { lines: true },
-    });
+    const order = await this.orders.findWithLines(dto.salesOrderId);
     if (!order) throw notFound('الأوردر غير موجود', 'Order not found');
     if (['CLOSED', 'CANCELLED'].includes(order.status))
       throw badRequest('ORDER_CLOSED', 'الأوردر مقفول', undefined, 'The order is closed');
@@ -207,10 +183,7 @@ export class FinishedIssueService {
 
     // Flatten every (styleColor, size) pair into one size-SKU lookup, then validate against stock.
     const parentIds = [...new Set(dto.lines.map((l) => l.itemId))];
-    const sizeSkus = await this.tx.client.item.findMany({
-      where: { parentItemId: { in: parentIds } },
-      include: { base: { include: { category: true } } },
-    });
+    const sizeSkus = await this.items.findSizesOf(parentIds);
     const skuByParentSize = new Map(sizeSkus.map((s) => [`${s.parentItemId}:${s.size}`, s]));
     for (const s of sizeSkus) {
       if (s.base.category.code !== 'FINISHED')
@@ -237,12 +210,7 @@ export class FinishedIssueService {
         needed.set(sku.id, (needed.get(sku.id) ?? 0) + Number(pieces));
       }
     }
-    const balances = await this.tx.client.stockBalance.groupBy({
-      by: ['itemId'],
-      where: { itemId: { in: [...needed.keys()] }, warehouseId: dto.warehouseId },
-      _sum: { qty: true },
-    });
-    const available = new Map(balances.map((b) => [b.itemId, Number(b._sum.qty ?? 0)]));
+    const available = await this.balances.sumOnHandByItem([...needed.keys()], dto.warehouseId);
     for (const [itemId, qty] of needed) {
       if ((available.get(itemId) ?? 0) < qty)
         throw badRequest('INSUFFICIENT_STOCK', 'المخزون مش كفاية', undefined, 'Not enough stock');
@@ -262,8 +230,8 @@ export class FinishedIssueService {
 
     return this.tx.run(async () => {
       const { number, year } = await this.numbering.next(dto.factoryId, 'FINISHED_ISSUE');
-      const doc = await this.tx.client.document.create({
-        data: {
+      const doc = await this.documents.createPosted(
+        {
           type: 'FINISHED_ISSUE',
           factoryId: dto.factoryId,
           year,
@@ -274,17 +242,17 @@ export class FinishedIssueService {
           notes: dto.notes ?? null,
           // Internal bookkeeping for reverse(); FINISHED_ISSUE never uses the supplier-delivery field.
           supplierDeliveryNo: JSON.stringify(orderLineDeltas),
-          status: 'POSTED',
-          createdById: userId,
-          postedAt: new Date(),
-          postedById: userId,
         },
-      });
+        userId,
+      );
       for (let i = 0; i < sortedItemIds.length; i++) {
         const itemId = sortedItemIds[i];
         const qty = new Decimal(needed.get(itemId)!);
-        const line = await this.tx.client.documentLine.create({
-          data: { documentId: doc.id, lineNo: i + 1, itemId, qtyActual: qty.toString() },
+        const line = await this.docLines.create({
+          documentId: doc.id,
+          lineNo: i + 1,
+          itemId,
+          qtyActual: qty.toString(),
         });
         await this.stock.consumeQty({
           documentId: doc.id,
@@ -300,23 +268,16 @@ export class FinishedIssueService {
       for (const line of dto.lines) {
         const ol = orderLineById.get(line.salesOrderLineId)!;
         const pieces = Object.values(line.sizes).reduce((s, n) => s + Number(n), 0);
-        if (ol.unit === 'PIECES') {
-          await this.tx.client.salesOrderLine.update({
-            where: { id: ol.id },
-            data: { piecesIssued: ol.piecesIssued + pieces },
-          });
-        } else {
-          await this.tx.client.salesOrderLine.update({
-            where: { id: ol.id },
-            data: { setsIssued: ol.setsIssued + line.sets! },
-          });
-        }
+        await this.orders.setIssued(
+          ol.id,
+          ol.unit === 'PIECES'
+            ? { piecesIssued: ol.piecesIssued + pieces }
+            : { setsIssued: ol.setsIssued + line.sets! },
+        );
       }
-      const freshLines = await this.tx.client.salesOrderLine.findMany({
-        where: { salesOrderId: dto.salesOrderId },
-      });
+      const freshLines = await this.orders.findLines(dto.salesOrderId);
       const status = OrdersService.computeStatus(freshLines);
-      await this.tx.client.salesOrder.update({ where: { id: dto.salesOrderId }, data: { status } });
+      await this.orders.setStatus(dto.salesOrderId, status);
 
       await this.audit.record({
         action: 'finished.issue',
@@ -330,10 +291,7 @@ export class FinishedIssueService {
           lines: sortedItemIds.length,
         },
       });
-      const full = await this.tx.client.document.findUniqueOrThrow({
-        where: { id: doc.id },
-        include: INCLUDE,
-      });
+      const full = await this.finishedIssues.getDetail(doc.id);
       return { ...full, docNo: docNoOf(full) };
     });
   }
@@ -363,26 +321,14 @@ export class FinishedIssueService {
 
     return this.tx.run(async () => {
       const { number, year } = await this.numbering.next(doc.factoryId, 'REVERSAL');
-      const rev = await this.tx.client.document.create({
-        data: {
-          type: 'REVERSAL',
-          factoryId: doc.factoryId,
-          warehouseId: doc.warehouseId,
-          reversesDocumentId: doc.id,
-          reason,
-          status: 'POSTED',
-          year,
-          number,
-          createdById: userId,
-          postedAt: new Date(),
-          postedById: userId,
-        },
+      const rev = await this.documents.createReversal(doc, {
+        year,
+        number,
+        reason,
+        byUserId: userId,
       });
       await this.stock.reverse({ originalDocumentId: doc.id, reversalDocumentId: rev.id, userId });
-      const after = await this.tx.client.document.update({
-        where: { id },
-        data: { status: 'REVERSED' },
-      });
+      const after = await this.documents.setStatus(id, 'REVERSED');
 
       if (doc.salesOrderId && doc.supplierDeliveryNo) {
         const deltas = JSON.parse(doc.supplierDeliveryNo) as Record<
@@ -390,24 +336,18 @@ export class FinishedIssueService {
           { unit: string; sets?: number; pieces?: number }
         >;
         for (const [orderLineId, delta] of Object.entries(deltas)) {
-          const ol = await this.tx.client.salesOrderLine.findUnique({ where: { id: orderLineId } });
+          const ol = await this.orders.findLine(orderLineId);
           if (!ol) continue;
-          await this.tx.client.salesOrderLine.update({
-            where: { id: orderLineId },
-            data:
-              delta.unit === 'PIECES'
-                ? { piecesIssued: Math.max(0, ol.piecesIssued - (delta.pieces ?? 0)) }
-                : { setsIssued: Math.max(0, ol.setsIssued - (delta.sets ?? 0)) },
-          });
+          await this.orders.setIssued(
+            orderLineId,
+            delta.unit === 'PIECES'
+              ? { piecesIssued: Math.max(0, ol.piecesIssued - (delta.pieces ?? 0)) }
+              : { setsIssued: Math.max(0, ol.setsIssued - (delta.sets ?? 0)) },
+          );
         }
-        const freshLines = await this.tx.client.salesOrderLine.findMany({
-          where: { salesOrderId: doc.salesOrderId },
-        });
+        const freshLines = await this.orders.findLines(doc.salesOrderId);
         const status = OrdersService.computeStatus(freshLines);
-        await this.tx.client.salesOrder.update({
-          where: { id: doc.salesOrderId },
-          data: { status },
-        });
+        await this.orders.setStatus(doc.salesOrderId, status);
       }
 
       await this.audit.record({
@@ -429,17 +369,9 @@ export class FinishedIssueService {
       warehouseId: doc.warehouseId ?? undefined,
     });
     const settings = await this.settings.getAll();
-    const printer = await this.tx.client.user.findUnique({
-      where: { id: this.ctx.requireUserId() },
-      select: { fullNameAr: true },
-    });
+    const printedBy = await this.users.findArabicName(this.ctx.requireUserId());
 
-    const siblings = await this.tx.client.document.findMany({
-      where: { type: 'FINISHED_ISSUE', salesOrderId: doc.salesOrderId },
-      select: { id: true },
-      orderBy: { createdAt: 'asc' },
-    });
-    const batchIndex = siblings.findIndex((s) => s.id === id);
+    const batchIndex = (await this.finishedIssues.findIdsOfOrder(doc.salesOrderId)).indexOf(id);
     const batch = BATCH_ORDINALS[batchIndex] ?? `الدفعة رقم ${batchIndex + 1}`;
 
     const deltas = doc.supplierDeliveryNo
@@ -457,9 +389,7 @@ export class FinishedIssueService {
     const sets =
       thisSets > 0 ? `${thisSets} طقم` : thisPieces > 0 ? `${thisPieces} قطعة` : undefined;
 
-    const orderLines = Object.keys(deltas).length
-      ? await this.tx.client.salesOrderLine.findMany({ where: { id: { in: Object.keys(deltas) } } })
-      : [];
+    const orderLines = await this.orders.findLinesByIds(Object.keys(deltas));
     const remainingParts = orderLines.map((ol) =>
       ol.unit === 'SETS'
         ? `${Math.max(0, (ol.qtySets ?? 0) - ol.setsIssued)} طقم`
@@ -494,7 +424,7 @@ export class FinishedIssueService {
         legalNameAr: settings['company.legalNameAr'],
         addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
       },
-      printedBy: printer?.fullNameAr ?? '',
+      printedBy: printedBy ?? '',
       printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
       copies: parseCopies(settings['print.copies.ISSUE']),
       sizes,

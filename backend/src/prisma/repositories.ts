@@ -6,14 +6,18 @@ import { CategoryRepository } from '../modules/catalog/category.repository';
 import { ColorRepository } from '../modules/catalog/color.repository';
 import { CostLayerRepository } from '../modules/stock/cost-layer.repository';
 import { CurrencyRepository } from '../modules/settings/currency.repository';
+import { CustomerFabricOrderRepository } from '../modules/fabric/customer-fabric-order.repository';
 import { DelegationRepository } from '../modules/rbac/delegation.repository';
 import { DesignRepository } from '../modules/designs/design.repository';
 import { DocSequenceRepository } from '../modules/documents/numbering/doc-sequence.repository';
 import { DocumentLineRepository } from '../modules/documents/document-line.repository';
 import { DocumentRepository } from '../modules/documents/document.repository';
 import { FactoryRepository } from '../modules/structure/factory.repository';
+import { FinishedIssueRepository } from '../modules/finished/finished-issue.repository';
+import { FinishedReceiptRepository } from '../modules/finished/finished-receipt.repository';
 import { HealthRepository } from '../health/health.repository';
 import { ImportJobRepository } from '../modules/imports/import-job.repository';
+import { InvoiceRepository } from '../modules/sales/invoice.repository';
 import { ItemBaseRepository } from '../modules/catalog/item-base.repository';
 import { ItemRepository } from '../modules/catalog/item.repository';
 import { LocationRepository } from '../modules/structure/location.repository';
@@ -23,10 +27,13 @@ import { OpeningBalanceRepository } from '../modules/stock/opening-balance/openi
 import { OverrideRepository } from '../modules/rbac/override.repository';
 import { PartyRepository } from '../modules/parties/party.repository';
 import { PermissionRepository } from '../modules/rbac/permission.repository';
+import { PriceListRepository } from '../modules/sales/price-list.repository';
 import { ReceiptRepository } from '../modules/receipts/receipt.repository';
 import { ReclassificationRepository } from '../modules/stock/reclassification/reclassification.repository';
 import { RoleRepository } from '../modules/rbac/role.repository';
 import { RollRepository } from '../modules/stock/roll.repository';
+import { SalesOrderRepository } from '../modules/sales/sales-order.repository';
+import { SeriesRepository } from '../modules/finished/series.repository';
 import { SessionRepository } from '../modules/auth/session.repository';
 import { SettingRepository } from '../modules/settings/setting.repository';
 import { StockIntegrityRepository } from '../modules/stock/stock-integrity.repository';
@@ -47,14 +54,18 @@ export const REPOSITORIES = [
   ColorRepository,
   CostLayerRepository,
   CurrencyRepository,
+  CustomerFabricOrderRepository,
   DelegationRepository,
   DesignRepository,
   DocSequenceRepository,
   DocumentLineRepository,
   DocumentRepository,
   FactoryRepository,
+  FinishedIssueRepository,
+  FinishedReceiptRepository,
   HealthRepository,
   ImportJobRepository,
+  InvoiceRepository,
   ItemBaseRepository,
   ItemRepository,
   LocationRepository,
@@ -64,10 +75,13 @@ export const REPOSITORIES = [
   OverrideRepository,
   PartyRepository,
   PermissionRepository,
+  PriceListRepository,
   ReceiptRepository,
   ReclassificationRepository,
   RoleRepository,
   RollRepository,
+  SalesOrderRepository,
+  SeriesRepository,
   SessionRepository,
   SettingRepository,
   StockIntegrityRepository,

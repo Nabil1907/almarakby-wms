@@ -11,14 +11,9 @@ import { formatGlobalDocNo } from '../documents/numbering/global-numbering.servi
 import { parseCopies } from '../documents/print-copies';
 import { AccessService } from '../rbac/access.service';
 import { SettingsService } from '../settings/settings.service';
-
-const INCLUDE = {
-  customer: true,
-  salesOrder: true,
-  issueDocument: { include: { factory: true } },
-  signedBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  lines: { include: { item: { include: { base: true, color: true } } } },
-} as const;
+import { InvoiceRepository } from './invoice.repository';
+import { AttachmentRepository } from '../documents/attachment.repository';
+import { UserRepository } from '../users/user.repository';
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png'];
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -32,6 +27,9 @@ export class DeliveryNoteService {
 
   constructor(
     private readonly tx: TransactionManager,
+    private readonly invoices: InvoiceRepository,
+    private readonly attachments: AttachmentRepository,
+    private readonly users: UserRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -40,10 +38,7 @@ export class DeliveryNoteService {
   ) {}
 
   private async load(invoiceId: string) {
-    const inv = await this.tx.client.salesInvoice.findUnique({
-      where: { id: invoiceId },
-      include: INCLUDE,
-    });
+    const inv = await this.invoices.findForDeliveryNote(invoiceId);
     if (!inv) throw notFound('الفاتورة غير موجودة', 'Invoice not found');
     if (inv.status !== 'POSTED')
       throw badRequest(
@@ -66,16 +61,13 @@ export class DeliveryNoteService {
       after: { pdf: true },
     });
     const settings = await this.settings.getAll();
-    const printer = await this.tx.client.user.findUnique({
-      where: { id: this.ctx.requireUserId() },
-      select: { fullNameAr: true },
-    });
+    const printedBy = await this.users.findArabicName(this.ctx.requireUserId());
     return this.documentPdf.renderDeliveryNote({
       company: {
         legalNameAr: settings['company.legalNameAr'],
         addressAr: inv.issueDocument.factory!.addressAr ?? inv.issueDocument.factory!.nameAr,
       },
-      printedBy: printer?.fullNameAr ?? '',
+      printedBy: printedBy ?? '',
       printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
       copies: parseCopies(settings['print.copies.DELIVERY_NOTE']),
       doc: {
@@ -107,10 +99,7 @@ export class DeliveryNoteService {
         'The delivery note is already signed',
       );
     return this.tx.run(async () => {
-      const after = await this.tx.client.salesInvoice.update({
-        where: { id: invoiceId },
-        data: { deliveryNoteSignedAt: new Date(), deliveryNoteSignedById: userId },
-      });
+      const after = await this.invoices.markDeliveryNoteSigned(invoiceId, userId);
       await this.audit.record({
         action: 'delivery_note.sign',
         entityType: 'SalesInvoice',
@@ -147,21 +136,16 @@ export class DeliveryNoteService {
     const key = `${randomUUID()}-${file.originalname}`.replace(/[^\w.-]/g, '_');
     await writeFile(join(this.uploadsDir, key), file.buffer);
     return this.tx.run(async () => {
-      const attachment = await this.tx.client.attachment.create({
-        data: {
-          entityType: 'SalesInvoice',
-          entityId: invoiceId,
-          storageKey: key,
-          fileName: file.originalname,
-          mimeType: file.mimetype,
-          sizeBytes: file.size,
-          uploadedById: userId,
-        },
+      const attachment = await this.attachments.create({
+        entityType: 'SalesInvoice',
+        entityId: invoiceId,
+        storageKey: key,
+        fileName: file.originalname,
+        mimeType: file.mimetype,
+        sizeBytes: file.size,
+        uploadedById: userId,
       });
-      await this.tx.client.salesInvoice.update({
-        where: { id: invoiceId },
-        data: { deliveryNotePhotoAttachmentId: attachment.id },
-      });
+      await this.invoices.setDeliveryNotePhoto(invoiceId, attachment.id);
       await this.audit.record({
         action: 'delivery_note.photo',
         entityType: 'SalesInvoice',

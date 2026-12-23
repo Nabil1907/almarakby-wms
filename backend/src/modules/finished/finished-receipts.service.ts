@@ -14,20 +14,13 @@ import { SettingsService } from '../settings/settings.service';
 import { StockEngine } from '../stock/stock.engine';
 import { docNoOf } from '../stock/stock-view';
 import type { CreateFinishedReceiptDto, FinishedReceiptListQuery } from './finished-receipts.dto';
-
-const INCLUDE = {
-  factory: true,
-  warehouse: true,
-  series: { include: { factory: true } },
-  createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  lines: {
-    include: {
-      item: {
-        include: { base: { include: { category: true } }, parentItem: { include: { base: true } } },
-      },
-    },
-  },
-} as const;
+import { FinishedReceiptRepository } from './finished-receipt.repository';
+import { DocumentRepository } from '../documents/document.repository';
+import { DocumentLineRepository } from '../documents/document-line.repository';
+import { ItemRepository } from '../catalog/item.repository';
+import { WarehouseRepository } from '../structure/warehouse.repository';
+import { UserRepository } from '../users/user.repository';
+import { SeriesRepository } from './series.repository';
 
 /** إذن استلام بضاعة: finished goods received from production, against a cutting series. No
  *  confirm step — the custodian signs alone on paper, so create() posts directly. */
@@ -35,6 +28,13 @@ const INCLUDE = {
 export class FinishedReceiptsService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly finishedReceipts: FinishedReceiptRepository,
+    private readonly seriesRows: SeriesRepository,
+    private readonly documents: DocumentRepository,
+    private readonly docLines: DocumentLineRepository,
+    private readonly items: ItemRepository,
+    private readonly warehouses: WarehouseRepository,
+    private readonly users: UserRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -50,21 +50,7 @@ export class FinishedReceiptsService {
       q.factoryId ? { factoryId: q.factoryId } : undefined,
     );
     const page = Number(q.page ?? 1);
-    const where = {
-      type: 'FINISHED_RECEIPT' as const,
-      ...(q.factoryId ? { factoryId: q.factoryId } : {}),
-      ...(q.seriesId ? { seriesId: q.seriesId } : {}),
-    };
-    const [items, total] = await Promise.all([
-      this.tx.client.document.findMany({
-        where,
-        include: INCLUDE,
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * 50,
-        take: 50,
-      }),
-      this.tx.client.document.count({ where }),
-    ]);
+    const { items, total } = await this.finishedReceipts.findPage(q, page);
     return { items: items.map((d) => ({ ...d, docNo: docNoOf(d) })), total, page, pageSize: 50 };
   }
 
@@ -78,9 +64,8 @@ export class FinishedReceiptsService {
   }
 
   private async load(id: string) {
-    const doc = await this.tx.client.document.findUnique({ where: { id }, include: INCLUDE });
-    if (!doc || doc.type !== 'FINISHED_RECEIPT')
-      throw notFound('المستند غير موجود', 'Document not found');
+    const doc = await this.finishedReceipts.findDetail(id);
+    if (!doc) throw notFound('المستند غير موجود', 'Document not found');
     return doc;
   }
 
@@ -98,7 +83,7 @@ export class FinishedReceiptsService {
         'At least one line is required',
       );
 
-    const series = await this.tx.client.series.findUnique({ where: { id: dto.seriesId } });
+    const series = await this.seriesRows.findById(dto.seriesId);
     if (!series || series.factoryId !== dto.factoryId)
       throw badRequest(
         'SERIES_NOT_FOUND',
@@ -109,10 +94,7 @@ export class FinishedReceiptsService {
     if (series.isClosed)
       throw badRequest('SERIES_CLOSED', 'السري مقفول', undefined, 'This series is closed');
 
-    const items = await this.tx.client.item.findMany({
-      where: { id: { in: dto.lines.map((l) => l.itemId) } },
-      include: { base: { include: { category: true } } },
-    });
+    const items = await this.items.findByIdsWithCategory(dto.lines.map((l) => l.itemId));
     const itemById = new Map(items.map((i) => [i.id, i]));
     for (const line of dto.lines) {
       const item = itemById.get(line.itemId);
@@ -136,27 +118,27 @@ export class FinishedReceiptsService {
 
     return this.tx.run(async () => {
       const { number, year } = await this.numbering.next(dto.factoryId, 'FINISHED_RECEIPT');
-      const doc = await this.tx.client.document.create({
-        data: {
+      const doc = await this.documents.createPosted(
+        {
           type: 'FINISHED_RECEIPT',
           factoryId: dto.factoryId,
           warehouseId: dto.warehouseId,
           seriesId: dto.seriesId,
           year,
           number,
-          status: 'POSTED',
           paperSerialNo: dto.paperSerialNo ?? null,
           notes: dto.notes ?? null,
-          createdById: userId,
-          postedAt: new Date(),
-          postedById: userId,
         },
-      });
+        userId,
+      );
       for (let i = 0; i < sorted.length; i++) {
         const row = sorted[i];
         const qty = new Decimal(row.qty);
-        const line = await this.tx.client.documentLine.create({
-          data: { documentId: doc.id, lineNo: i + 1, itemId: row.itemId, qtyActual: row.qty },
+        const line = await this.docLines.create({
+          documentId: doc.id,
+          lineNo: i + 1,
+          itemId: row.itemId,
+          qtyActual: row.qty,
         });
         await this.stock.receiveQty({
           documentId: doc.id,
@@ -175,10 +157,7 @@ export class FinishedReceiptsService {
         before: null,
         after: { docNo: `${year}/${number}`, seriesId: dto.seriesId, lines: sorted.length },
       });
-      const full = await this.tx.client.document.findUniqueOrThrow({
-        where: { id: doc.id },
-        include: INCLUDE,
-      });
+      const full = await this.finishedReceipts.getDetail(doc.id);
       return { ...full, docNo: docNoOf(full) };
     });
   }
@@ -200,26 +179,14 @@ export class FinishedReceiptsService {
       );
     return this.tx.run(async () => {
       const { number, year } = await this.numbering.next(doc.factoryId, 'REVERSAL');
-      const rev = await this.tx.client.document.create({
-        data: {
-          type: 'REVERSAL',
-          factoryId: doc.factoryId,
-          warehouseId: doc.warehouseId,
-          reversesDocumentId: doc.id,
-          reason,
-          status: 'POSTED',
-          year,
-          number,
-          createdById: userId,
-          postedAt: new Date(),
-          postedById: userId,
-        },
+      const rev = await this.documents.createReversal(doc, {
+        year,
+        number,
+        reason,
+        byUserId: userId,
       });
       await this.stock.reverse({ originalDocumentId: doc.id, reversalDocumentId: rev.id, userId });
-      const after = await this.tx.client.document.update({
-        where: { id },
-        data: { status: 'REVERSED' },
-      });
+      const after = await this.documents.setStatus(id, 'REVERSED');
       await this.audit.record({
         action: 'receipts.reverse',
         entityType: 'Document',
@@ -239,16 +206,8 @@ export class FinishedReceiptsService {
       warehouseId: doc.warehouseId ?? undefined,
     });
     const settings = await this.settings.getAll();
-    const printer = await this.tx.client.user.findUnique({
-      where: { id: this.ctx.requireUserId() },
-      select: { fullNameAr: true },
-    });
-    const source =
-      (
-        await this.tx.client.warehouse.findFirst({
-          where: { factoryId: doc.factoryId, kind: 'WIP' },
-        })
-      )?.nameAr ?? '';
+    const printedBy = await this.users.findArabicName(this.ctx.requireUserId());
+    const source = (await this.warehouses.findWipOfFactory(doc.factoryId))?.nameAr ?? '';
 
     const byParent = new Map<string, typeof doc.lines>();
     for (const l of doc.lines) {
@@ -277,7 +236,7 @@ export class FinishedReceiptsService {
         legalNameAr: settings['company.legalNameAr'],
         addressAr: doc.factory.addressAr ?? doc.factory.nameAr,
       },
-      printedBy: printer?.fullNameAr ?? '',
+      printedBy: printedBy ?? '',
       printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
       copies: parseCopies(settings['print.copies.FINISHED_RECEIPT']),
       sizes,

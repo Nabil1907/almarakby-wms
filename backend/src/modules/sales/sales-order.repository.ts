@@ -1,0 +1,128 @@
+import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import { BaseRepository } from '../../prisma/base.repository';
+
+const detailInclude = {
+  customer: true,
+  createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
+  lines: { include: { item: { include: { base: true } } }, orderBy: { lineNo: 'asc' as const } },
+  issues: true,
+  invoices: true,
+};
+
+export interface SalesOrderLineData {
+  itemId: string;
+  unit: 'SETS' | 'PIECES';
+  qtySets: number | null;
+  qtyPiecesBySize?: Record<string, number>;
+  note: string | null;
+}
+
+@Injectable()
+export class SalesOrderRepository extends BaseRepository {
+  async findPage(f: { customerId?: string; status?: string }, page: number) {
+    const where: Prisma.SalesOrderWhereInput = {
+      ...(f.customerId ? { customerId: f.customerId } : {}),
+      ...(f.status ? { status: f.status } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.db.salesOrder.findMany({
+        where,
+        include: detailInclude,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * 50,
+        take: 50,
+      }),
+      this.db.salesOrder.count({ where }),
+    ]);
+    return { items, total };
+  }
+
+  findDetail(id: string) {
+    return this.db.salesOrder.findUnique({ where: { id }, include: detailInclude });
+  }
+
+  getDetail(id: string) {
+    return this.db.salesOrder.findUniqueOrThrow({ where: { id }, include: detailInclude });
+  }
+
+  findWithLines(id: string) {
+    return this.db.salesOrder.findUnique({ where: { id }, include: { lines: true } });
+  }
+
+  createOpen(data: {
+    year: number;
+    number: number;
+    customerId: string;
+    notes: string | null;
+    createdById: string;
+  }) {
+    return this.db.salesOrder.create({ data: { ...data, status: 'OPEN' } });
+  }
+
+  async updateHeader(
+    id: string,
+    data: { customerId: string; notes: string | null },
+  ): Promise<void> {
+    await this.db.salesOrder.update({ where: { id }, data });
+  }
+
+  setStatus(id: string, status: string) {
+    return this.db.salesOrder.update({ where: { id }, data: { status } });
+  }
+
+  close(id: string, notes: string) {
+    return this.db.salesOrder.update({ where: { id }, data: { status: 'CLOSED', notes } });
+  }
+
+  // ── lines ──
+
+  /** Numbered from 1 in the order given. */
+  async addLines(salesOrderId: string, lines: SalesOrderLineData[]): Promise<void> {
+    await this.db.salesOrderLine.createMany({
+      data: lines.map((l, i) => ({ ...l, salesOrderId, lineNo: i + 1 })),
+    });
+  }
+
+  async saveLine(salesOrderId: string, lineNo: number, line: SalesOrderLineData): Promise<void> {
+    await this.db.salesOrderLine.upsert({
+      where: { salesOrderId_lineNo: { salesOrderId, lineNo } },
+      update: line,
+      create: { ...line, salesOrderId, lineNo },
+    });
+  }
+
+  async deleteLinesExcept(salesOrderId: string, itemIds: string[]): Promise<void> {
+    await this.db.salesOrderLine.deleteMany({
+      where: { salesOrderId, itemId: { notIn: itemIds } },
+    });
+  }
+
+  findLines(salesOrderId: string) {
+    return this.db.salesOrderLine.findMany({ where: { salesOrderId } });
+  }
+
+  async findLinesByIds(ids: string[]) {
+    return ids.length ? this.db.salesOrderLine.findMany({ where: { id: { in: ids } } }) : [];
+  }
+
+  findLine(id: string) {
+    return this.db.salesOrderLine.findUnique({ where: { id } });
+  }
+
+  async setIssued(
+    lineId: string,
+    issued: { setsIssued: number } | { piecesIssued: number },
+  ): Promise<void> {
+    await this.db.salesOrderLine.update({ where: { id: lineId }, data: issued });
+  }
+
+  /** How many sets the order asks for; lines counted in pieces add nothing. */
+  async sumOrderedSets(salesOrderId: string): Promise<number> {
+    const r = await this.db.salesOrderLine.aggregate({
+      where: { salesOrderId, unit: 'SETS' },
+      _sum: { qtySets: true },
+    });
+    return r._sum.qtySets ?? 0;
+  }
+}

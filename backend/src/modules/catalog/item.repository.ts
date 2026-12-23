@@ -256,4 +256,21 @@ export class ItemRepository extends BaseRepository {
     });
     return item?.design?.metersPerKg;
   }
+
+  // ── finished goods ──
+
+  findByIdsWithCategory(ids: string[]) {
+    return this.db.item.findMany({
+      where: { id: { in: ids } },
+      include: { base: { include: { category: true } } },
+    });
+  }
+
+  /** The size SKUs of these style-colors. */
+  findSizesOf(parentItemIds: string[]) {
+    return this.db.item.findMany({
+      where: { parentItemId: { in: parentItemIds } },
+      include: { base: { include: { category: true } } },
+    });
+  }
 }

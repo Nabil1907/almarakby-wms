@@ -43,4 +43,14 @@ export class BalanceRepository extends BaseRepository {
       include: { ownerCustomer: { select: { id: true, nameAr: true, nameEn: true } } },
     });
   }
+
+  /** Quantity on hand per item in one warehouse; an item with no balance row is absent. */
+  async sumOnHandByItem(itemIds: string[], warehouseId: string): Promise<Map<string, number>> {
+    const rows = await this.db.stockBalance.groupBy({
+      by: ['itemId'],
+      where: { itemId: { in: itemIds }, warehouseId },
+      _sum: { qty: true },
+    });
+    return new Map(rows.map((b) => [b.itemId, Number(b._sum.qty ?? 0)]));
+  }
 }

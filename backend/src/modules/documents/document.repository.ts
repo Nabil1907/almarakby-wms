@@ -70,4 +70,23 @@ export class DocumentRepository extends BaseRepository {
       },
     });
   }
+
+  /** A document that posts the moment it is created: no draft, no confirm step. */
+  createPosted(
+    data: Omit<
+      Prisma.DocumentUncheckedCreateInput,
+      'status' | 'createdById' | 'postedAt' | 'postedById'
+    >,
+    byUserId: string,
+  ) {
+    return this.db.document.create({
+      data: {
+        ...data,
+        status: 'POSTED',
+        createdById: byUserId,
+        postedAt: new Date(),
+        postedById: byUserId,
+      },
+    });
+  }
 }

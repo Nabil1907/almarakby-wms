@@ -49,4 +49,14 @@ export class FactoryRepository extends BaseRepository {
       orderBy: { code: 'asc' },
     });
   }
+
+  /** Holds the factory row until the caller's transaction ends: series numbers are taken one at a time. */
+  async lockById(id: string) {
+    await this.db.$executeRaw`SELECT 1 FROM factories WHERE id = ${id}::uuid FOR UPDATE`;
+    return this.db.factory.findUniqueOrThrow({ where: { id } });
+  }
+
+  async setSeriesNextNo(id: string, seriesNextNo: number): Promise<void> {
+    await this.db.factory.update({ where: { id }, data: { seriesNextNo } });
+  }
 }

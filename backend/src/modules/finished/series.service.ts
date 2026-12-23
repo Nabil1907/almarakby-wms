@@ -14,6 +14,10 @@ import type {
   SeriesListQuery,
   SetSeriesPlanDto,
 } from './series.dto';
+import { SeriesRepository } from './series.repository';
+import { FactoryRepository } from '../structure/factory.repository';
+import { CustomerFabricOrderRepository } from '../fabric/customer-fabric-order.repository';
+import { UserRepository } from '../users/user.repository';
 
 const VARIANCE_REASONS = [
   'STILL_IN_PRODUCTION',
@@ -30,6 +34,10 @@ const VARIANCE_REASONS = [
 export class SeriesService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly seriesRows: SeriesRepository,
+    private readonly factories: FactoryRepository,
+    private readonly fabricOrders: CustomerFabricOrderRepository,
+    private readonly users: UserRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -42,18 +50,9 @@ export class SeriesService {
       'series.reconcile',
       q.factoryId ? { factoryId: q.factoryId } : undefined,
     );
-    const where = {
-      ...(q.factoryId ? { factoryId: q.factoryId } : {}),
-      ...(q.status === 'open'
-        ? { isClosed: false }
-        : q.status === 'closed'
-          ? { isClosed: true }
-          : {}),
-    };
-    const rows = await this.tx.client.series.findMany({
-      where,
-      include: { factory: true, customer: true },
-      orderBy: { createdAt: 'desc' },
+    const rows = await this.seriesRows.findList({
+      factoryId: q.factoryId,
+      isClosed: q.status === 'open' ? false : q.status === 'closed' ? true : undefined,
     });
     const withNo = rows.map((s) => ({
       ...s,
@@ -70,18 +69,12 @@ export class SeriesService {
     const userId = this.ctx.requireUserId();
     await this.access.require('series.manage', { factoryId: dto.factoryId });
     return this.tx.run(async () => {
-      await this.tx.client
-        .$executeRaw`SELECT 1 FROM factories WHERE id = ${dto.factoryId}::uuid FOR UPDATE`;
-      const factory = await this.tx.client.factory.findUniqueOrThrow({
-        where: { id: dto.factoryId },
-      });
+      const factory = await this.factories.lockById(dto.factoryId);
 
       let no: number;
       let customerId = dto.customerId ?? null;
       if (dto.customerFabricOrderId) {
-        const order = await this.tx.client.customerFabricOrder.findUnique({
-          where: { id: dto.customerFabricOrderId },
-        });
+        const order = await this.fabricOrders.findById(dto.customerFabricOrderId);
         if (!order || order.factoryId !== dto.factoryId)
           throw badRequest(
             'ORDER_NOT_FOUND',
@@ -90,46 +83,28 @@ export class SeriesService {
             'Order not found in this factory',
           );
         customerId = order.customerId;
-        const alreadyCut = await this.tx.client.series.findFirst({
-          where: { customerFabricOrderId: dto.customerFabricOrderId },
-        });
+        const alreadyCut = await this.seriesRows.findFirstOfFabricOrder(dto.customerFabricOrderId);
         if (!alreadyCut) {
           // First cut: reuse the order's own number (Sprint 6, section 2) — no fresh number taken.
           no = order.number;
         } else {
           no = factory.seriesNextNo;
-          await this.tx.client.factory.update({
-            where: { id: dto.factoryId },
-            data: { seriesNextNo: no + 1 },
-          });
+          await this.factories.setSeriesNextNo(dto.factoryId, no + 1);
         }
       } else {
         no = factory.seriesNextNo;
-        await this.tx.client.factory.update({
-          where: { id: dto.factoryId },
-          data: { seriesNextNo: no + 1 },
-        });
+        await this.factories.setSeriesNextNo(dto.factoryId, no + 1);
       }
 
-      const series = await this.tx.client.series.create({
-        data: {
-          factoryId: dto.factoryId,
-          no,
-          customerId,
-          customerFabricOrderId: dto.customerFabricOrderId ?? null,
-          notes: dto.notes ?? null,
-          createdById: userId,
-        },
+      const series = await this.seriesRows.create({
+        factoryId: dto.factoryId,
+        no,
+        customerId,
+        customerFabricOrderId: dto.customerFabricOrderId ?? null,
+        notes: dto.notes ?? null,
+        createdById: userId,
       });
-      if (dto.plan?.length) {
-        await this.tx.client.seriesPlanLine.createMany({
-          data: dto.plan.map((p) => ({
-            seriesId: series.id,
-            itemId: p.itemId,
-            plannedQty: p.plannedQty,
-          })),
-        });
-      }
+      if (dto.plan?.length) await this.seriesRows.replacePlan(series.id, dto.plan);
       await this.audit.record({
         action: 'series.manage',
         entityType: 'Series',
@@ -148,11 +123,7 @@ export class SeriesService {
     if (series.isClosed)
       throw badRequest('SERIES_CLOSED', 'السري مقفول', undefined, 'This series is closed');
     return this.tx.run(async () => {
-      await this.tx.client.seriesPlanLine.deleteMany({ where: { seriesId: id } });
-      if (dto.plan.length)
-        await this.tx.client.seriesPlanLine.createMany({
-          data: dto.plan.map((p) => ({ seriesId: id, itemId: p.itemId, plannedQty: p.plannedQty })),
-        });
+      await this.seriesRows.replacePlan(id, dto.plan);
       await this.audit.record({
         action: 'series.manage',
         entityType: 'Series',
@@ -166,18 +137,13 @@ export class SeriesService {
   }
 
   private async load(id: string) {
-    const series = await this.tx.client.series.findUnique({
-      where: { id },
-      include: { factory: true, customer: true },
-    });
+    const series = await this.seriesRows.findWithParties(id);
     if (!series) throw notFound('السري غير موجود', 'Series not found');
     return series;
   }
 
   /** One row per size SKU seen either in the plan or in a finished-goods receipt against this series. */
-  async reconciliation(
-    seriesId: string,
-  ): Promise<
+  async reconciliation(seriesId: string): Promise<
     {
       itemId: string;
       planned: number;
@@ -187,11 +153,9 @@ export class SeriesService {
     }[]
   > {
     const [plan, lines, variances] = await Promise.all([
-      this.tx.client.seriesPlanLine.findMany({ where: { seriesId } }),
-      this.tx.client.documentLine.findMany({
-        where: { document: { type: 'FINISHED_RECEIPT', seriesId, status: 'POSTED' } },
-      }),
-      this.tx.client.seriesVariance.findMany({ where: { seriesId } }),
+      this.seriesRows.findPlan(seriesId),
+      this.seriesRows.findFinishedReceiptLines(seriesId),
+      this.seriesRows.findVariances(seriesId),
     ]);
     const itemIds = new Set<string>([
       ...plan.map((p) => p.itemId),
@@ -239,15 +203,13 @@ export class SeriesService {
     if (series.isClosed)
       throw badRequest('SERIES_CLOSED', 'السري مقفول', undefined, 'This series is closed');
     return this.tx.run(async () => {
-      const row = await this.tx.client.seriesVariance.create({
-        data: {
-          seriesId: id,
-          itemId: dto.itemId,
-          reason: dto.reason,
-          qty: dto.qty,
-          note: dto.note ?? null,
-          createdById: userId,
-        },
+      const row = await this.seriesRows.createVariance({
+        seriesId: id,
+        itemId: dto.itemId,
+        reason: dto.reason,
+        qty: dto.qty,
+        note: dto.note ?? null,
+        createdById: userId,
       });
       await this.audit.record({
         action: 'series.reconcile',
@@ -269,22 +231,9 @@ export class SeriesService {
     { itemId: string; issued: string; returned: string; consumed: string; outstanding: string }[]
   > {
     const [issues, returns, consumed] = await Promise.all([
-      this.tx.client.documentLine.findMany({
-        where: {
-          document: {
-            type: 'FABRIC_ISSUE',
-            seriesId,
-            fabricIssueKind: 'TO_CUTTING',
-            status: 'POSTED',
-          },
-        },
-        include: { rolls: true },
-      }),
-      this.tx.client.documentLine.findMany({
-        where: { document: { type: 'CUTTING_RETURN', seriesId, status: 'POSTED' } },
-        include: { rolls: true },
-      }),
-      this.tx.client.seriesVariance.findMany({ where: { seriesId, reason: 'FABRIC_CONSUMED' } }),
+      this.seriesRows.findFabricIssueLines(seriesId),
+      this.seriesRows.findCuttingReturnLines(seriesId),
+      this.seriesRows.findVariances(seriesId, 'FABRIC_CONSUMED'),
     ]);
     const lineQty = (l: { qtyActual: unknown; rolls: { actualLength: unknown }[] }) =>
       l.rolls.length > 0
@@ -333,9 +282,7 @@ export class SeriesService {
         { items: unexplainedItems.map((r) => r.itemId) },
         'There are still unexplained differences',
       );
-    const variances = await this.tx.client.seriesVariance.findMany({
-      where: { seriesId: id, reason: 'STILL_IN_PRODUCTION' },
-    });
+    const variances = await this.seriesRows.findVariances(id, 'STILL_IN_PRODUCTION');
     if (variances.length > 0)
       throw badRequest(
         'STILL_IN_PRODUCTION',
@@ -353,10 +300,7 @@ export class SeriesService {
         'There is still fabric on the cutting floor, neither returned nor written off',
       );
     return this.tx.run(async () => {
-      const after = await this.tx.client.series.update({
-        where: { id },
-        data: { isClosed: true, closedAt: new Date(), closedById: userId },
-      });
+      const after = await this.seriesRows.close(id, userId);
       await this.audit.record({
         action: 'series.reconcile',
         entityType: 'Series',
@@ -375,41 +319,13 @@ export class SeriesService {
    *  there's no ambiguity, so the planned breakdown is shown against it; with more than one fabric
    *  color the per-size cells are honestly left blank rather than guessed (README#Assumptions). */
   async pdf(id: string): Promise<Buffer> {
-    const series = await this.tx.client.series.findUnique({
-      where: { id },
-      include: { factory: true, customer: true, closedBy: { select: { fullNameAr: true } } },
-    });
+    const series = await this.seriesRows.findForPrint(id);
     if (!series) throw notFound('السري غير موجود', 'Series not found');
     await this.access.require('series.reconcile', { factoryId: series.factoryId });
 
     const [planLines, fabricLines] = await Promise.all([
-      this.tx.client.seriesPlanLine.findMany({
-        where: { seriesId: id },
-        include: {
-          item: { include: { parentItem: { include: { base: { include: { category: true } } } } } },
-        },
-      }),
-      this.tx.client.documentLine.findMany({
-        where: {
-          document: {
-            type: 'FABRIC_ISSUE',
-            seriesId: id,
-            fabricIssueKind: 'TO_CUTTING',
-            status: 'POSTED',
-          },
-        },
-        include: {
-          item: {
-            include: {
-              base: { include: { category: true } },
-              color: true,
-              customer: true,
-              design: true,
-            },
-          },
-          rolls: true,
-        },
-      }),
+      this.seriesRows.findPlanWithModel(id),
+      this.seriesRows.findFabricIssueLinesWithItem(id),
     ]);
 
     const planBySize: Record<string, number> = {};
@@ -449,10 +365,7 @@ export class SeriesService {
       };
     });
 
-    const printer = await this.tx.client.user.findUnique({
-      where: { id: this.ctx.requireUserId() },
-      select: { fullNameAr: true },
-    });
+    const printedBy = await this.users.findArabicName(this.ctx.requireUserId());
     const settings = await this.settings.getAll();
     const displayNo = formatSeriesNo(series.factory.seriesPrefix, series.no);
     return this.documentPdf.renderSeriesCard({
@@ -460,7 +373,7 @@ export class SeriesService {
         legalNameAr: settings['company.legalNameAr'],
         addressAr: series.factory.addressAr ?? series.factory.nameAr,
       },
-      printedBy: printer?.fullNameAr ?? '',
+      printedBy: printedBy ?? '',
       printedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
       sizes,
       doc: {
