@@ -8,7 +8,7 @@ import { en } from '../i18n/en';
 import { S } from '../i18n';
 import { ApiError, setAccessToken } from './api';
 import { authStore } from './auth-store';
-import { applyLang, getLang } from './lang';
+import { applyLang, getLang, joinList } from './lang';
 import { pickName, useName } from './name';
 import { notifyError, notifyOk } from './notify';
 
@@ -58,6 +58,12 @@ describe('pickName', () => {
 });
 
 describe('direction and language', () => {
+  it('lists use the comma of the language', () => {
+    expect(joinList(['أ', 'ب'])).toBe('أ، ب');
+    act(() => applyLang('en'));
+    expect(joinList(['A', 'B'])).toBe('A, B');
+  });
+
   it('switches <html dir> and lang, and Mantine direction, without a reload', () => {
     function Dir() {
       return <span data-testid="d">{useDirection().dir}</span>;

@@ -38,6 +38,7 @@ import { notifyOk } from '../lib/notify';
 import { usePermission } from '../lib/permissions';
 import { useStatusMap } from '../lib/statuses';
 import { itemKind, useRefName } from '../lib/stock';
+import { joinList } from '../lib/lang';
 
 const t = S.cyc;
 const c = S.cyc.count;
@@ -159,7 +160,7 @@ function CountDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     mutationFn: ({ run }: { run: () => Promise<unknown>; ok: string }) => run(),
     onSuccess: async (r, { ok }) => {
       const skipped = (r as { skippedRolls?: string[] } | undefined)?.skippedRolls ?? [];
-      notifyOk(skipped.length ? c.skipped(skipped.join('، ')) : ok);
+      notifyOk(skipped.length ? c.skipped(joinList(skipped)) : ok);
       await refresh();
     },
   });

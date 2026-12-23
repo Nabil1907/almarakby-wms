@@ -8,6 +8,7 @@ import { useName } from '../lib/name';
 import { useScopes } from '../lib/permissions';
 import { useApprovalRules, useMyTasks, type MyTask } from '../lib/receipts';
 import { taskKey, taskRoute, taskTitle } from '../lib/tasks';
+import { joinList } from '../lib/lang';
 
 const t = S.ds;
 
@@ -15,7 +16,7 @@ const t = S.ds;
 function rulesText(docTypes: string[]) {
   const types: Record<string, string> = t.approvalRules.types;
   const list = docTypes.map((d) => types[d]).filter(Boolean);
-  return list.length > 0 ? t.approvalRules.needs(list.join('، ')) : t.approvalRules.none;
+  return list.length > 0 ? t.approvalRules.needs(joinList(list)) : t.approvalRules.none;
 }
 
 /** Every module's "waiting for you" item in one list — receipts, transfers, and any other

@@ -31,6 +31,7 @@ import {
   type ReceiptRow,
 } from '../lib/receipts';
 import { fetchBlob, itemKind, openBlob } from '../lib/stock';
+import { joinList } from '../lib/lang';
 
 const m = () => S.ds.m;
 
@@ -95,7 +96,7 @@ export function ReceiptsRoute() {
         }
       />
       <FilterToolbar
-        searchPlaceholder={`${m().supplier}، ${m().invoice}`}
+        searchPlaceholder={joinList([m().supplier, m().invoice])}
         filters={[
           {
             key: 'warehouseId',

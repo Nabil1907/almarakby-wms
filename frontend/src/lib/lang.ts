@@ -44,7 +44,8 @@ export function applyLang(next: Lang): void {
 /** The language switch: apply immediately, then save it on the user (PATCH /me) when signed in. */
 export async function changeLanguage(next: Lang, signedIn: boolean): Promise<void> {
   applyLang(next);
-  if (signedIn) await api('/me', { method: 'PATCH', json: { preferredLanguage: next } }).catch(() => undefined);
+  if (signedIn)
+    await api('/me', { method: 'PATCH', json: { preferredLanguage: next } }).catch(() => undefined);
 }
 
 export function useLang(): Lang {
@@ -59,3 +60,6 @@ export function useLang(): Lang {
 }
 
 export const useDir = () => dirOf(useLang());
+
+/** Names one after the other, with the comma of the UI language. */
+export const joinList = (names: string[]) => names.join(getLang() === 'ar' ? '، ' : ', ');

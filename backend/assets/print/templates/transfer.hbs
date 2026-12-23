@@ -43,7 +43,7 @@
     {{/each}}
   </tbody>
   <tfoot><tr>
-    <td colspan="6" class="label">إجمالي القماش</td>
+    <td colspan="6" class="label">{{#if fabricUnits}}الإجمالي{{else}}إجمالي القماش{{/if}}</td>
     <td class="num">{{#if fabricUnits}}{{#each fabricUnits.totals}}<div dir="rtl">{{#if qty}}{{fmt qty}}{{else}}—{{/if}}{{#if unit}} {{unit}}{{/if}}</div>{{/each}}{{else}}{{fmt (sum fabricLines "totalMeters")}}{{/if}}</td>
     <td class="num">{{sumLen fabricLines "rolls"}}</td>
     <td></td>

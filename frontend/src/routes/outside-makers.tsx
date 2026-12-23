@@ -17,6 +17,7 @@ import { MD_KEY, type Party } from '../lib/master-data';
 import { initNames, nameBody, namesOk, useItemName, useName, type NamePair } from '../lib/name';
 import { notifyOk } from '../lib/notify';
 import { IssueDrawer } from './fabric-issues';
+import { joinList } from '../lib/lang';
 
 const t = S.fab;
 const m = S.fab.m;
@@ -82,7 +83,7 @@ function MakerDrawer({ maker, onClose }: { maker: Party; onClose: () => void }) 
     {
       id: 'items',
       header: m.items,
-      cell: (r) => [...new Set(r.lines.map((l) => itemName(l.item)))].join('، '),
+      cell: (r) => joinList([...new Set(r.lines.map((l) => itemName(l.item)))]),
     },
     {
       id: 'total',

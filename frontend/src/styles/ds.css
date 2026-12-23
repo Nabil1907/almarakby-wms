@@ -1167,6 +1167,22 @@
   }
 }
 @media (max-width: 600px) {
+  /* The bar has to fit the screen: the date and the sync word are the least needed in it. */
+  .ds-topbar {
+    gap: 8px;
+  }
+  .ds-topbar .today,
+  .ds-topbar .ds-sync {
+    display: none;
+  }
+  .ds-topbar .ds-scan {
+    flex: 1;
+    min-width: 0;
+  }
+  .ds-topbar .ds-langsw button {
+    padding-inline: 7px;
+    font-size: 0.85rem;
+  }
   .ds-drawer,
   .ds-drawer.wide {
     width: 100vw;

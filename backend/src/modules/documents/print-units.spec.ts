@@ -68,4 +68,11 @@ describe('units on the fabric papers', () => {
       expect(html).not.toMatch(/>22( |<)/);
     });
   });
+
+  it('a transfer totals as fabric only when it is all in metres', async () => {
+    await PAPERS.transfer([line(10, M)]);
+    expect(html).toContain('إجمالي القماش');
+    await PAPERS.transfer([line(100, { code: 'PC', nameAr: 'قطعة', nameEn: 'Piece' })]);
+    expect(html).not.toContain('إجمالي القماش');
+  });
 });
