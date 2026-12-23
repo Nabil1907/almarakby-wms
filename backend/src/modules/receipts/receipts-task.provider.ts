@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionManager } from '../../prisma/transaction-manager';
 import { PermissionService } from '../rbac/permission.service';
 import { docNoOf } from '../stock/stock-view';
 import type { TaskItem, TaskProvider } from '../tasks/task.types';
+import { ReceiptRepository } from './receipt.repository';
 
 /** Receipts waiting for a user: confirm, returned to me, shortage to decide. */
 @Injectable()
 export class ReceiptsTaskProvider implements TaskProvider {
   constructor(
-    private readonly tx: TransactionManager,
+    private readonly receipts: ReceiptRepository,
     private readonly perms: PermissionService,
   ) {}
 
@@ -24,29 +24,11 @@ export class ReceiptsTaskProvider implements TaskProvider {
 
     const [toConfirm, returned, shortages] = await Promise.all([
       confirmFactories === 'ALL' || confirmFactories.size > 0
-        ? this.tx.client.document.findMany({
-            where: {
-              type: 'RECEIPT',
-              status: 'PENDING_CONFIRM',
-              createdById: { not: userId },
-              ...(confirmFactories === 'ALL' ? {} : { factoryId: { in: [...confirmFactories] } }),
-            },
-            include: { factory: true },
-          })
+        ? this.receipts.findAwaitingConfirm(confirmFactories, userId)
         : [],
-      this.tx.client.document.findMany({
-        where: { type: 'RECEIPT', status: 'RETURNED', createdById: userId },
-        include: { factory: true },
-      }),
+      this.receipts.findReturnedTo(userId),
       shortageFactories === 'ALL' || shortageFactories.size > 0
-        ? this.tx.client.document.findMany({
-            where: {
-              type: 'RECEIPT',
-              status: 'SHORTAGE_PENDING',
-              ...(shortageFactories === 'ALL' ? {} : { factoryId: { in: [...shortageFactories] } }),
-            },
-            include: { factory: true },
-          })
+        ? this.receipts.findAwaitingShortageDecision(shortageFactories)
         : [],
     ]);
 

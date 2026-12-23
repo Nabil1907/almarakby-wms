@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionManager } from '../../prisma/transaction-manager';
 import type { PermissionKey } from '../../common/permissions';
 import { PermissionService } from '../rbac/permission.service';
 import { docNoOf } from '../stock/stock-view';
 import type { TaskItem, TaskProvider } from '../tasks/task.types';
+import { ApprovalRepository } from './approval.repository';
 
 const DOC_TYPE_LABELS: Record<string, { ar: string; en: string }> = {
   TRANSFER: { ar: 'تحويل', en: 'Transfer' },
@@ -29,16 +29,12 @@ const DOC_TYPE_LABELS: Record<string, { ar: string; en: string }> = {
 @Injectable()
 export class ApprovalTaskProvider implements TaskProvider {
   constructor(
-    private readonly tx: TransactionManager,
+    private readonly approvals: ApprovalRepository,
     private readonly perms: PermissionService,
   ) {}
 
   async tasksFor(userId: string): Promise<TaskItem[]> {
-    const pending = await this.tx.client.approval.findMany({
-      where: { decision: 'PENDING', document: { createdById: { not: userId } } },
-      include: { document: { include: { factory: true } }, rule: true },
-      orderBy: { createdAt: 'asc' },
-    });
+    const pending = await this.approvals.findPendingNotCreatedBy(userId);
     if (pending.length === 0) return [];
 
     const snap = await this.perms.snapshot(userId);

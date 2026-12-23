@@ -3,9 +3,9 @@ import type { Approval, DocumentType } from '@prisma/client';
 import { badRequest, conflict, notFound } from '../../common/errors';
 import type { PermissionKey } from '../../common/permissions';
 import { RequestContext } from '../../common/request-context';
-import { TransactionManager } from '../../prisma/transaction-manager';
 import { AccessService } from '../rbac/access.service';
 import { PermissionService } from '../rbac/permission.service';
+import { ApprovalRepository } from './approval.repository';
 
 export interface RequestApprovalInput {
   documentId: string;
@@ -31,7 +31,8 @@ export class ApprovalService {
   constructor(
     private readonly access: AccessService,
     private readonly ctx: RequestContext,
-    private readonly tx: TransactionManager,
+
+    private readonly approvals: ApprovalRepository,
     private readonly perms: PermissionService,
   ) {}
 
@@ -41,20 +42,12 @@ export class ApprovalService {
    * has nothing to wait for.
    */
   async request(input: RequestApprovalInput): Promise<Approval | null> {
-    const rules = await this.tx.client.approvalRule.findMany({
-      where: {
-        docType: input.docType,
-        isActive: true,
-        OR: [{ factoryId: input.factoryId }, { factoryId: null }],
-      },
-    });
+    const rules = await this.approvals.findActiveRules(input.docType, input.factoryId);
     if (rules.length === 0) return null;
     const rule =
       rules.find((r) => r.factoryId === input.factoryId) ?? rules.find((r) => r.factoryId === null);
     if (!rule) return null;
-    return this.tx.client.approval.create({
-      data: { documentId: input.documentId, ruleId: rule.id },
-    });
+    return this.approvals.createPending(input.documentId, rule.id);
   }
 
   /**
@@ -63,10 +56,7 @@ export class ApprovalService {
    */
   async decide(input: DecideApprovalInput): Promise<Approval> {
     const userId = this.ctx.requireUserId();
-    const approval = await this.tx.client.approval.findUnique({
-      where: { id: input.approvalId },
-      include: { rule: true, document: true },
-    });
+    const approval = await this.approvals.findWithDocument(input.approvalId);
     if (!approval) throw notFound('طلب الاعتماد غير موجود', 'Approval not found');
     if (approval.decision !== 'PENDING')
       throw conflict(
@@ -86,25 +76,17 @@ export class ApprovalService {
       factoryId: approval.document.factoryId,
       warehouseId: approval.document.warehouseId ?? undefined,
     });
-    return this.tx.client.approval.update({
-      where: { id: approval.id },
-      data: {
-        decision: input.decision,
-        decidedById: userId,
-        decidedAt: new Date(),
-        viaDelegation: this.ctx.viaDelegation,
-        reason: input.reason ?? null,
-      },
+    return this.approvals.saveDecision(approval.id, {
+      decision: input.decision,
+      decidedById: userId,
+      viaDelegation: this.ctx.viaDelegation,
+      reason: input.reason ?? null,
     });
   }
 
   /** Every PENDING approval the user may decide (holds the rule's permission in the document's scope). */
   async listPendingFor(userId: string): Promise<Approval[]> {
-    const pending = await this.tx.client.approval.findMany({
-      where: { decision: 'PENDING' },
-      include: { rule: true, document: true },
-      orderBy: { createdAt: 'asc' },
-    });
+    const pending = await this.approvals.findAllPending();
     const snap = await this.perms.snapshot(userId);
     const out: Approval[] = [];
     for (const a of pending) {

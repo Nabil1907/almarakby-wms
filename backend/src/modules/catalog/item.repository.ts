@@ -247,4 +247,13 @@ export class ItemRepository extends BaseRepository {
       include: { ...itemInclude, design: { select: { metersPerKg: true } } },
     });
   }
+
+  /** The meters-per-kg factor of the item's design: a roll received by weight needs it. */
+  async findMetersPerKg(id: string) {
+    const item = await this.db.item.findUnique({
+      where: { id },
+      select: { design: { select: { metersPerKg: true } } },
+    });
+    return item?.design?.metersPerKg;
+  }
 }

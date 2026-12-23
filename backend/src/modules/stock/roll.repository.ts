@@ -22,6 +22,13 @@ export interface RollFilter {
   dir?: 'asc' | 'desc';
 }
 
+const labelInclude = {
+  warehouse: true,
+  item: { include: { base: { include: { stockUnit: true } } } },
+} as const;
+
+export type RollForLabel = Prisma.RollGetPayload<{ include: typeof labelInclude }>;
+
 @Injectable()
 export class RollRepository extends BaseRepository {
   /** The next `n` roll codes (`T-000123`), from a database sequence. */
@@ -215,5 +222,14 @@ export class RollRepository extends BaseRepository {
       this.db.roll.count({ where }),
     ]);
     return { rows, total };
+  }
+
+  findForLabels(which: { ids: string[] } | { receiptDocumentId: string }) {
+    return this.db.roll.findMany({
+      where:
+        'ids' in which ? { id: { in: which.ids } } : { receiptDocumentId: which.receiptDocumentId },
+      include: labelInclude,
+      orderBy: { code: 'asc' },
+    });
   }
 }

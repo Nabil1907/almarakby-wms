@@ -258,4 +258,15 @@ export class UserRepository extends BaseRepository {
     });
     return rows.map((u) => u.id);
   }
+
+  async findActiveIds(): Promise<string[]> {
+    const rows = await this.db.user.findMany({ where: { isActive: true }, select: { id: true } });
+    return rows.map((u) => u.id);
+  }
+
+  /** The name printed at the foot of a document. */
+  async findArabicName(id: string): Promise<string | null> {
+    const u = await this.db.user.findUnique({ where: { id }, select: { fullNameAr: true } });
+    return u?.fullNameAr ?? null;
+  }
 }

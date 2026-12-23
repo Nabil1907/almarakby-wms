@@ -11,4 +11,12 @@ export class AttachmentRepository extends BaseRepository {
   create(data: Prisma.AttachmentUncheckedCreateInput) {
     return this.db.attachment.create({ data });
   }
+
+  /** Newest first. */
+  findOfEntity(entityType: string, entityId: string) {
+    return this.db.attachment.findMany({
+      where: { entityType, entityId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
 }

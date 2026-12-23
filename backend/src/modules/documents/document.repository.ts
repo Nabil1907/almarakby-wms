@@ -13,8 +13,11 @@ export class DocumentRepository extends BaseRepository {
   }
 
   /** Holds the document until the caller's transaction ends, so it is posted or changed only once. */
-  async lockById(id: string): Promise<void> {
-    await this.db.$queryRaw`SELECT id FROM documents WHERE id = ${id}::uuid FOR UPDATE`;
+  async lockById(id: string): Promise<{ id: string; status: string } | undefined> {
+    const rows = await this.db.$queryRaw<
+      { id: string; status: string }[]
+    >`SELECT id, status FROM documents WHERE id = ${id}::uuid FOR UPDATE`;
+    return rows[0];
   }
 
   /** A temporary negative number: a draft gets its real one when it is posted. */
@@ -39,6 +42,32 @@ export class DocumentRepository extends BaseRepository {
     return this.db.document.update({
       where: { id },
       data: { status: 'POSTED', postedAt: at, postedById: byUserId },
+    });
+  }
+
+  getById(id: string) {
+    return this.db.document.findUniqueOrThrow({ where: { id } });
+  }
+
+  /** The posted REVERSAL document that undoes `original` in the ledger. */
+  createReversal(
+    original: { id: string; factoryId: string; warehouseId: string | null },
+    r: { year: number; number: number; reason: string; byUserId: string },
+  ) {
+    return this.db.document.create({
+      data: {
+        type: 'REVERSAL',
+        factoryId: original.factoryId,
+        warehouseId: original.warehouseId,
+        reversesDocumentId: original.id,
+        reason: r.reason,
+        status: 'POSTED',
+        year: r.year,
+        number: r.number,
+        createdById: r.byUserId,
+        postedAt: new Date(),
+        postedById: r.byUserId,
+      },
     });
   }
 }
