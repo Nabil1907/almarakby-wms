@@ -7,15 +7,27 @@ import { DataTable, type Col } from '../../../components/data-table';
 import { Ltr } from '../../../components/doc-no';
 import { FilterToolbar, useUrlFilters } from '../../../components/filter-toolbar';
 import { Field, SelectField, TextField } from '../../../components/form-fields';
-import { ItemLocationsEditor, MinLevelsEditor, useItemDetail } from '../../../components/item-editors';
+import {
+  ItemLocationsEditor,
+  MinLevelsEditor,
+  useItemDetail,
+} from '../../../components/item-editors';
 import { ItemCell, Swatch } from '../../../components/item-cell';
+import { DrawerPending } from '../../../components/load-error';
 import { PageHeader } from '../../../components/page-header';
 import { SideDrawer } from '../../../components/side-drawer';
 import { StatusChip } from '../../../components/status-chip';
 import { S } from '../../../i18n';
 import { api } from '../../../lib/api';
 import { formatNumber } from '../../../lib/format';
-import { MD_KEY, useCategories, useUnits, usePaged, type BaseDetail, type BaseRow } from '../../../lib/master-data';
+import {
+  MD_KEY,
+  useCategories,
+  useUnits,
+  usePaged,
+  type BaseDetail,
+  type BaseRow,
+} from '../../../lib/master-data';
 import { NameFields } from '../../../components/name-fields';
 import { initNames, nameBody, namesOk, useName, type NamePair } from '../../../lib/name';
 import { notifyOk } from '../../../lib/notify';
@@ -29,7 +41,7 @@ export function AdminItemsRoute() {
   const f = useUrlFilters();
   const name = useName();
   const { data: cats } = useCategories('all');
-  const { data, isLoading } = usePaged<BaseRow>('bases', '/item-bases', {
+  const { data, isLoading, error } = usePaged<BaseRow>('bases', '/item-bases', {
     q: f.get('q'),
     categoryId: f.get('categoryId'),
     active: f.get('active') || 'true',
@@ -37,27 +49,89 @@ export function AdminItemsRoute() {
   const [open, setOpen] = useState<string | 'new' | null>(null);
   const canManage = usePermission('items.manage');
   const cols: Col<BaseRow>[] = [
-    { id: 'code', header: t.code, sortValue: (b) => b.code, cell: (b) => <b><Ltr>{b.code}</Ltr></b> },
-    { id: 'name', header: t.name, sortValue: (b) => name(b), cell: (b) => <ItemCell name={name(b)} hex="#8a93a3" kind="fabric" /> },
-    { id: 'cat', header: ti.category, sortValue: (b) => name(b.category), cell: (b) => name(b.category) },
-    { id: 'n', header: ti.variantsCount, num: true, sortValue: (b) => b._count?.items ?? 0, cell: (b) => formatNumber(b._count?.items ?? 0) },
-    { id: 'u', header: ti.stockUnit, cell: (b) => (Number(b.purchaseFactor) !== 1 ? ti.conversion(name(b.purchaseUnit), formatNumber(b.purchaseFactor), name(b.stockUnit)) : name(b.stockUnit)) },
-    { id: 's', header: t.active, cell: (b) => (b.isActive ? null : <StatusChip tone="muted" label={t.inactive} />) },
+    {
+      id: 'code',
+      header: t.code,
+      sortValue: (b) => b.code,
+      cell: (b) => (
+        <b>
+          <Ltr>{b.code}</Ltr>
+        </b>
+      ),
+    },
+    {
+      id: 'name',
+      header: t.name,
+      sortValue: (b) => name(b),
+      cell: (b) => <ItemCell name={name(b)} hex="#8a93a3" kind="fabric" />,
+    },
+    {
+      id: 'cat',
+      header: ti.category,
+      sortValue: (b) => name(b.category),
+      cell: (b) => name(b.category),
+    },
+    {
+      id: 'n',
+      header: ti.variantsCount,
+      num: true,
+      sortValue: (b) => b._count?.items ?? 0,
+      cell: (b) => formatNumber(b._count?.items ?? 0),
+    },
+    {
+      id: 'u',
+      header: ti.stockUnit,
+      cell: (b) =>
+        Number(b.purchaseFactor) !== 1
+          ? ti.conversion(name(b.purchaseUnit), formatNumber(b.purchaseFactor), name(b.stockUnit))
+          : name(b.stockUnit),
+    },
+    {
+      id: 's',
+      header: t.active,
+      cell: (b) => (b.isActive ? null : <StatusChip tone="muted" label={t.inactive} />),
+    },
   ];
   return (
     <>
       <PageHeader
         title={S.ds.admin.items[0]}
         subtitle={S.ds.admin.items[1]}
-        actions={canManage ? <button className="ds-btn primary" onClick={() => setOpen('new')}>{ti.newBase}</button> : undefined}
+        actions={
+          canManage ? (
+            <button className="ds-btn primary" onClick={() => setOpen('new')}>
+              {ti.newBase}
+            </button>
+          ) : undefined
+        }
       />
       <FilterToolbar
         filters={[
-          { key: 'categoryId', label: ti.category, allLabel: ti.all, options: (cats ?? []).map((c) => ({ value: c.id, label: name(c) })) },
-          { key: 'active', label: t.active, allLabel: S.ds.all, options: [{ value: 'true', label: t.active }, { value: 'false', label: t.inactive }] },
+          {
+            key: 'categoryId',
+            label: ti.category,
+            allLabel: ti.all,
+            options: (cats ?? []).map((c) => ({ value: c.id, label: name(c) })),
+          },
+          {
+            key: 'active',
+            label: t.active,
+            allLabel: S.ds.all,
+            options: [
+              { value: 'true', label: t.active },
+              { value: 'false', label: t.inactive },
+            ],
+          },
         ]}
       />
-      <DataTable columns={cols} rows={data?.items ?? []} rowKey={(b) => b.id} loading={isLoading} onOpen={(b) => setOpen(b.id)} />
+      <DataTable
+        columns={cols}
+        rows={data?.items ?? []}
+        rowKey={(b) => b.id}
+        loading={isLoading}
+        error={error}
+        onOpen={(b) => setOpen(b.id)}
+      />
       {open && <BaseDrawer id={open} onClose={() => setOpen(null)} />}
     </>
   );
@@ -65,8 +139,12 @@ export function AdminItemsRoute() {
 
 function BaseDrawer({ id, onClose }: { id: string | 'new'; onClose: () => void }) {
   const isNew = id === 'new';
-  const { data: detail } = useQuery({ queryKey: ['md', 'base', id], queryFn: () => api<BaseDetail>(`/item-bases/${id}`), enabled: !isNew });
-  if (!isNew && !detail) return <SideDrawer open wide onClose={onClose} title={t.loading}><div className="ds-skel" style={{ height: 200 }} /></SideDrawer>;
+  const { data: detail, error } = useQuery({
+    queryKey: ['md', 'base', id],
+    queryFn: () => api<BaseDetail>(`/item-bases/${id}`),
+    enabled: !isNew,
+  });
+  if (!isNew && !detail) return <DrawerPending onClose={onClose} error={error} />;
   return <BaseForm key={detail?.id ?? 'new'} base={detail} onClose={onClose} />;
 }
 
@@ -89,15 +167,28 @@ function BaseForm({ base, onClose }: { base?: BaseDetail; onClose: () => void })
   const locked = !!base?.locked;
   const unitName = (uid: string) => name(units?.find((u) => u.id === uid));
   const same = stockUnitId && stockUnitId === purchaseUnitId;
-  const factorValid = /^\d+(\.\d{1,3})?$/.test(factor) && new Decimal(factor).gt(0) && (!same || new Decimal(factor).eq(1));
+  const factorValid =
+    /^\d+(\.\d{1,3})?$/.test(factor) &&
+    new Decimal(factor).gt(0) &&
+    (!same || new Decimal(factor).eq(1));
   const done = async () => {
     await qc.invalidateQueries({ queryKey: MD_KEY });
     notifyOk(t.saved);
   };
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...nameBody(names), categoryId, origin, spec, stockUnitId, purchaseUnitId, purchaseFactor: factor };
-      return base ? api(`/item-bases/${base.id}`, { method: 'PATCH', json: body }) : api('/item-bases', { method: 'POST', json: { code, ...body } });
+      const body = {
+        ...nameBody(names),
+        categoryId,
+        origin,
+        spec,
+        stockUnitId,
+        purchaseUnitId,
+        purchaseFactor: factor,
+      };
+      return base
+        ? api(`/item-bases/${base.id}`, { method: 'PATCH', json: body })
+        : api('/item-bases', { method: 'POST', json: { code, ...body } });
     },
     onSuccess: async () => {
       await done();
@@ -105,13 +196,20 @@ function BaseForm({ base, onClose }: { base?: BaseDetail; onClose: () => void })
     },
   });
   const toggle = useMutation({
-    mutationFn: () => api(`/item-bases/${base!.id}/${base!.isActive ? 'deactivate' : 'activate'}`, { method: 'POST' }),
+    mutationFn: () =>
+      api(`/item-bases/${base!.id}/${base!.isActive ? 'deactivate' : 'activate'}`, {
+        method: 'POST',
+      }),
     onSuccess: async () => {
       await done();
       onClose();
     },
   });
-  const lockedHint = locked ? <><IconLock size={14} aria-hidden /> {t.lockedHint}</> : undefined;
+  const lockedHint = locked ? (
+    <>
+      <IconLock size={14} aria-hidden /> {t.lockedHint}
+    </>
+  ) : undefined;
   const unitOpts = (units ?? []).map((u) => ({ value: u.id, label: name(u) }));
   return (
     <SideDrawer
@@ -125,11 +223,28 @@ function BaseForm({ base, onClose }: { base?: BaseDetail; onClose: () => void })
         canManage && (
           <>
             {base && (
-              <button type="button" className="ds-btn ghost" onClick={() => (base.isActive ? setConfirm(true) : toggle.mutate())}>
+              <button
+                type="button"
+                className="ds-btn ghost"
+                onClick={() => (base.isActive ? setConfirm(true) : toggle.mutate())}
+              >
                 {base.isActive ? t.deactivate : t.activate}
               </button>
             )}
-            <button type="button" className="ds-btn primary" disabled={save.isPending || !namesOk(names) || !categoryId || !stockUnitId || !purchaseUnitId || !factorValid || (!base && code.length < 2)} onClick={() => save.mutate()}>
+            <button
+              type="button"
+              className="ds-btn primary"
+              disabled={
+                save.isPending ||
+                !namesOk(names) ||
+                !categoryId ||
+                !stockUnitId ||
+                !purchaseUnitId ||
+                !factorValid ||
+                (!base && code.length < 2)
+              }
+              onClick={() => save.mutate()}
+            >
               {t.save}
             </button>
           </>
@@ -138,16 +253,60 @@ function BaseForm({ base, onClose }: { base?: BaseDetail; onClose: () => void })
     >
       <NameFields value={names} onChange={setNames} />
       <div className="ds-two">
-        {base ? <TextField label={t.code} value={base.code} ltr disabled onChange={() => undefined} /> : <TextField label={t.code} value={code} ltr maxLength={3} hint="TW" onChange={(v) => setCode(v.toUpperCase())} />}
-        <SelectField label={ti.category} value={categoryId} placeholder="" disabled={locked} hint={lockedHint} options={(cats ?? []).map((c) => ({ value: c.id, label: name(c) }))} onChange={setCategoryId} />
+        {base ? (
+          <TextField label={t.code} value={base.code} ltr disabled onChange={() => undefined} />
+        ) : (
+          <TextField
+            label={t.code}
+            value={code}
+            ltr
+            maxLength={3}
+            hint="TW"
+            onChange={(v) => setCode(v.toUpperCase())}
+          />
+        )}
+        <SelectField
+          label={ti.category}
+          value={categoryId}
+          placeholder=""
+          disabled={locked}
+          hint={lockedHint}
+          options={(cats ?? []).map((c) => ({ value: c.id, label: name(c) }))}
+          onChange={setCategoryId}
+        />
         <TextField label={ti.origin} value={origin} onChange={setOrigin} />
-        <SelectField label={ti.stockUnit} value={stockUnitId} placeholder="" disabled={locked} options={unitOpts} onChange={setStock} />
-        <SelectField label={ti.purchaseUnit} value={purchaseUnitId} placeholder="" disabled={locked} options={unitOpts} onChange={setPurchase} />
-        <TextField label={ti.factor} value={factor} ltr disabled={locked} inputMode="decimal" onChange={setFactor} />
+        <SelectField
+          label={ti.stockUnit}
+          value={stockUnitId}
+          placeholder=""
+          disabled={locked}
+          options={unitOpts}
+          onChange={setStock}
+        />
+        <SelectField
+          label={ti.purchaseUnit}
+          value={purchaseUnitId}
+          placeholder=""
+          disabled={locked}
+          options={unitOpts}
+          onChange={setPurchase}
+        />
+        <TextField
+          label={ti.factor}
+          value={factor}
+          ltr
+          disabled={locked}
+          inputMode="decimal"
+          onChange={setFactor}
+        />
         <TextField label={ti.spec} value={spec} onChange={setSpec} />
       </div>
       {stockUnitId && purchaseUnitId && factorValid && (
-        <p aria-live="polite" data-conversion><b>{ti.conversion(unitName(purchaseUnitId), formatNumber(factor), unitName(stockUnitId))}</b></p>
+        <p aria-live="polite" data-conversion>
+          <b>
+            {ti.conversion(unitName(purchaseUnitId), formatNumber(factor), unitName(stockUnitId))}
+          </b>
+        </p>
       )}
       {same && !factorValid && <p className="ds-warnline">{S.md.items.factor}: 1</p>}
 
@@ -155,19 +314,40 @@ function BaseForm({ base, onClose }: { base?: BaseDetail; onClose: () => void })
         <div className="ds-dsec">
           <div className="ds-sech">
             <h3>{ti.variants}</h3>
-            {canManage && <button type="button" className="ds-btn sm" onClick={() => setSelected('new')}>{ti.newVariant}</button>}
+            {canManage && (
+              <button type="button" className="ds-btn sm" onClick={() => setSelected('new')}>
+                {ti.newVariant}
+              </button>
+            )}
           </div>
           {base.items.map((v) => (
-            <button key={v.id} type="button" className="ds-btn ghost" style={{ width: '100%', justifyContent: 'flex-start' }} onClick={() => setSelected(v.id)}>
-              <Swatch hex={v.colorHex ?? '#8a93a3'} kind="fabric" /> <span style={{ marginInline: 8 }}>{name(v)}</span> <Ltr className="ds-muted">{v.code}</Ltr>
+            <button
+              key={v.id}
+              type="button"
+              className="ds-btn ghost"
+              style={{ width: '100%', justifyContent: 'flex-start' }}
+              onClick={() => setSelected(v.id)}
+            >
+              <Swatch hex={v.colorHex ?? '#8a93a3'} kind="fabric" />{' '}
+              <span style={{ marginInline: 8 }}>{name(v)}</span>{' '}
+              <Ltr className="ds-muted">{v.code}</Ltr>
               {!v.isActive && <StatusChip tone="muted" label={t.inactive} />}
             </button>
           ))}
           {selected === 'new' && <NewVariant base={base} onDone={() => setSelected(null)} />}
-          {selected && selected !== 'new' && <VariantPanel key={selected} id={selected} canManage={canManage} />}
+          {selected && selected !== 'new' && (
+            <VariantPanel key={selected} id={selected} canManage={canManage} />
+          )}
         </div>
       )}
-      <ConfirmDialog open={confirm} onClose={() => setConfirm(false)} title={t.deactivate} message={t.structure.confirmDeactivate} confirmLabel={`${t.deactivate} ${name(base)}`} onConfirm={() => toggle.mutate()} />
+      <ConfirmDialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        title={t.deactivate}
+        message={t.structure.confirmDeactivate}
+        confirmLabel={`${t.deactivate} ${name(base)}`}
+        onConfirm={() => toggle.mutate()}
+      />
     </SideDrawer>
   );
 }
@@ -177,7 +357,11 @@ function NewVariant({ base, onDone }: { base: BaseDetail; onDone: () => void }) 
   const [names, setNames] = useState<NamePair>({ nameAr: '', nameEn: '' });
   const [hex, setHex] = useState('#3b4a7a');
   const add = useMutation({
-    mutationFn: () => api(`/item-bases/${base.id}/items`, { method: 'POST', json: { ...nameBody(names, 'variantName'), colorHex: hex } }),
+    mutationFn: () =>
+      api(`/item-bases/${base.id}/items`, {
+        method: 'POST',
+        json: { ...nameBody(names, 'variantName'), colorHex: hex },
+      }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: MD_KEY });
       notifyOk(t.saved);
@@ -188,10 +372,29 @@ function NewVariant({ base, onDone }: { base: BaseDetail; onDone: () => void }) 
     <div className="ds-panel" style={{ marginTop: 10 }}>
       <NameFields value={names} onChange={setNames} />
       <Field label={ti.color}>
-        <input type="color" className="ds-input" value={hex} onChange={(e) => setHex(e.target.value)} aria-label={ti.color} style={{ maxWidth: 90, padding: 4 }} />
+        <input
+          type="color"
+          className="ds-input"
+          value={hex}
+          onChange={(e) => setHex(e.target.value)}
+          aria-label={ti.color}
+          style={{ maxWidth: 90, padding: 4 }}
+        />
       </Field>
-      <p className="ds-muted">{ti.nextCode}: <b><Ltr>{base.nextVariantCode}</Ltr></b></p>
-      <button type="button" className="ds-btn primary" disabled={add.isPending || !namesOk(names)} onClick={() => add.mutate()}>{t.save}</button>
+      <p className="ds-muted">
+        {ti.nextCode}:{' '}
+        <b>
+          <Ltr>{base.nextVariantCode}</Ltr>
+        </b>
+      </p>
+      <button
+        type="button"
+        className="ds-btn primary"
+        disabled={add.isPending || !namesOk(names)}
+        onClick={() => add.mutate()}
+      >
+        {t.save}
+      </button>
     </div>
   );
 }
@@ -203,28 +406,54 @@ function VariantPanel({ id, canManage }: { id: string; canManage: boolean }) {
   const [names, setNames] = useState<NamePair | null>(null);
   const [hex, setHex] = useState<string | null>(null);
   const save = useMutation({
-    mutationFn: () => api(`/items/${id}`, { method: 'PATCH', json: { ...nameBody(names ?? initNames(item), 'variantName'), colorHex: hex ?? item!.colorHex } }),
+    mutationFn: () =>
+      api(`/items/${id}`, {
+        method: 'PATCH',
+        json: {
+          ...nameBody(names ?? initNames(item), 'variantName'),
+          colorHex: hex ?? item!.colorHex,
+        },
+      }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: MD_KEY });
       notifyOk(t.saved);
     },
   });
   const toggle = useMutation({
-    mutationFn: () => api(`/items/${id}/${item!.isActive ? 'deactivate' : 'activate'}`, { method: 'POST' }),
+    mutationFn: () =>
+      api(`/items/${id}/${item!.isActive ? 'deactivate' : 'activate'}`, { method: 'POST' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: MD_KEY }),
   });
   if (!item) return <div className="ds-skel" style={{ height: 80 }} />;
   return (
     <div className="ds-panel" style={{ marginTop: 10 }}>
-      <h3><Ltr>{item.code}</Ltr></h3>
+      <h3>
+        <Ltr>{item.code}</Ltr>
+      </h3>
       {canManage && (
         <div className="ds-row">
           <NameFields value={names ?? initNames(item)} onChange={setNames} />
           <Field label={ti.color}>
-            <input type="color" className="ds-input" value={hex ?? item.colorHex ?? '#8a93a3'} onChange={(e) => setHex(e.target.value)} aria-label={ti.color} style={{ maxWidth: 90, padding: 4 }} />
+            <input
+              type="color"
+              className="ds-input"
+              value={hex ?? item.colorHex ?? '#8a93a3'}
+              onChange={(e) => setHex(e.target.value)}
+              aria-label={ti.color}
+              style={{ maxWidth: 90, padding: 4 }}
+            />
           </Field>
-          <button type="button" className="ds-btn primary" disabled={save.isPending || !namesOk(names ?? initNames(item))} onClick={() => save.mutate()}>{t.save}</button>
-          <button type="button" className="ds-btn ghost" onClick={() => toggle.mutate()}>{item.isActive ? t.deactivate : t.activate}</button>
+          <button
+            type="button"
+            className="ds-btn primary"
+            disabled={save.isPending || !namesOk(names ?? initNames(item))}
+            onClick={() => save.mutate()}
+          >
+            {t.save}
+          </button>
+          <button type="button" className="ds-btn ghost" onClick={() => toggle.mutate()}>
+            {item.isActive ? t.deactivate : t.activate}
+          </button>
         </div>
       )}
       {canMin && <MinLevelsEditor item={item} />}

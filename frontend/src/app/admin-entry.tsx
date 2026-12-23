@@ -12,6 +12,8 @@ const ORDER: [string, string][] = [
   ['items.manage', '/admin/items'],
   ['parties.manage', '/admin/parties'],
   ['settings.manage', '/admin/settings'],
+  ['prices.set', '/admin/prices'],
+  ['price_list.view', '/admin/prices'],
 ];
 
 /** /admin lands on the first screen the user may open, or on the 403 page. */

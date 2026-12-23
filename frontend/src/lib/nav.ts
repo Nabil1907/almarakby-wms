@@ -68,7 +68,13 @@ export const OPS_NAV: NavEntry[] = [
     },
     to: '/approvals',
     icon: IconChecks,
-    perms: ['series.reconcile', 'transfers.approve', 'counts.approve', 'receipts.decide_shortage'],
+    perms: [
+      'series.reconcile',
+      'transfers.approve',
+      'transfers.decide_diff',
+      'counts.approve',
+      'receipts.decide_shortage',
+    ],
   },
   'sep',
   {
@@ -124,7 +130,7 @@ export const OPS_NAV: NavEntry[] = [
     },
     to: '/series',
     icon: IconStack2,
-    perms: ['series.reconcile', 'series.manage'],
+    perms: ['series.view', 'series.reconcile', 'series.manage'],
   },
   {
     key: 'orders',
@@ -133,7 +139,7 @@ export const OPS_NAV: NavEntry[] = [
     },
     to: '/orders',
     icon: IconShirt,
-    perms: ['orders.create'],
+    perms: ['orders.create', 'finished.issue'],
   },
   {
     key: 'invoices',
@@ -142,7 +148,7 @@ export const OPS_NAV: NavEntry[] = [
     },
     to: '/invoices',
     icon: IconReceipt,
-    perms: ['sales.invoice'],
+    perms: ['sales.invoice', 'invoices.view'],
   },
   {
     key: 'outwork',
@@ -320,7 +326,7 @@ export const ADMIN_NAV: NavEntry[] = [
     },
     to: '/admin/prices',
     icon: IconFileInvoice,
-    perms: ['prices.set'],
+    perms: ['prices.set', 'price_list.view'],
   },
 ];
 
@@ -336,6 +342,7 @@ export const ADMIN_ENTRY_PERMS = [
   'stock.opening_balance',
   'stock.opening_balance.post',
   'prices.set',
+  'price_list.view',
 ] as const;
 
 /** Keeps the items the user may see; separators are collapsed so none leads, trails or doubles. */

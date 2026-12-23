@@ -3,7 +3,13 @@ import type { Dict } from './dict';
 /** English UI strings. Same shape as ar.ts (checked by the type). */
 export const en: Dict = {
   appName: 'Almarakby Warehouse System',
-  lang: { ar: 'عربي', en: 'English', label: 'Language', unknownError: 'Something went wrong', listSep: ',' },
+  lang: {
+    ar: 'عربي',
+    en: 'English',
+    label: 'Language',
+    unknownError: 'Something went wrong',
+    listSep: ',',
+  },
   validation: {
     required: 'This field is required',
     arabicRequired: 'The Arabic name must contain Arabic letters',
@@ -75,6 +81,12 @@ export const en: Dict = {
     text: 'You do not have permission for this page. Ask the administrator if you need it.',
     back: 'Back to home',
   },
+  loadError: {
+    title: 'Cannot open this',
+    forbidden: 'You are not allowed to see this. Ask your administrator if you need it.',
+    notFound: 'What you are looking for does not exist.',
+    failed: 'The data could not be loaded. Try again.',
+  },
   health: {
     title: 'System status',
     api: 'Server',
@@ -144,7 +156,8 @@ export const en: Dict = {
     revokeSessions: 'End all sessions',
     managePermissions: 'Manage permissions',
     addRole: 'Add role',
-    deactivateConfirm: 'All of the user’s sessions end immediately and they cannot sign in. Continue?',
+    deactivateConfirm:
+      'All of the user’s sessions end immediately and they cannot sign in. Continue?',
     revokeConfirm: 'The user will be signed out of every device. Continue?',
     removeRoleConfirm: 'This removes the role from the user. Continue?',
     resetHint: 'The user will be asked to change the password at the first sign-in.',
@@ -298,7 +311,8 @@ export const en: Dict = {
       reverse: 'Reverse the document',
       reverseReasonPrompt: 'Give a reason for reversing this document:',
       returnReasonPrompt: 'Give a reason for returning this receipt to the storekeeper:',
-      shortageAcceptPrompt: 'The document will close and the quantity actually received will be recorded as final.',
+      shortageAcceptPrompt:
+        'The document will close and the quantity actually received will be recorded as final.',
       shortageDecided: 'Decision recorded',
       shortageDecisionLabel: 'Shortage decision',
     },
@@ -354,25 +368,67 @@ export const en: Dict = {
       at: 'At the workshop',
     },
     pages: {
-      approvals: ['Approvals and decisions', 'Sales and transfers always need approval, and count and shortage differences need the owner’s decision'],
+      approvals: [
+        'Approvals and decisions',
+        'Sales and transfers always need approval, and count and shortage differences need the owner’s decision',
+      ],
       receipts: ['Receipts', 'All goods that entered the warehouses from suppliers'],
-      receiptNew: ['New receipt', 'Record the written length and the measured length of each roll. A shortage goes straight to the owner'],
-      pricing: ['Receipt pricing', 'Each shipment keeps its own cost. The price is recorded in the invoice currency, and the EGP cost is calculated from the exchange rate of each payment on the day it was paid'],
+      receiptNew: [
+        'New receipt',
+        'Record the written length and the measured length of each roll. A shortage goes straight to the owner',
+      ],
+      pricing: [
+        'Receipt pricing',
+        'Each shipment keeps its own cost. The price is recorded in the invoice currency, and the EGP cost is calculated from the exchange rate of each payment on the day it was paid',
+      ],
       sales: ['Sales', 'Sales orders and the status of each one'],
-      saleNew: ['New sales order', 'Fabric is sold by the whole roll, priced per metre or yard. The order goes to the owner for approval'],
+      saleNew: [
+        'New sales order',
+        'Fabric is sold by the whole roll, priced per metre or yard. The order goes to the owner for approval',
+      ],
       deliveries: ['Delivery orders', 'Approved orders waiting to be delivered'],
-      delivery: ['Deliver a sales order', 'The system suggests rolls from the same lot. Change them if you like; the gate pass is issued after you confirm'],
-      gates: ['Gate passes', 'The exit pass is issued automatically after delivery is confirmed, without prices'],
-      transfers: ['Transfers', 'A transfer needs the owner’s approval, then you send it, and the receiving warehouse confirms what arrived'],
-      transferNew: ['New transfer', 'A transfer needs the owner’s approval, then you send it, and the receiving warehouse confirms what arrived'],
-      transferRecv: ['Receive a transfer', 'Enter what actually arrived; any difference is reviewed and reaches the owner'],
+      delivery: [
+        'Deliver a sales order',
+        'The system suggests rolls from the same lot. Change them if you like; the gate pass is issued after you confirm',
+      ],
+      gates: [
+        'Gate passes',
+        'The exit pass is issued automatically after delivery is confirmed, without prices',
+      ],
+      transfers: [
+        'Transfers',
+        'A transfer needs the owner’s approval, then you send it, and the receiving warehouse confirms what arrived',
+      ],
+      transferNew: [
+        'New transfer',
+        'A transfer needs the owner’s approval, then you send it, and the receiving warehouse confirms what arrived',
+      ],
+      transferRecv: [
+        'Receive a transfer',
+        'Enter what actually arrived; any difference is reviewed and reaches the owner',
+      ],
       counts: ['Counts', 'Pick the warehouse and category, and count by hand'],
-      countNew: ['New count', 'Pick the warehouse and category, and count by hand. You will not see the system balance, on purpose, so the count stays honest'],
-      stock: ['Stock', 'Click any item to see its balance in each warehouse, its rolls and its movements'],
+      countNew: [
+        'New count',
+        'Pick the warehouse and category, and count by hand. You will not see the system balance, on purpose, so the count stays honest',
+      ],
+      stock: [
+        'Stock',
+        'Click any item to see its balance in each warehouse, its rolls and its movements',
+      ],
       rolls: ['Rolls', 'Every roll with its number, lot and length. Search by roll number or lot'],
-      moves: ['Movement log', 'Every movement in and out: who did it, when, and from where to where'],
-      outwork: ['Work at workshops', 'Work that leaves for workshops (embroidery, pressing) and comes back, and how many pieces each workshop holds now'],
-      items: ['Items', 'Each base item has its colours or sizes, and each one has its own code and balance'],
+      moves: [
+        'Movement log',
+        'Every movement in and out: who did it, when, and from where to where',
+      ],
+      outwork: [
+        'Work at workshops',
+        'Work that leaves for workshops (embroidery, pressing) and comes back, and how many pieces each workshop holds now',
+      ],
+      items: [
+        'Items',
+        'Each base item has its colours or sizes, and each one has its own code and balance',
+      ],
       parties: ['Customers and suppliers', 'Selling prices differ by customer type'],
       counts_: 'Counts',
     },
@@ -434,7 +490,8 @@ export const en: Dict = {
       lost: 'Lost',
       sentBack: 'Sent back',
       resolveDiff: 'Resolve difference',
-      rollMissingUnresolved: 'Roll missing — needs a manual decision',
+      waitingDecision: 'Waiting for the owner to decide',
+      inTransitDiff: 'Still in transit',
       decideDiff: 'Difference decision',
       itemsReceivedQty: 'Quantity arrived',
       note: 'Note',
@@ -491,7 +548,8 @@ export const en: Dict = {
       returnedPieces: (n: string) => `${n} pieces returned`,
       companyName: 'Almarakby Company',
       matrixNote: 'Who can do what',
-      adminMock: 'A first version with sample data. It is connected to real data in its own sprint.',
+      adminMock:
+        'A first version with sample data. It is connected to real data in its own sprint.',
       sheetName: 'Name',
       type: 'Type',
       units: 'Unit',
@@ -535,9 +593,17 @@ export const en: Dict = {
     nameArLabel: 'Arabic name',
     nameEnLabel: 'English name',
     kind: 'Warehouse type',
-    kinds: { FABRIC: 'Fabrics', ACCESSORY: 'Accessories and materials', WIP: 'Work in progress', FINISHED: 'Finished goods', SHOWROOM: 'Showroom', CUSTOMER_MATERIAL: 'Customer materials' },
+    kinds: {
+      FABRIC: 'Fabrics',
+      ACCESSORY: 'Accessories and materials',
+      WIP: 'Work in progress',
+      FINISHED: 'Finished goods',
+      SHOWROOM: 'Showroom',
+      CUSTOMER_MATERIAL: 'Customer materials',
+    },
     customerTypes: { WHOLESALE: 'Wholesale', RETAIL: 'Retail', CORPORATE: 'Corporate' },
-    importEnglishNote: 'The templates have columns for the English name (required for items, optional for customers, suppliers and workshops).',
+    importEnglishNote:
+      'The templates have columns for the English name (required for items, optional for customers, suppliers and workshops).',
     factory: 'Factory',
     warehouse: 'Warehouse',
     location: 'Location',
@@ -586,7 +652,13 @@ export const en: Dict = {
       qtyPlaceholder: 'The balance will appear here once stock movements are added',
       editLocations: 'Edit locations',
     },
-    units: { categories: 'Categories', units: 'Units', tracking: 'Tracking', roll: 'Rolls', quantity: 'Quantities' },
+    units: {
+      categories: 'Categories',
+      units: 'Units',
+      tracking: 'Tracking',
+      roll: 'Rolls',
+      quantity: 'Quantities',
+    },
     parties: {
       customers: 'Customers',
       suppliers: 'Suppliers',
@@ -658,13 +730,26 @@ export const en: Dict = {
   },
   stk: {
     pages: {
-      stock: ['Stock and value', 'Click any item to see its balance in each warehouse, its rolls and its movements'],
+      stock: [
+        'Stock and value',
+        'Click any item to see its balance in each warehouse, its rolls and its movements',
+      ],
       rolls: ['Rolls', 'Every roll with its code, lot and length. Search by roll code or lot.'],
       moves: ['Movement log', 'Every stock in and out: who did it, when, and from where to where'],
-      opening: ['Opening balance', 'Load one warehouse’s stock from an Excel file; after review it is approved and posted'],
+      opening: [
+        'Opening balance',
+        'Load one warehouse’s stock from an Excel file; after review it is approved and posted',
+      ],
     },
     nav: { opening: 'Opening balance' },
-    origins: { 'تركيا': 'Turkey', 'الصين': 'China', 'مصر': 'Egypt', 'إيطاليا': 'Italy', 'الهند': 'India', 'كوريا': 'Korea' } as Record<string, string>,
+    origins: {
+      تركيا: 'Turkey',
+      الصين: 'China',
+      مصر: 'Egypt',
+      إيطاليا: 'Italy',
+      الهند: 'India',
+      كوريا: 'Korea',
+    } as Record<string, string>,
     searchStock: 'Name or code',
     searchRolls: 'Roll code, lot or item',
     searchMoves: 'Item or party',
@@ -809,7 +894,8 @@ export const en: Dict = {
       removeRoll: 'Remove roll',
       post: 'Approve and post',
       confirmPostTitle: 'Approve and post the opening balance',
-      confirmPostText: 'The stock goes into the warehouse and the draft can no longer be edited. Corrections are made with a count or a reversal.',
+      confirmPostText:
+        'The stock goes into the warehouse and the draft can no longer be edited. Corrections are made with a count or a reversal.',
       confirmPost: 'Yes, approve and post',
       confirmRemove: 'Yes, remove it',
       posted: 'Posted as',
@@ -832,13 +918,31 @@ export const en: Dict = {
     },
   },
   fin: {
-    nav: { finishedReceipts: 'Finished Goods Receipts', series: 'Series', orders: 'Customer Orders', invoices: 'Invoices', prices: 'Price List' },
+    nav: {
+      finishedReceipts: 'Finished Goods Receipts',
+      series: 'Series',
+      orders: 'Customer Orders',
+      invoices: 'Invoices',
+      prices: 'Price List',
+    },
     pages: {
-      finishedReceipts: ['Finished Goods Receipts', 'Finished goods coming from production, against a cutting series'],
-      series: ['Series', 'Each cutting series and what was received against it; differences must be explained before closing'],
+      finishedReceipts: [
+        'Finished Goods Receipts',
+        'Finished goods coming from production, against a cutting series',
+      ],
+      series: [
+        'Series',
+        'Each cutting series and what was received against it; differences must be explained before closing',
+      ],
       orders: ['Customer Orders', 'The order is the approval itself, no separate approval step'],
-      orderNew: ['New Order', 'Pick the customer and the style-color lines, in sets or an exact size breakdown'],
-      orderIssue: ['Issue Against the Order', 'Pick a number of sets; the system proposes the size breakdown automatically'],
+      orderNew: [
+        'New Order',
+        'Pick the customer and the style-color lines, in sets or an exact size breakdown',
+      ],
+      orderIssue: [
+        'Issue Against the Order',
+        'Pick a number of sets; the system proposes the size breakdown automatically',
+      ],
       invoices: ['Invoices', 'Every issue needs exactly one invoice'],
       prices: ['Price List', 'Each style-color price by customer type, with an effective date'],
     },

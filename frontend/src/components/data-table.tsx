@@ -10,6 +10,7 @@ import {
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { S } from '../i18n';
 import { formatNumber } from '../lib/format';
+import { loadErrorText } from './load-error';
 
 export interface Col<T> {
   id: string;
@@ -34,6 +35,8 @@ export interface DataTableProps<T> {
   totals?: Record<string, ReactNode>;
   short?: boolean;
   empty?: ReactNode;
+  /** The request failed: say why instead of "no results". */
+  error?: unknown;
   /** Initial sort */
   initialSort?: { id: string; desc?: boolean };
 }
@@ -51,6 +54,7 @@ export function DataTable<T>({
   totals,
   short,
   empty,
+  error,
   initialSort,
 }: DataTableProps<T>) {
   const [sorting, setSorting] = useState<SortingState>(
@@ -67,7 +71,9 @@ export function DataTable<T>({
         sortingFn: (a, b, id) => {
           const x = a.getValue(id) as string | number;
           const y = b.getValue(id) as string | number;
-          return typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(String(x), String(y));
+          return typeof x === 'number' && typeof y === 'number'
+            ? x - y
+            : collator.compare(String(x), String(y));
         },
         cell: (ctx) => c.cell(ctx.row.original),
       })),
@@ -98,10 +104,22 @@ export function DataTable<T>({
           ))}
         </tr>
       ));
+    if (error)
+      return (
+        <tr>
+          <td colSpan={columns.length} role="alert" style={{ textAlign: 'center', padding: 24 }}>
+            {loadErrorText(error)}
+          </td>
+        </tr>
+      );
     if (rows.length === 0)
       return (
         <tr>
-          <td colSpan={columns.length} className="ds-muted" style={{ textAlign: 'center', padding: 24 }}>
+          <td
+            colSpan={columns.length}
+            className="ds-muted"
+            style={{ textAlign: 'center', padding: 24 }}
+          >
             {empty ?? S.ds.emptyRows}
           </td>
         </tr>
@@ -157,14 +175,26 @@ export function DataTable<T>({
                       key={h.id}
                       className={numById.get(h.column.id) ? 'num' : undefined}
                       data-sortable={sortable ? '' : undefined}
-                      aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined}
+                      aria-sort={
+                        dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined
+                      }
                       tabIndex={sortable ? 0 : undefined}
                       onClick={sortable ? h.column.getToggleSortingHandler() : undefined}
-                      onKeyDown={sortable ? (e) => e.key === 'Enter' && h.column.toggleSorting() : undefined}
+                      onKeyDown={
+                        sortable ? (e) => e.key === 'Enter' && h.column.toggleSorting() : undefined
+                      }
                     >
                       {flexRender(h.column.columnDef.header, h.getContext())}
-                      {dir === 'asc' && <IconChevronUp size={12} aria-label="▲" style={{ marginInlineStart: 4 }} />}
-                      {dir === 'desc' && <IconChevronDown size={12} aria-label="▼" style={{ marginInlineStart: 4 }} />}
+                      {dir === 'asc' && (
+                        <IconChevronUp size={12} aria-label="▲" style={{ marginInlineStart: 4 }} />
+                      )}
+                      {dir === 'desc' && (
+                        <IconChevronDown
+                          size={12}
+                          aria-label="▼"
+                          style={{ marginInlineStart: 4 }}
+                        />
+                      )}
                     </th>
                   );
                 })}
@@ -185,7 +215,9 @@ export function DataTable<T>({
           </tbody>
         </table>
       </div>
-      {!loading && <div className="ds-count">{S.ds.records(formatNumber(rows.length))}</div>}
+      {!loading && !error && (
+        <div className="ds-count">{S.ds.records(formatNumber(rows.length))}</div>
+      )}
     </>
   );
 }

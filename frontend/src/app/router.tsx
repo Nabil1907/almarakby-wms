@@ -13,13 +13,8 @@ import { DelegationsRoute } from '../routes/admin/delegations';
 import { AuditRoute } from '../routes/admin/audit';
 import { DevUiRoute } from '../routes/dev-ui';
 import { DashboardRoute } from '../routes/mock/dashboard';
-import {
-  CountsRoute, OutworkRoute,
-  PricingRoute,
-} from '../routes/mock/lists';
-import {
-  CountNewRoute,
-} from '../routes/mock/forms';
+import { CountsRoute, OutworkRoute, PricingRoute } from '../routes/mock/lists';
+import { CountNewRoute } from '../routes/mock/forms';
 import { ReceiptsRoute } from '../routes/receipts';
 import { AdminPartiesRoute } from '../routes/admin/md/parties';
 import { ApprovalsRoute } from '../routes/approvals';
@@ -47,12 +42,16 @@ import type { ReactNode } from 'react';
 
 /** A mock-data route behind a permission: shown if the user holds ANY of the keys. */
 function Guarded({ perms, children }: { perms: string[]; children: ReactNode }) {
-  return (
-    <RequireAnyPerm perms={perms}>{children}</RequireAnyPerm>
-  );
+  return <RequireAnyPerm perms={perms}>{children}</RequireAnyPerm>;
 }
 
-const TRANSFER_PERMS = ['transfers.create', 'transfers.approve', 'transfers.send', 'transfers.receive', 'transfers.decide_diff'];
+const TRANSFER_PERMS = [
+  'transfers.create',
+  'transfers.approve',
+  'transfers.send',
+  'transfers.receive',
+  'transfers.decide_diff',
+];
 
 const router = createBrowserRouter([
   ...(import.meta.env.DEV ? [{ path: '/dev/ui', element: <DevUiRoute /> }] : []),
@@ -69,27 +68,182 @@ const router = createBrowserRouter([
         element: <OperationsLayout />,
         children: [
           { index: true, element: <DashboardRoute /> },
-          { path: 'approvals', element: <Guarded perms={['series.reconcile', 'transfers.approve', 'counts.approve', 'receipts.decide_shortage']}><ApprovalsRoute /></Guarded> },
-          { path: 'receipts', element: <Guarded perms={['receipts.create', 'receipts.confirm', 'receipts.price']}><ReceiptsRoute /></Guarded> },
-          { path: 'receipts/new', element: <Guarded perms={['receipts.create']}><ReceiptFormRoute /></Guarded> },
-          { path: 'receipts/:id/edit', element: <Guarded perms={['receipts.create']}><ReceiptFormRoute /></Guarded> },
-          { path: 'pricing', element: <Guarded perms={['receipts.price']}><PricingRoute /></Guarded> },
-          { path: 'transfers', element: <Guarded perms={TRANSFER_PERMS}><TransfersRoute /></Guarded> },
-          { path: 'transfers/new', element: <Guarded perms={['transfers.create']}><TransferNewRoute /></Guarded> },
-          { path: 'transfers/:id/receive', element: <Guarded perms={['transfers.receive']}><TransferReceiveRoute /></Guarded> },
-          { path: 'counts', element: <Guarded perms={['counts.create', 'counts.approve']}><CountsRoute /></Guarded> },
-          { path: 'counts/new', element: <Guarded perms={['counts.create']}><CountNewRoute /></Guarded> },
-          { path: 'stock', element: <Guarded perms={['stock.view']}><StockRoute /></Guarded> },
-          { path: 'rolls', element: <Guarded perms={['rolls.view']}><RollsRoute /></Guarded> },
-          { path: 'moves', element: <Guarded perms={['reports.view', 'stock.view']}><MovesRoute /></Guarded> },
-          { path: 'outwork', element: <Guarded perms={['outwork.dispatch', 'reports.view']}><OutworkRoute /></Guarded> },
-          { path: 'items', element: <Guarded perms={['stock.view']}><ItemsRoute /></Guarded> },
-          { path: 'parties', element: <Guarded perms={['parties.manage']}><AdminPartiesRoute /></Guarded> },
-          { path: 'finished/receipts', element: <Guarded perms={['finished.receive']}><FinishedReceiptsRoute /></Guarded> },
-          { path: 'series', element: <Guarded perms={['series.reconcile', 'series.manage']}><SeriesRoute /></Guarded> },
-          { path: 'orders', element: <Guarded perms={['orders.create']}><OrdersRoute /></Guarded> },
-          { path: 'orders/:id/issue', element: <Guarded perms={['finished.issue']}><OrderIssueRoute /></Guarded> },
-          { path: 'invoices', element: <Guarded perms={['sales.invoice']}><InvoicesRoute /></Guarded> },
+          {
+            path: 'approvals',
+            element: (
+              <Guarded
+                perms={[
+                  'series.reconcile',
+                  'transfers.approve',
+                  'transfers.decide_diff',
+                  'counts.approve',
+                  'receipts.decide_shortage',
+                ]}
+              >
+                <ApprovalsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'receipts',
+            element: (
+              <Guarded perms={['receipts.create', 'receipts.confirm', 'receipts.price']}>
+                <ReceiptsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'receipts/new',
+            element: (
+              <Guarded perms={['receipts.create']}>
+                <ReceiptFormRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'receipts/:id/edit',
+            element: (
+              <Guarded perms={['receipts.create']}>
+                <ReceiptFormRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'pricing',
+            element: (
+              <Guarded perms={['receipts.price']}>
+                <PricingRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'transfers',
+            element: (
+              <Guarded perms={TRANSFER_PERMS}>
+                <TransfersRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'transfers/new',
+            element: (
+              <Guarded perms={['transfers.create']}>
+                <TransferNewRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'transfers/:id/receive',
+            element: (
+              <Guarded perms={['transfers.receive']}>
+                <TransferReceiveRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'counts',
+            element: (
+              <Guarded perms={['counts.create', 'counts.approve']}>
+                <CountsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'counts/new',
+            element: (
+              <Guarded perms={['counts.create']}>
+                <CountNewRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'stock',
+            element: (
+              <Guarded perms={['stock.view']}>
+                <StockRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'rolls',
+            element: (
+              <Guarded perms={['rolls.view']}>
+                <RollsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'moves',
+            element: (
+              <Guarded perms={['reports.view', 'stock.view']}>
+                <MovesRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'outwork',
+            element: (
+              <Guarded perms={['outwork.dispatch', 'reports.view']}>
+                <OutworkRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'items',
+            element: (
+              <Guarded perms={['stock.view']}>
+                <ItemsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'parties',
+            element: (
+              <Guarded perms={['parties.manage']}>
+                <AdminPartiesRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'finished/receipts',
+            element: (
+              <Guarded perms={['finished.receive']}>
+                <FinishedReceiptsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'series',
+            element: (
+              <Guarded perms={['series.view', 'series.reconcile', 'series.manage']}>
+                <SeriesRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'orders',
+            element: (
+              <Guarded perms={['orders.create', 'finished.issue']}>
+                <OrdersRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'orders/:id/issue',
+            element: (
+              <Guarded perms={['finished.issue']}>
+                <OrderIssueRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'invoices',
+            element: (
+              <Guarded perms={['sales.invoice', 'invoices.view']}>
+                <InvoicesRoute />
+              </Guarded>
+            ),
+          },
         ],
       },
       {
@@ -137,15 +291,78 @@ const router = createBrowserRouter([
               </RequirePerm>
             ),
           },
-          { path: 'structure', element: <Guarded perms={['warehouses.manage']}><StructureRoute /></Guarded> },
-          { path: 'items', element: <Guarded perms={['items.manage']}><AdminItemsRoute /></Guarded> },
-          { path: 'units', element: <Guarded perms={['items.manage']}><UnitsRoute /></Guarded> },
-          { path: 'parties', element: <Guarded perms={['parties.manage']}><AdminPartiesRoute /></Guarded> },
-          { path: 'currencies', element: <Guarded perms={['settings.manage']}><CurrenciesRoute /></Guarded> },
-          { path: 'settings', element: <Guarded perms={['settings.manage']}><SettingsRoute /></Guarded> },
-          { path: 'import', element: <Guarded perms={['items.manage', 'parties.manage']}><ImportRoute /></Guarded> },
-          { path: 'opening-balance', element: <Guarded perms={['stock.opening_balance', 'stock.opening_balance.post']}><OpeningBalanceRoute /></Guarded> },
-          { path: 'prices', element: <Guarded perms={['prices.set']}><PricesRoute /></Guarded> },
+          {
+            path: 'structure',
+            element: (
+              <Guarded perms={['warehouses.manage']}>
+                <StructureRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'items',
+            element: (
+              <Guarded perms={['items.manage']}>
+                <AdminItemsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'units',
+            element: (
+              <Guarded perms={['items.manage']}>
+                <UnitsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'parties',
+            element: (
+              <Guarded perms={['parties.manage']}>
+                <AdminPartiesRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'currencies',
+            element: (
+              <Guarded perms={['settings.manage']}>
+                <CurrenciesRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'settings',
+            element: (
+              <Guarded perms={['settings.manage']}>
+                <SettingsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'import',
+            element: (
+              <Guarded perms={['items.manage', 'parties.manage']}>
+                <ImportRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'opening-balance',
+            element: (
+              <Guarded perms={['stock.opening_balance', 'stock.opening_balance.post']}>
+                <OpeningBalanceRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'prices',
+            element: (
+              <Guarded perms={['prices.set', 'price_list.view']}>
+                <PricesRoute />
+              </Guarded>
+            ),
+          },
           { path: '*', element: <ForbiddenPage /> },
         ],
       },

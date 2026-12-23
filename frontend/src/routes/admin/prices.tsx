@@ -6,6 +6,7 @@ import { S } from '../../i18n';
 import { useFinishedItems } from '../../lib/finished';
 import { formatDateTime, formatQty } from '../../lib/format';
 import { useItemName } from '../../lib/name';
+import { usePermission } from '../../lib/permissions';
 import { notifyError, notifyOk } from '../../lib/notify';
 import { setPrice, usePriceList, type CustomerType, type PriceListRow } from '../../lib/sales';
 
@@ -15,7 +16,8 @@ const TYPES: CustomerType[] = ['WHOLESALE', 'RETAIL', 'CORPORATE', 'BRANCH'];
 export function PricesRoute() {
   const qc = useQueryClient();
   const itemName = useItemName();
-  const { data } = usePriceList({});
+  const { data, isLoading, error } = usePriceList({});
+  const canSet = usePermission('prices.set');
   const { data: items } = useFinishedItems();
   const styleColors = useMemo(() => (items?.items ?? []).filter((i) => !i.parentItemId), [items]);
   const [itemId, setItemId] = useState('');
@@ -48,27 +50,59 @@ export function PricesRoute() {
   return (
     <>
       <PageHeader title={S.fin.pages.prices[0]} subtitle={S.fin.pages.prices[1]} />
-      <div className="ds-row" style={{ marginBottom: 16, alignItems: 'flex-end' }}>
-        <label className="ds-fsel">
-          <span>{S.ds.m.item}</span>
-          <select className="ds-input" value={itemId} onChange={(e) => setItemId(e.target.value)}>
-            <option value="">—</option>
-            {styleColors.map((i) => <option key={i.id} value={i.id}>{itemName(i)}</option>)}
-          </select>
-        </label>
-        <label className="ds-fsel">
-          <span>{m().customerType}</span>
-          <select className="ds-input" value={customerType} onChange={(e) => setCustomerType(e.target.value as CustomerType)}>
-            {TYPES.map((t) => <option key={t} value={t}>{m()[t]}</option>)}
-          </select>
-        </label>
-        <label className="ds-fsel">
-          <span>{m().unitPrice}</span>
-          <input className="ds-input" style={{ width: 100 }} value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} />
-        </label>
-        <button type="button" className="ds-btn primary" disabled={saving} onClick={() => void save()}>{m().setPrice}</button>
-      </div>
-      <DataTable columns={cols} rows={data?.items ?? []} rowKey={(r) => r.id} />
+      {canSet && (
+        <div className="ds-row" style={{ marginBottom: 16, alignItems: 'flex-end' }}>
+          <label className="ds-fsel">
+            <span>{S.ds.m.item}</span>
+            <select className="ds-input" value={itemId} onChange={(e) => setItemId(e.target.value)}>
+              <option value="">—</option>
+              {styleColors.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {itemName(i)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ds-fsel">
+            <span>{m().customerType}</span>
+            <select
+              className="ds-input"
+              value={customerType}
+              onChange={(e) => setCustomerType(e.target.value as CustomerType)}
+            >
+              {TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {m()[t]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ds-fsel">
+            <span>{m().unitPrice}</span>
+            <input
+              className="ds-input"
+              style={{ width: 100 }}
+              value={unitPrice}
+              onChange={(e) => setUnitPrice(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="ds-btn primary"
+            disabled={saving}
+            onClick={() => void save()}
+          >
+            {m().setPrice}
+          </button>
+        </div>
+      )}
+      <DataTable
+        columns={cols}
+        rows={data?.items ?? []}
+        rowKey={(r) => r.id}
+        loading={isLoading}
+        error={error}
+      />
     </>
   );
 }
