@@ -291,11 +291,13 @@ describe('opening balance upload errors', () => {
       messageEn: 'Length must be greater than zero',
     },
   ];
-  const stub = () =>
+  const stub = (kind = 'FABRIC', liveFrom: string | null = null) =>
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
         const p = url.replace('http://localhost:3000', '');
+        if (p.startsWith('/me/permissions'))
+          return json(200, perm('stock.opening_balance', 'stock.opening_balance.post'));
         if (p.startsWith('/opening-balance/upload'))
           return json(200, { accepted: false, totalRows: 3, errors });
         if (p.startsWith('/opening-balance')) return json(200, []);
@@ -313,7 +315,8 @@ describe('opening balance upload errors', () => {
                     code: 'F1-FAB',
                     nameAr: 'مخزن الأقمشة',
                     nameEn: 'Fabric Store',
-                    kind: 'FABRIC',
+                    kind,
+                    liveFrom,
                     factoryId: 'f1',
                     locations: [],
                   },
@@ -351,6 +354,29 @@ describe('opening balance upload errors', () => {
     await upload(container);
     expect(await screen.findByText('Length must be greater than zero')).toBeInTheDocument();
     expect(screen.getByText('Length')).toBeInTheDocument();
+  });
+  it('sets the start date of a customers’ fabric store too, which takes no opening balance', async () => {
+    stub('CUSTOMER_MATERIAL', new Date('2026-12-01T00:00:00').toISOString());
+    await authStore.restore();
+    const { container } = render(
+      wrap(
+        <OpeningBalanceRoute />,
+        perm('stock.opening_balance', 'stock.opening_balance.post'),
+        '/?warehouseId=w1',
+      ),
+    );
+    const date = await screen.findByLabelText(/تاريخ بدء التشغيل/);
+    await waitFor(() => expect(date).toHaveValue('2026-12-01'));
+    expect(screen.getByRole('option', { name: /مخزن الأقمشة/ })).toBeInTheDocument();
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+    fireEvent.change(date, { target: { value: '2026-12-20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'احفظ التاريخ' }));
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.map(([u]) => String(u))).toContainEqual(
+        expect.stringContaining('/warehouses/w1/live-from'),
+      ),
+    );
+    authStore.clear();
   });
   it('post button needs stock.opening_balance.post', async () => {
     stub();

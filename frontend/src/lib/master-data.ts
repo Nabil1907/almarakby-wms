@@ -99,6 +99,8 @@ export interface TreeWarehouse {
   nameEn: string;
   kind: string;
   isActive: boolean;
+  /** From this day it takes everyday documents; null: not started yet. */
+  liveFrom?: string | null;
   factoryId: string;
   locations: TreeLocation[];
 }
