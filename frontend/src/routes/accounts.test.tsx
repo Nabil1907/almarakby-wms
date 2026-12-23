@@ -13,7 +13,14 @@ vi.mock('../lib/auth-store', async (load) => ({
   useAuth: () => ({ status: 'authenticated' }),
 }));
 
-const line = { reference: null, note: null, method: null, currencyCode: 'USD', exchangeRate: '50' };
+const line = {
+  factory: { nameAr: 'الوراق', nameEn: 'Warraq' },
+  reference: null,
+  note: null,
+  method: null,
+  currencyCode: 'USD',
+  exchangeRate: '50',
+};
 const STATEMENT = {
   party: { id: 's1', nameAr: 'مورد تركيا', nameEn: 'Turkish' },
   balances: [{ currencyCode: 'USD', charged: '200.00', paid: '50.00', balance: '150.00' }],
@@ -63,7 +70,9 @@ function show(keys: string[]) {
         ? mine
         : url.includes('/currencies')
           ? CURRENCIES
-          : STATEMENT;
+          : url.includes('/structure') || url.includes('/tree')
+            ? { factories: [{ id: 'f1', nameAr: 'الوراق', nameEn: 'Warraq', warehouses: [] }] }
+            : STATEMENT;
     return new Response(JSON.stringify(body), { status: 200 });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -101,6 +110,7 @@ it('records a payment in the currency that is owed, at the rate, and shows what 
   const [path, body] = sent()[0];
   expect(path).toBe('/suppliers/s1/payments');
   expect(body).toMatchObject({
+    factoryId: 'f1',
     kind: 'PAYMENT',
     currencyCode: 'USD',
     amount: '100',

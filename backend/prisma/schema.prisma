@@ -502,6 +502,7 @@ model Factory {
   approvalRules        ApprovalRule[]
   series               Series[]
   customerFabricOrders CustomerFabricOrder[]
+  accountPayments      AccountPayment[]
 
   @@index([createdById])
   @@map("factories")
@@ -1398,6 +1399,8 @@ model AccountPayment {
   id            String    @id @db.Uuid
   supplierId    String?   @map("supplier_id") @db.Uuid
   customerId    String?   @map("customer_id") @db.Uuid
+  /// Whose money it is; an accountant sees the accounts of their own factory.
+  factoryId     String    @map("factory_id") @db.Uuid
   /// PAYMENT | REFUND
   kind          String
   /// CASH | BANK | CHEQUE
@@ -1418,12 +1421,14 @@ model AccountPayment {
 
   supplier    Supplier? @relation(fields: [supplierId], references: [id])
   customer    Customer? @relation(fields: [customerId], references: [id])
+  factory     Factory   @relation(fields: [factoryId], references: [id])
   currency    Currency  @relation(fields: [currencyCode], references: [code])
   createdBy   User      @relation("AccountPaymentCreatedBy", fields: [createdById], references: [id])
   cancelledBy User?     @relation("AccountPaymentCancelledBy", fields: [cancelledById], references: [id])
 
   @@index([supplierId, paidOn])
   @@index([customerId, paidOn])
+  @@index([factoryId])
   @@index([currencyCode])
   @@index([createdById])
   @@index([cancelledById])

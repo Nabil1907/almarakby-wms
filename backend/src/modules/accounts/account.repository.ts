@@ -10,7 +10,10 @@ export interface AccountEntry {
   id: string;
   kind: 'RECEIPT' | 'SUPPLIER_RETURN' | 'INVOICE' | 'CUSTOMER_RETURN' | 'PAYMENT' | 'REFUND';
   at: Date;
-  factoryCode: string | null;
+  factoryId: string;
+  factoryCode: string;
+  factoryAr: string;
+  factoryEn: string;
   year: number | null;
   number: number | null;
   reference: string | null;
@@ -22,15 +25,24 @@ export interface AccountEntry {
   amount: Prisma.Decimal | null;
 }
 
+const FACTORY = Prisma.sql`f.id AS "factoryId", f.code AS "factoryCode", f.name_ar AS "factoryAr", f.name_en AS "factoryEn"`;
+
 /** What is owed on each side: the company to its suppliers, the customers to the company. */
 @Injectable()
 export class AccountRepository extends BaseRepository {
-  /** Every line of the accounts of these parties, oldest first. */
-  findEntries(side: AccountSide, partyId?: string): Promise<AccountEntry[]> {
+  /** Every line of these factories, of one party or of all, oldest first. */
+  findEntries(
+    side: AccountSide,
+    factoryIds: 'ALL' | string[],
+    partyId?: string,
+  ): Promise<AccountEntry[]> {
+    if (factoryIds !== 'ALL' && factoryIds.length === 0) return Promise.resolve([]);
     const lines = side === 'suppliers' ? this.supplierLines() : this.customerLines();
     return this.db.$queryRaw<AccountEntry[]>`
       SELECT * FROM (${lines} UNION ALL ${this.payments(side)}) e
-       ${partyId ? Prisma.sql`WHERE e."partyId" = ${partyId}::uuid` : Prisma.empty}
+       WHERE TRUE
+         ${partyId ? Prisma.sql`AND e."partyId" = ${partyId}::uuid` : Prisma.empty}
+         ${factoryIds === 'ALL' ? Prisma.empty : Prisma.sql`AND e."factoryId"::text IN (${Prisma.join(factoryIds)})`}
        ORDER BY e."at", e."kind", e."id"`;
   }
 
@@ -38,10 +50,10 @@ export class AccountRepository extends BaseRepository {
     const party = Prisma.raw(side === 'suppliers' ? 'p.supplier_id' : 'p.customer_id');
     return Prisma.sql`
       SELECT ${party} AS "partyId", p.id, p.kind, p.paid_on::timestamptz AS "at",
-             NULL::text AS "factoryCode", NULL::int AS "year", NULL::int AS "number",
+             ${FACTORY}, NULL::int AS "year", NULL::int AS "number",
              p.reference, p.note, p.method, p.currency_code AS "currencyCode", p.exchange_rate AS "exchangeRate",
              CASE p.kind WHEN 'PAYMENT' THEN -p.amount ELSE p.amount END AS "amount"
-        FROM account_payments p
+        FROM account_payments p JOIN factories f ON f.id = p.factory_id
        WHERE ${party} IS NOT NULL AND p.cancelled_at IS NULL`;
   }
 
@@ -53,7 +65,7 @@ export class AccountRepository extends BaseRepository {
   private supplierLines() {
     return Prisma.sql`
       SELECT d.supplier_id AS "partyId", d.id, 'RECEIPT' AS "kind", COALESCE(d.confirmed_at, d.posted_at, d.created_at) AS "at",
-             f.code AS "factoryCode", d.year, d.number, d.supplier_invoice_no AS "reference", NULL::text AS "note", NULL::text AS "method",
+             ${FACTORY}, d.year, d.number, d.supplier_invoice_no AS "reference", NULL::text AS "note", NULL::text AS "method",
              COALESCE(rp.currency_code, 'EGP') AS "currencyCode", COALESCE(rp.exchange_rate, 1) AS "exchangeRate",
              CASE WHEN rp.id IS NULL THEN NULL ELSE ROUND(COALESCE((
                SELECT SUM(pl.unit_price_purchase_unit * got.qty / b.purchase_factor)
@@ -70,7 +82,7 @@ export class AccountRepository extends BaseRepository {
          AND d.supplier_id IS NOT NULL AND d.customer_id IS NULL
       UNION ALL
       SELECT d.supplier_id, d.id, 'SUPPLIER_RETURN', COALESCE(d.posted_at, d.created_at),
-             f.code, d.year, d.number, NULL, d.notes, NULL,
+             ${FACTORY}, d.year, d.number, NULL, d.notes, NULL,
              COALESCE(rp.currency_code, 'EGP'), COALESCE(rp.exchange_rate, 1),
              -- One line without a price leaves its whole group without one.
              CASE WHEN BOOL_AND(pl.id IS NOT NULL) THEN ROUND(SUM(m.qty * pl.unit_price_purchase_unit / b.purchase_factor), 2) END
@@ -83,7 +95,7 @@ export class AccountRepository extends BaseRepository {
         LEFT JOIN receipt_prices rp ON rp.id = COALESCE(own.id, (SELECT x.id FROM receipt_prices x WHERE x.document_id = d.related_document_id))
         LEFT JOIN receipt_price_lines pl ON pl.receipt_price_id = rp.id AND pl.item_id = m.item_id
        WHERE d.type = 'SUPPLIER_RETURN' AND d.status = 'POSTED' AND d.supplier_id IS NOT NULL AND d.customer_id IS NULL
-       GROUP BY d.id, f.code, rp.currency_code, rp.exchange_rate`;
+       GROUP BY d.id, f.id, rp.currency_code, rp.exchange_rate`;
   }
 
   /**
@@ -93,14 +105,14 @@ export class AccountRepository extends BaseRepository {
   private customerLines() {
     return Prisma.sql`
       SELECT inv.customer_id AS "partyId", inv.id, 'INVOICE' AS "kind", inv.date AS "at",
-             f.code AS "factoryCode", inv.year, inv.number, NULL::text AS "reference", NULL::text AS "note", NULL::text AS "method",
+             ${FACTORY}, inv.year, inv.number, NULL::text AS "reference", NULL::text AS "note", NULL::text AS "method",
              'EGP' AS "currencyCode", 1::numeric AS "exchangeRate",
              (SELECT SUM(l.line_total) FROM sales_invoice_lines l WHERE l.sales_invoice_id = inv.id) AS "amount"
         FROM sales_invoices inv JOIN documents issue ON issue.id = inv.issue_document_id JOIN factories f ON f.id = issue.factory_id
        WHERE inv.status <> 'CANCELLED'
       UNION ALL
       SELECT d.customer_id, d.id, 'CUSTOMER_RETURN', COALESCE(d.posted_at, d.created_at),
-             f.code, d.year, d.number, NULL, d.notes, NULL, 'EGP', 1,
+             ${FACTORY}, d.year, d.number, NULL, d.notes, NULL, 'EGP', 1,
              CASE WHEN BOOL_AND(sold.price IS NOT NULL) THEN -ROUND(SUM(m.qty * sold.price), 2) END
         FROM documents d JOIN factories f ON f.id = d.factory_id
         JOIN stock_movements m ON m.document_id = d.id AND m.movement_type = 'RETURN_IN'
@@ -114,7 +126,7 @@ export class AccountRepository extends BaseRepository {
              AND l.item_id IN (i.id, i.parent_item_id)
         ) sold ON TRUE
        WHERE d.type = 'CUSTOMER_RETURN' AND d.status = 'POSTED' AND d.customer_id IS NOT NULL
-       GROUP BY d.id, f.code`;
+       GROUP BY d.id, f.id`;
   }
 
   findParties(side: AccountSide) {
@@ -131,10 +143,11 @@ export class AccountRepository extends BaseRepository {
     return this.db.accountPayment.findUnique({ where: { id } });
   }
 
-  findCancelled(side: AccountSide, partyId: string) {
+  findCancelled(side: AccountSide, factoryIds: 'ALL' | string[], partyId: string) {
     return this.db.accountPayment.findMany({
       where: {
         ...(side === 'suppliers' ? { supplierId: partyId } : { customerId: partyId }),
+        ...(factoryIds === 'ALL' ? {} : { factoryId: { in: factoryIds } }),
         cancelledAt: { not: null },
       },
       include: { cancelledBy: { select: { fullNameAr: true, fullNameEn: true } } },

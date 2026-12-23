@@ -25,7 +25,7 @@ const KEYS: Record<AccountSide, { view: PermissionKey; pay: PermissionKey }> = {
 /**
  * حسابات الموردين وحسابات العملاء: what is owed is worked out every time from the priced receipts or invoices, the returns and the
  * payments, one balance for each currency, so it can never disagree with them.
- * One party may deal with every factory, so the accounts need the permission for the whole company.
+ * One party may deal with every factory: each user sees the lines of their own factories, and a balance of those.
  */
 @Injectable()
 export class AccountsService {
@@ -44,8 +44,14 @@ export class AccountsService {
     return { customers: (await this.settings.getAll())['customerAccounts.enabled'] };
   }
 
-  private async allow(side: AccountSide, what: 'view' | 'pay') {
-    await this.access.requireAllScope(KEYS[side][what]);
+  /** The factories whose accounts the user may see. A grant on single warehouses is not enough for money. */
+  private async seen(side: AccountSide): Promise<'ALL' | string[]> {
+    const scope = await this.access.visible([KEYS[side].view]);
+    await this.switchedOn(side);
+    return scope === 'ALL' ? 'ALL' : scope.factoryIds;
+  }
+
+  private async switchedOn(side: AccountSide) {
     if (side === 'customers' && !(await this.features()).customers)
       throw conflict(
         'CUSTOMER_ACCOUNTS_OFF',
@@ -57,10 +63,10 @@ export class AccountsService {
 
   /** Everyone with something in their account, the ones owed most first. */
   async list(side: AccountSide, q?: string) {
-    await this.allow(side, 'view');
+    const factoryIds = await this.seen(side);
     const [parties, entries] = await Promise.all([
       this.accounts.findParties(side),
-      this.accounts.findEntries(side),
+      this.accounts.findEntries(side, factoryIds),
     ]);
     const byParty = new Map<string, AccountEntry[]>();
     for (const e of entries) byParty.set(e.partyId, [...(byParty.get(e.partyId) ?? []), e]);
@@ -86,9 +92,9 @@ export class AccountsService {
   }
 
   async statement(side: AccountSide, partyId: string) {
-    await this.allow(side, 'view');
+    const factoryIds = await this.seen(side);
     const party = await this.partyOf(side, partyId);
-    const entries = await this.accounts.findEntries(side, partyId);
+    const entries = await this.accounts.findEntries(side, factoryIds, partyId);
     const running = new Map<string, Decimal>();
     const lines = entries.map((e) => {
       const balance = (running.get(e.currencyCode) ?? D(0)).plus(D(e.amount));
@@ -98,6 +104,7 @@ export class AccountsService {
         kind: e.kind,
         at: e.at,
         docNo: docNoOf(e),
+        factory: { nameAr: e.factoryAr, nameEn: e.factoryEn },
         reference: e.reference,
         note: e.note,
         method: e.method,
@@ -111,7 +118,7 @@ export class AccountsService {
       party: { id: party.id, nameAr: party.nameAr, nameEn: party.nameEn },
       balances: balancesOf(entries),
       lines,
-      cancelled: (await this.accounts.findCancelled(side, partyId)).map((p) => ({
+      cancelled: (await this.accounts.findCancelled(side, factoryIds, partyId)).map((p) => ({
         id: p.id,
         kind: p.kind,
         paidOn: p.paidOn,
@@ -135,7 +142,8 @@ export class AccountsService {
 
   async pay(side: AccountSide, partyId: string, dto: CreatePaymentDto) {
     const userId = this.ctx.requireUserId();
-    await this.allow(side, 'pay');
+    await this.access.require(KEYS[side].pay, { factoryId: dto.factoryId });
+    await this.switchedOn(side);
     await this.partyOf(side, partyId);
     if (D(dto.amount).lte(0))
       throw badRequest(
@@ -180,6 +188,7 @@ export class AccountsService {
       const after = await this.accounts.createPayment({
         id: dto.id,
         ...owner,
+        factoryId: dto.factoryId,
         kind: dto.kind,
         method: dto.method,
         currencyCode: dto.currencyCode,
@@ -194,6 +203,7 @@ export class AccountsService {
         action: KEYS[side].pay,
         entityType: 'AccountPayment',
         entityId: after.id,
+        factoryId: dto.factoryId,
         before: null,
         after,
       });
@@ -218,11 +228,12 @@ export class AccountsService {
   /** A payment recorded by mistake is cancelled with a reason; it leaves the balance and stays readable. */
   async cancel(side: AccountSide, id: string, reason: string) {
     const userId = this.ctx.requireUserId();
-    await this.allow(side, 'pay');
     return this.tx.run(async () => {
       const before = await this.accounts.findPayment(id);
       if (!before || !(side === 'suppliers' ? before.supplierId : before.customerId))
         throw notFound('الدفعة غير موجودة', 'Payment not found');
+      await this.access.require(KEYS[side].pay, { factoryId: before.factoryId });
+      await this.switchedOn(side);
       if (!(await this.accounts.cancelPayment(id, userId, reason)))
         throw conflict(
           'ALREADY_CANCELLED',
@@ -234,6 +245,7 @@ export class AccountsService {
         action: KEYS[side].pay,
         entityType: 'AccountPayment',
         entityId: id,
+        factoryId: before.factoryId,
         before,
         after: await this.accounts.findPayment(id),
         reason,
@@ -244,7 +256,7 @@ export class AccountsService {
 }
 
 function docNoOf({ kind, factoryCode, year, number }: AccountEntry): string | null {
-  if (!year || !number || !factoryCode) return null;
+  if (!year || !number) return null;
   // Invoices have one numbering for all factories.
   return kind === 'INVOICE'
     ? formatGlobalDocNo('I', year, number)

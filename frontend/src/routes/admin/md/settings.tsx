@@ -34,7 +34,10 @@ export function SettingsRoute() {
   useEffect(() => data && setV(data), [data]);
   const save = useMutation({
     mutationFn: () => {
-      const { 'numbering.resetYearly': _ignored, ...body } = v!;
+      // Only what was changed here: the server also returns settings this page does not own, and refuses them.
+      const body = Object.fromEntries(
+        Object.entries(v!).filter(([k, x]) => x !== data?.[k as keyof Settings]),
+      );
       return api('/settings', { method: 'PUT', json: body });
     },
     onSuccess: async () => {

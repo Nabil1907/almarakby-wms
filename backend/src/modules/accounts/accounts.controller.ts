@@ -4,7 +4,7 @@ import { Authenticated } from '../../common/decorators';
 import { AccountListQuery, CancelPaymentDto, CreatePaymentDto } from './accounts.dto';
 import { AccountsService } from './accounts.service';
 
-/** The service checks the permission: it has to be held for the whole company. */
+/** The service checks the permission: it depends on the factory of each line and payment. */
 @ApiTags('accounts')
 @Controller('accounts/suppliers')
 export class SupplierAccountsController {

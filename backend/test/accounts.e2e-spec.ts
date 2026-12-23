@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { cairoDate } from '../src/common/cairo-time';
-import { http, login, type LoggedIn } from './helpers';
+import { PermissionService } from '../src/modules/rbac/permission.service';
+import { http, login, makeUser, type LoggedIn } from './helpers';
 import { harness, stockWorld, type Harness } from './stock-helpers';
 
 /** What is owed to each supplier: from the priced receipts, less returns and payments. */
@@ -54,6 +55,7 @@ describe('supplier accounts (e2e)', () => {
   const usd = { currencyCode: 'USD', exchangeRate: '50' };
   const payment = (extra: object = {}) => ({
     id: randomUUID(),
+    factoryId: w.f1.id,
     kind: 'PAYMENT',
     method: 'BANK',
     currencyCode: 'EGP',
@@ -160,16 +162,51 @@ describe('supplier accounts (e2e)', () => {
     expect((await statement(s.id)).lines).toEqual([]);
   });
 
+  it('an accountant of one factory sees and pays the accounts of that factory only', async () => {
+    const f2 = await h.prisma.factory.findUniqueOrThrow({ where: { code: 'F2' } });
+    const s = await supplier();
+    await price(await receipt(s.id), '100');
+    await post('owner', `/accounts/suppliers/${s.id}/payments`, payment()).expect(201);
+    const inF2 = payment({ factoryId: f2.id, amount: '70' });
+    await post('owner', `/accounts/suppliers/${s.id}/payments`, inF2).expect(201);
+    const one = async (factoryId: string) => {
+      const u = await makeUser(h.prisma, { role: 'accountant' });
+      const row = await h.prisma.user.findUniqueOrThrow({ where: { username: u.username } });
+      await h.prisma.userRole.updateMany({
+        where: { userId: row.id },
+        data: { scopeType: 'FACTORY', factoryId },
+      });
+      await app.get(PermissionService).invalidateAll();
+      return login(app, u.username, u.password);
+    };
+    const [a, b] = [await one(w.f1.id), await one(f2.id)];
+    const balances = async (who: LoggedIn) =>
+      (await http(app).get(`/accounts/suppliers/${s.id}`).set(who.auth).expect(200)).body.balances;
+    expect(await balances(a)).toEqual([
+      { currencyCode: 'EGP', charged: '5000.00', paid: '1000.00', balance: '4000.00' },
+    ]);
+    expect(await balances(b)).toEqual([
+      { currencyCode: 'EGP', charged: '0.00', paid: '70.00', balance: '-70.00' },
+    ]);
+    expect((await statement(s.id)).balances[0].balance).toBe('3930.00');
+    const send = (path: string, body: object) => http(app).post(path).set(a.auth).send(body);
+    await send(`/accounts/suppliers/${s.id}/payments`, payment({ factoryId: f2.id })).expect(403);
+    await send(`/accounts/suppliers/payments/${inF2.id}/cancel`, { reason: 'test' }).expect(403);
+    await send(`/accounts/suppliers/${s.id}/payments`, payment({ amount: '5' })).expect(201);
+  });
+
   it('is for the owner, invoicing and the accountant only', async () => {
     const s = await supplier();
     await get('owner', '/accounts/suppliers').expect(200);
+    const paid = payment();
+    await post('owner', `/accounts/suppliers/${s.id}/payments`, paid).expect(201);
     for (const who of ['mohamed', 'keeper1', 'gamal'] as const) {
       await get(who, '/accounts/suppliers').expect(403);
       await get(who, `/accounts/suppliers/${s.id}`).expect(403);
       await post(who, `/accounts/suppliers/${s.id}/payments`, payment()).expect(403);
-      await post(who, `/accounts/suppliers/payments/${randomUUID()}/cancel`, {
-        reason: 'test',
-      }).expect(403);
+      await post(who, `/accounts/suppliers/payments/${paid.id}/cancel`, { reason: 'test' }).expect(
+        403,
+      );
     }
   });
 

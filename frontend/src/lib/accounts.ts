@@ -25,6 +25,7 @@ export interface StatementLine {
   kind: EntryKind;
   at: string;
   docNo: string | null;
+  factory: Named;
   reference: string | null;
   note: string | null;
   method: PayMethod | null;
@@ -49,6 +50,7 @@ export interface Statement {
 }
 export interface PaymentBody {
   id: string;
+  factoryId: string;
   kind: 'PAYMENT' | 'REFUND';
   method: PayMethod;
   currencyCode: string;

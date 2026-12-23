@@ -12,6 +12,8 @@ export class AccountListQuery {
 export class CreatePaymentDto {
   /** Made by the screen, so pressing twice or a lost answer never records the money twice. */
   @IsUUID() id!: string;
+  /** The factory that pays or is paid. */
+  @IsUUID() factoryId!: string;
   /** PAYMENT settles the account, REFUND is money going back the other way. */
   @IsIn(['PAYMENT', 'REFUND']) kind!: 'PAYMENT' | 'REFUND';
   @IsIn(['CASH', 'BANK', 'CHEQUE']) method!: 'CASH' | 'BANK' | 'CHEQUE';

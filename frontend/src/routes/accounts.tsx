@@ -22,11 +22,11 @@ import {
   type StatementLine,
 } from '../lib/accounts';
 import { formatAmount, formatDate, formatMoney, formatNumber } from '../lib/format';
-import { useCurrencies } from '../lib/master-data';
+import { useCurrencies, useTree } from '../lib/master-data';
 import { useName } from '../lib/name';
 import { newId } from '../lib/new-id';
 import { notifyError, notifyOk } from '../lib/notify';
-import { usePermission } from '../lib/permissions';
+import { allows, usePermission, usePermissions } from '../lib/permissions';
 
 const BASE = 'EGP';
 const AMOUNT = /^\d{1,11}(\.\d{1,2})?$/;
@@ -34,6 +34,8 @@ const RATE = /^\d{1,8}(\.\d{1,6})?$/;
 const METHODS: PayMethod[] = ['CASH', 'BANK', 'CHEQUE'];
 const today = () =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
+const payKey = (side: AccountSide) =>
+  side === 'suppliers' ? 'supplier_accounts.pay' : 'customer_accounts.pay';
 const isPayment = (l: { kind: string }) => l.kind === 'PAYMENT' || l.kind === 'REFUND';
 
 /** Each currency on its own line: they are never added together. */
@@ -125,9 +127,7 @@ function StatementView({
 }) {
   const name = useName();
   const t = S.acc;
-  const canPay = usePermission(
-    side === 'suppliers' ? 'supplier_accounts.pay' : 'customer_accounts.pay',
-  );
+  const canPay = usePermission(payKey(side));
   const { data, error } = useStatement(side, id);
   const [paying, setPaying] = useState(false);
   const [cancelling, setCancelling] = useState<StatementLine | null>(null);
@@ -150,6 +150,7 @@ function StatementView({
         </>
       ),
     },
+    { id: 'factory', header: S.stk.factory, cell: (l) => name(l.factory) },
     {
       id: 'rate',
       header: t.rate,
@@ -313,6 +314,14 @@ function PaymentDrawer({
   const name = useName();
   const refresh = useRefresh();
   const { data: currencies } = useCurrencies();
+  const { data: tree } = useTree('true');
+  const { data: permissions } = usePermissions();
+  const factories = (tree?.factories ?? []).filter((x) =>
+    allows(permissions, payKey(side), { factoryId: x.id }),
+  );
+  const [chosenFactory, setFactory] = useState('');
+  // Someone with a single factory has nothing to choose.
+  const factoryId = chosenFactory || (factories.length === 1 ? factories[0].id : '');
   // One id for this payment however many times it is sent.
   const [id] = useState(newId);
   const [kind, setKind] = useState<'PAYMENT' | 'REFUND'>('PAYMENT');
@@ -332,6 +341,7 @@ function PaymentDrawer({
   const amountOk = AMOUNT.test(amount) && Number(amount) > 0;
   const ready =
     amountOk &&
+    !!factoryId &&
     !!paidOn &&
     paidOn <= today() &&
     (!foreign || (RATE.test(rate) && Number(rate) > 0));
@@ -342,6 +352,7 @@ function PaymentDrawer({
     try {
       await recordPayment(side, data.party.id, {
         id,
+        factoryId,
         kind,
         method,
         currencyCode,
@@ -376,6 +387,23 @@ function PaymentDrawer({
         </button>
       }
     >
+      {factories.length > 1 && (
+        <label className="ds-fsel">
+          <span>{S.stk.factory}</span>
+          <select
+            className="ds-input"
+            value={factoryId}
+            onChange={(e) => setFactory(e.target.value)}
+          >
+            <option value="" />
+            {factories.map((x) => (
+              <option key={x.id} value={x.id}>
+                {name(x)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="ds-two">
         <label className="ds-fsel">
           <span>{t.kind}</span>
