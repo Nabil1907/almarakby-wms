@@ -11,7 +11,6 @@ import { UserPermissionsRoute } from '../routes/admin/user-permissions';
 import { RolesRoute } from '../routes/admin/roles';
 import { DelegationsRoute } from '../routes/admin/delegations';
 import { AuditRoute } from '../routes/admin/audit';
-import { DevUiRoute } from '../routes/dev-ui';
 import { DashboardRoute } from '../routes/dashboard';
 import { PricingRoute } from '../routes/pricing';
 import { ReceiptsRoute } from '../routes/receipts';
@@ -60,7 +59,15 @@ const TRANSFER_PERMS = [
 ];
 
 const router = createBrowserRouter([
-  ...(import.meta.env.DEV ? [{ path: '/dev/ui', element: <DevUiRoute /> }] : []),
+  // The component gallery and its sample data: loaded in development only, never part of a build.
+  ...(import.meta.env.DEV
+    ? [
+        {
+          path: '/dev/ui',
+          lazy: async () => ({ Component: (await import('../routes/dev-ui')).DevUiRoute }),
+        },
+      ]
+    : []),
   { path: '/login', element: <LoginRoute /> },
   {
     element: <RequireAuth allowPasswordChange />,

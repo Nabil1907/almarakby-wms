@@ -936,7 +936,7 @@ purpose to test the detector itself).
   receipt form lists every active item of the matching tracking mode (ROLL for FABRIC/LINING/CUSTOMER_MATERIAL
   warehouses, QUANTITY for ACCESSORY) rather than a true per-warehouse-kind category mapping, since that mapping is
   backend-only; the dashboard task widget and notification bell cover receipts only, the one module this sprint
-  built — other modules still show their Sprint-0 mock rows until they exist for real. The frontend screens follow
+  built (every screen has read real data since; `frontend/src/app/no-samples.test.ts` keeps sample data out). The frontend screens follow
   the existing design-system conventions pixel-for-pixel is not attempted against the `docs/design/screens/`
   mockups given the size of this sprint; the drawer/form/list structure and every action-by-status-and-permission
   rule are real.
