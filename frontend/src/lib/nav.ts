@@ -31,6 +31,10 @@ import {
   IconListSearch,
   IconKey,
   type Icon,
+  IconArrowBackUpDouble,
+  IconListCheck,
+  IconShieldCheck,
+  IconTrash,
 } from '@tabler/icons-react';
 import { S } from '../i18n';
 import { allows, type MyPermission } from './permissions';
@@ -195,6 +199,15 @@ export const OPS_NAV: NavEntry[] = [
     perms: ['sales.invoice', 'invoices.view'],
   },
   {
+    key: 'customerReturns',
+    get label() {
+      return S.cyc.nav.returns;
+    },
+    to: '/customer-returns',
+    icon: IconArrowBackUpDouble,
+    perms: ['customer_returns.create', 'customer_returns.approve', 'customer_returns.view'],
+  },
+  {
     key: 'prices',
     get label() {
       return S.fin.nav.prices;
@@ -230,6 +243,24 @@ export const OPS_NAV: NavEntry[] = [
     to: '/moves',
     icon: IconHistory,
     perms: ['reports.view', 'stock.view'],
+  },
+  {
+    key: 'counts',
+    get label() {
+      return S.cyc.nav.counts;
+    },
+    to: '/counts',
+    icon: IconListCheck,
+    perms: ['counts.create', 'counts.approve'],
+  },
+  {
+    key: 'scrap',
+    get label() {
+      return S.cyc.nav.scrap;
+    },
+    to: '/scrap',
+    icon: IconTrash,
+    perms: ['scrap.create', 'scrap.approve', 'scrap.view'],
   },
   {
     key: 'opening',
@@ -363,6 +394,15 @@ export const ADMIN_NAV: NavEntry[] = [
     icon: IconFileImport,
     perms: ['imports.run'],
   },
+  {
+    key: 'integrity',
+    get label() {
+      return S.cyc.nav.integrity;
+    },
+    to: '/admin/integrity',
+    icon: IconShieldCheck,
+    perms: ['stock.integrity'],
+  },
 ];
 
 /** Holding any of these shows the administration section. Business keys never belong here. */
@@ -375,6 +415,7 @@ export const ADMIN_ENTRY_PERMS = [
   'items.manage',
   'settings.manage',
   'imports.run',
+  'stock.integrity',
 ] as const;
 
 /** Keeps the items the user may see; separators are collapsed so none leads, trails or doubles. */

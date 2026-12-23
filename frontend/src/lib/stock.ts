@@ -87,6 +87,10 @@ export interface RollRow {
   remainingLength: string;
   isPartial: boolean;
   status: 'AVAILABLE' | 'IN_TRANSIT' | 'SOLD' | 'CONSUMED' | 'LOST' | 'EMPTY';
+  /** Came in by weight. */
+  weightKg?: string | null;
+  /** Weighed, and nobody knows its length yet: no metres, no value, and it cannot leave. */
+  lengthPending?: boolean;
   isRemnant: boolean;
   remnantAt: string | null;
   ownerCustomer: Named | null;

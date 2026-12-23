@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import Decimal from 'decimal.js';
+import { useState } from 'react';
 import { ConfirmDialog } from '../components/confirm-dialog';
 import { DataTable, type Col } from '../components/data-table';
 import { Ltr } from '../components/doc-no';
@@ -7,12 +8,13 @@ import { FilterToolbar, useUrlFilters } from '../components/filter-toolbar';
 import { InfoGrid } from '../components/info-grid';
 import { DrawerPending } from '../components/load-error';
 import { PageHeader } from '../components/page-header';
+import { Pager } from '../components/pager';
+import { convertQty } from '../components/qty-input';
 import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
-import { useFinishedIssue, useFinishedIssues, type FinishedIssueRow } from '../lib/finished';
-import { formatDateTime, formatQty } from '../lib/format';
-import { useItemName, useName } from '../lib/name';
+import { formatDateTime, formatEgp, formatQty } from '../lib/format';
+import { useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
 import { useAnyPermission, usePermission } from '../lib/permissions';
 import {
@@ -21,10 +23,12 @@ import {
   markDeliveryNoteSigned,
   uploadDeliveryNotePhoto,
   useInvoice,
+  useInvoiceDraft,
   useInvoices,
-  useOrder,
-  usePriceSuggestion,
+  useIssuesToInvoice,
+  type InvoiceDraft,
   type InvoiceRow,
+  type WaitingIssue,
 } from '../lib/sales';
 import { fetchBlob, openBlob } from '../lib/stock';
 
@@ -42,16 +46,10 @@ export function InvoicesRoute() {
   });
   const canInvoice = usePermission('sales.invoice');
   const {
-    data: waitingIssues,
+    data: waiting,
     isLoading: waitingLoading,
     error: waitingError,
-  } = useFinishedIssues({ page: 1 }, tab === 'waiting');
-  const waiting =
-    tab === 'waiting'
-      ? (waitingIssues?.items ?? []).filter(
-          (d) => d.status === 'POSTED' && (!d.invoice || d.invoice.status === 'CANCELLED'),
-        )
-      : [];
+  } = useIssuesToInvoice(canInvoice && tab === 'waiting');
 
   const cols: Col<InvoiceRow>[] = [
     {
@@ -88,7 +86,7 @@ export function InvoicesRoute() {
       cell: (r) => (r.totalEgp ? formatQty(r.totalEgp) : '—'),
     },
   ];
-  const issueCols: Col<FinishedIssueRow>[] = [
+  const issueCols: Col<WaitingIssue>[] = [
     {
       id: 'no',
       header: S.ds.cols.doc,
@@ -104,7 +102,8 @@ export function InvoicesRoute() {
       sortValue: (r) => r.createdAt,
       cell: (r) => formatDateTime(r.createdAt),
     },
-    { id: 'customer', header: m().customer, cell: (r) => name(r.salesOrder.customer) },
+    { id: 'customer', header: m().customer, cell: (r) => name(r.customer) },
+    { id: 'kind', header: S.cyc.inv.kind, cell: (r) => S.cyc.inv[r.type] },
     { id: 'factory', header: m().factory, cell: (r) => name(r.factory) },
   ];
 
@@ -127,7 +126,7 @@ export function InvoicesRoute() {
       {tab === 'waiting' ? (
         <DataTable
           columns={issueCols}
-          rows={waiting}
+          rows={waiting ?? []}
           rowKey={(r) => r.id}
           loading={waitingLoading}
           error={waitingError}
@@ -143,6 +142,7 @@ export function InvoicesRoute() {
           onOpen={(r) => setOpen(r.id)}
         />
       )}
+      {tab !== 'waiting' && <Pager total={data?.total ?? 0} />}
       {open?.startsWith('new:') && (
         <NewInvoice issueDocumentId={open.slice(4)} onClose={() => setOpen(null)} />
       )}
@@ -251,7 +251,7 @@ function InvoiceDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             { label: m().customer, value: name(inv.customer) },
             { label: S.ds.cols.date, value: formatDateTime(inv.date) },
             { label: m().issueNo, value: <Ltr>{inv.issueDocNo ?? '—'}</Ltr> },
-            { label: m().orderNo, value: <Ltr>{inv.orderDocNo}</Ltr> },
+            ...(inv.orderDocNo ? [{ label: m().orderNo, value: <Ltr>{inv.orderDocNo}</Ltr> }] : []),
             ...(inv.cancelReason ? [{ label: m().reason, value: inv.cancelReason }] : []),
           ]}
         />
@@ -260,8 +260,8 @@ function InvoiceDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             <thead>
               <tr>
                 <th>{S.ds.m.item}</th>
-                <th className="num">{m().pieces}</th>
-                <th className="num">{m().unitPrice}</th>
+                <th className="num">{S.ds.m.qty}</th>
+                <th className="num">{S.cyc.inv.unitPrice}</th>
                 <th className="num">{m().lineTotal}</th>
               </tr>
             </thead>
@@ -269,7 +269,10 @@ function InvoiceDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               {inv.lines.map((l) => (
                 <tr key={l.id}>
                   <td>{name(l)}</td>
-                  <td className="num">{l.pieces}</td>
+                  <td className="num">
+                    {formatQty(l.qty ?? l.pieces ?? 0)}{' '}
+                    <small>{l.unit ? name(l.unit) : m().pieces}</small>
+                  </td>
                   <td className="num">{l.unitPrice ? formatQty(l.unitPrice) : '—'}</td>
                   <td className="num">{l.lineTotal ? formatQty(l.lineTotal) : '—'}</td>
                 </tr>
@@ -316,46 +319,31 @@ function NewInvoice({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  const itemName = useItemName();
-  const { data: issue, error: issueError } = useFinishedIssue(issueDocumentId);
-  const { data: order, error: orderError } = useOrder(issue?.salesOrderId);
-  const [prices, setPrices] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-  const styleColorIds = [
-    ...new Set(
-      (issue?.lines ?? []).map((l) => l.item.parentItemId).filter((x): x is string => !!x),
-    ),
-  ];
-
-  const save = async () => {
-    const lines = styleColorIds
-      .filter((id) => prices[id])
-      .map((id) => ({ itemId: id, unitPrice: prices[id] }));
-    if (lines.length === 0) return;
-    setSaving(true);
-    try {
-      await createInvoice({ issueDocumentId, lines });
+  const name = useName();
+  const { data: draft, error } = useInvoiceDraft(issueDocumentId);
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const priceOf = (l: InvoiceDraft['lines'][number]) => typed[l.itemId] ?? l.suggestedPrice ?? '';
+  const save = useMutation({
+    mutationFn: () =>
+      createInvoice({
+        issueDocumentId,
+        lines: draft!.lines.map((l) => ({ itemId: l.itemId, unitPrice: priceOf(l).trim() })),
+      }),
+    onSuccess: async () => {
       notifyOk(m().createInvoice);
-      await qc.invalidateQueries({ queryKey: ['invoices'] });
-      await qc.invalidateQueries({ queryKey: ['finished-issues'] });
+      await Promise.all(
+        [['invoices'], ['finished-issues'], ['fabric-issues'], ['me', 'tasks']].map((queryKey) =>
+          qc.invalidateQueries({ queryKey }),
+        ),
+      );
       onClose();
-    } catch (e) {
-      notifyError(e);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (!issue || !order) return <DrawerPending onClose={onClose} error={issueError ?? orderError} />;
-
-  const labelOf = (id: string) => {
-    const lines = issue.lines.filter((l) => l.item.parentItemId === id);
-    const pieces = lines.reduce((s, l) => s + Number(l.qtyActual), 0);
-    // The style as it was ordered; the issue's own lines are single sizes.
-    const style = order?.lines.find((l) => l.itemId === id)?.item ?? lines[0]?.item;
-    return `${style ? itemName(style) : ''} · ${formatQty(String(pieces))} ${m().pieces}`;
-  };
-
+    },
+  });
+  if (!draft) return <DrawerPending onClose={onClose} error={error} />;
+  const total = draft.lines.reduce(
+    (s, l) => s.plus(convertQty(priceOf(l), l.quantity) ?? 0),
+    new Decimal(0),
+  );
   return (
     <SideDrawer
       wide
@@ -366,54 +354,37 @@ function NewInvoice({
         <button
           type="button"
           className="ds-btn primary"
-          disabled={saving}
-          onClick={() => void save()}
+          disabled={save.isPending || draft.lines.some((l) => !(Number(priceOf(l)) > 0))}
+          onClick={() => save.mutate()}
         >
           {S.common.save}
         </button>
       }
     >
-      {styleColorIds.map((itemId) => (
-        <PriceRow
-          key={itemId}
-          itemId={itemId}
-          label={labelOf(itemId)}
-          customerId={order.customerId}
-          value={prices[itemId] ?? ''}
-          onChange={(v) => setPrices((p) => ({ ...p, [itemId]: v }))}
-        />
-      ))}
-    </SideDrawer>
-  );
-}
-
-function PriceRow({
-  itemId,
-  label,
-  customerId,
-  value,
-  onChange,
-}: {
-  itemId: string;
-  label: string;
-  customerId: string;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const { data: suggestion } = usePriceSuggestion(itemId, customerId);
-  useEffect(() => {
-    if (!value && suggestion?.unitPrice) onChange(suggestion.unitPrice);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [suggestion?.unitPrice]);
-  return (
-    <label className="ds-fsel" style={{ marginBottom: 8 }}>
-      <span>{label}</span>
-      <input
-        className="ds-input"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={m().unitPrice}
+      <InfoGrid
+        items={[
+          { label: m().customer, value: name(draft.customer) },
+          { label: m().issueNo, value: <Ltr>{draft.issueDocNo ?? '—'}</Ltr> },
+        ]}
       />
-    </label>
+      {draft.lines.map((l) => (
+        <label key={l.itemId} className="ds-fsel" style={{ marginBottom: 8 }}>
+          <span>
+            {name(l)} · {formatQty(l.quantity)} {l.unit ? name(l.unit) : m().pieces}
+          </span>
+          <input
+            className="ds-input"
+            dir="ltr"
+            inputMode="decimal"
+            value={priceOf(l)}
+            onChange={(e) => setTyped((p) => ({ ...p, [l.itemId]: e.target.value }))}
+            placeholder={l.unit ? S.cyc.inv.unitPrice : m().unitPrice}
+          />
+        </label>
+      ))}
+      <p>
+        {m().total}: <b>{formatEgp(total.toNumber())}</b>
+      </p>
+    </SideDrawer>
   );
 }

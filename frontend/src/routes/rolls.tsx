@@ -37,6 +37,7 @@ export function RollsRoute() {
     warehouseId: f.get('warehouseId'),
     status: f.get('status'),
     remnant: f.get('remnant'),
+    lengthPending: f.get('lengthPending'),
     owner: f.get('owner'),
     page,
   });
@@ -85,18 +86,23 @@ export function RollsRoute() {
       header: t().cols.remaining,
       num: true,
       sortValue: (r) => Number(r.remainingLength),
-      cell: (r) => (
-        <>
-          <b>{formatQty(r.remainingLength)}</b> <small>{name(r.item.unit)}</small>
-        </>
-      ),
+      cell: (r) =>
+        r.lengthPending ? (
+          <>
+            <b>{formatQty(r.weightKg ?? 0)}</b> <small>{S.cyc.kg.kg}</small>
+          </>
+        ) : (
+          <>
+            <b>{formatQty(r.remainingLength)}</b> <small>{name(r.item.unit)}</small>
+          </>
+        ),
     },
     {
       id: 'orig',
       header: t().cols.original,
       num: true,
       sortValue: (r) => Number(r.originalLength),
-      cell: (r) => formatQty(r.originalLength),
+      cell: (r) => (r.lengthPending ? '—' : formatQty(r.originalLength)),
     },
     { id: 'st', header: t().cols.status, cell: (r) => <RollChips roll={r} /> },
   ];
@@ -134,6 +140,12 @@ export function RollsRoute() {
             label: t().remnantFilter,
             allLabel: S.ds.all,
             options: [{ value: 'true', label: t().remnant }],
+          },
+          {
+            key: 'lengthPending',
+            label: S.cyc.kg.length,
+            allLabel: S.ds.all,
+            options: [{ value: 'true', label: S.cyc.kg.onlyPending }],
           },
           {
             key: 'owner',

@@ -43,6 +43,12 @@ import { SeriesRoute } from '../routes/series';
 import { OrdersRoute } from '../routes/orders';
 import { OrderIssueRoute } from '../routes/order-issue';
 import { InvoicesRoute } from '../routes/invoices';
+import { CountNewRoute, CountsRoute } from '../routes/counts';
+import { CountEntryRoute } from '../routes/count-entry';
+import { CustomerReturnsRoute, ScrapRoute } from '../routes/goods-notes';
+import { CustomerReturnNewRoute } from '../routes/customer-return-new';
+import { ScrapNewRoute } from '../routes/scrap-new';
+import { IntegrityRoute } from '../routes/admin/integrity';
 import type { ReactNode } from 'react';
 
 /** A route behind a permission: shown if the user holds ANY of the keys. */
@@ -163,6 +169,68 @@ export const routes: RouteObject[] = [
             element: (
               <Guarded perms={['reports.view', 'stock.view']}>
                 <MovesRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'counts',
+            element: (
+              <Guarded perms={['counts.create', 'counts.approve']}>
+                <CountsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'counts/new',
+            element: (
+              <Guarded perms={['counts.create']}>
+                <CountNewRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'counts/:id',
+            element: (
+              <Guarded perms={['counts.create']}>
+                <CountEntryRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'customer-returns',
+            element: (
+              <Guarded
+                perms={[
+                  'customer_returns.create',
+                  'customer_returns.approve',
+                  'customer_returns.view',
+                ]}
+              >
+                <CustomerReturnsRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'customer-returns/new',
+            element: (
+              <Guarded perms={['customer_returns.create']}>
+                <CustomerReturnNewRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'scrap',
+            element: (
+              <Guarded perms={['scrap.create', 'scrap.approve', 'scrap.view']}>
+                <ScrapRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'scrap/new',
+            element: (
+              <Guarded perms={['scrap.create']}>
+                <ScrapNewRoute />
               </Guarded>
             ),
           },
@@ -418,6 +486,14 @@ export const routes: RouteObject[] = [
             element: (
               <Guarded perms={['imports.run']}>
                 <ImportRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'integrity',
+            element: (
+              <Guarded perms={['stock.integrity']}>
+                <IntegrityRoute />
               </Guarded>
             ),
           },

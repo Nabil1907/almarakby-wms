@@ -9,5 +9,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test-setup.ts'],
     css: false,
+    // Whatever a developer's own .env points to, the tests answer for this address.
+    env: { VITE_API_URL: 'http://localhost:3000' },
   },
 });

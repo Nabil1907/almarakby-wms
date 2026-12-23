@@ -88,7 +88,10 @@ export interface InvoiceLineRow {
   itemId: string;
   nameAr: string;
   nameEn: string;
-  pieces: number;
+  /** Finished goods are billed by the piece, fabric by its own quantity and unit. */
+  pieces: number | null;
+  qty: string | null;
+  unit: RefName | null;
   unitPrice?: string;
   lineTotal?: string;
 }
@@ -101,8 +104,9 @@ export interface InvoiceRow {
   date: string;
   customerId: string;
   customer: Named;
-  salesOrderId: string;
-  orderDocNo: string;
+  /** Null for fabric, which is sold without an order. */
+  salesOrderId: string | null;
+  orderDocNo: string | null;
   issueDocumentId: string;
   issueDocNo: string | null;
   cancelReason: string | null;
@@ -123,12 +127,44 @@ export function useInvoice(id: string | undefined) {
     enabled: !!id,
   });
 }
-export function usePriceSuggestion(itemId: string | undefined, customerId: string | undefined) {
+/** Posted sales, of finished goods or fabric, that nobody billed yet. */
+export interface WaitingIssue {
+  id: string;
+  docNo: string | null;
+  type: 'FINISHED_ISSUE' | 'FABRIC_ISSUE';
+  factoryId: string;
+  factory: RefName;
+  customer: Named | null;
+  createdAt: string;
+}
+export function useIssuesToInvoice(enabled: boolean) {
   return useQuery({
-    queryKey: ['invoices', 'price-suggestion', itemId, customerId],
-    queryFn: () =>
-      api<{ unitPrice: string | null }>(`/invoices/price-suggestion/${itemId}/${customerId}`),
-    enabled: !!itemId && !!customerId,
+    queryKey: ['invoices', 'waiting'],
+    queryFn: () => api<WaitingIssue[]>('/invoices/waiting'),
+    enabled,
+  });
+}
+/** What an issue would be billed for, with a price to start from: this customer's last, else the list's. */
+export interface InvoiceDraft {
+  issueDocumentId: string;
+  issueDocNo: string | null;
+  customerId: string;
+  customer: Named;
+  lines: {
+    itemId: string;
+    nameAr: string;
+    nameEn: string;
+    code: string;
+    quantity: string | number;
+    /** Null: pieces. */
+    unit: RefName | null;
+    suggestedPrice: string | null;
+  }[];
+}
+export function useInvoiceDraft(issueId: string) {
+  return useQuery({
+    queryKey: ['invoices', 'draft', issueId],
+    queryFn: () => api<InvoiceDraft>(`/invoices/draft/${issueId}`),
   });
 }
 export const createInvoice = (dto: {

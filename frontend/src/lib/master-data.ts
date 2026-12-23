@@ -58,6 +58,8 @@ export interface ItemRow {
   /** Finished goods (Sprint 5): the size SKU's size, e.g. "48". Null on the style-color parent. */
   size?: string | null;
   designNo?: string | null;
+  designId?: string | null;
+  customerId?: string | null;
   customer?: OwnedItem['customer'];
   fabricOrigin?: OwnedItem['fabricOrigin'];
 }
@@ -99,6 +101,8 @@ export interface TreeWarehouse {
   nameEn: string;
   kind: string;
   isActive: boolean;
+  /** Holds goods that cannot be sold as they are. */
+  isDamaged?: boolean;
   factoryId: string;
   locations: TreeLocation[];
 }

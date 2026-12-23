@@ -1,6 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Can } from '../components/can';
+import { ConfirmDialog } from '../components/confirm-dialog';
 import { DataTable, type Col } from '../components/data-table';
 import { Ltr } from '../components/doc-no';
 import { FilterToolbar, useUrlFilters } from '../components/filter-toolbar';
@@ -14,6 +15,7 @@ import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
 import {
   createFinishedReceipt,
+  reverseFinishedReceipt,
   useFinishedItems,
   useFinishedReceipt,
   useFinishedReceipts,
@@ -24,6 +26,7 @@ import { formatDateTime, formatQty } from '../lib/format';
 import { useTree } from '../lib/master-data';
 import { useItemName, useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
+import { usePermission } from '../lib/permissions';
 
 const m = () => S.fin.m;
 
@@ -110,7 +113,25 @@ export function FinishedReceiptsRoute() {
 function FinishedReceiptDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const name = useName();
   const itemName = useItemName();
+  const qc = useQueryClient();
   const { data: doc, error } = useFinishedReceipt(id);
+  const mayReverse = usePermission(
+    'finished.reverse',
+    doc ? { factoryId: doc.factoryId, warehouseId: doc.warehouseId } : undefined,
+  );
+  const [reversing, setReversing] = useState(false);
+  const [reason, setReason] = useState('');
+  const reverse = useMutation({
+    mutationFn: () => reverseFinishedReceipt(id, reason.trim()),
+    onSuccess: async () => {
+      notifyOk(S.cyc.reversed);
+      await Promise.all(
+        [['finished-receipts'], ['series'], ['stk']].map((queryKey) =>
+          qc.invalidateQueries({ queryKey }),
+        ),
+      );
+    },
+  });
   if (!doc) return <DrawerPending onClose={onClose} error={error} />;
   return (
     <SideDrawer
@@ -120,11 +141,18 @@ function FinishedReceiptDrawer({ id, onClose }: { id: string; onClose: () => voi
       title={doc.docNo ?? ''}
       chip={<StatusChip type="FINISHED_RECEIPT" status={doc.status} />}
       footer={
-        <PrintButton
-          path={`/finished/receipts/${id}/pdf`}
-          fileName={doc.docNo ?? id}
-          perms={['finished.receive']}
-        />
+        <>
+          <PrintButton
+            path={`/finished/receipts/${id}/pdf`}
+            fileName={doc.docNo ?? id}
+            perms={['finished.receive']}
+          />
+          {doc.status === 'POSTED' && mayReverse && (
+            <button type="button" className="ds-btn danger" onClick={() => setReversing(true)}>
+              {S.cyc.reverseReceipt}
+            </button>
+          )}
+        </>
       }
     >
       <InfoGrid
@@ -149,6 +177,26 @@ function FinishedReceiptDrawer({ id, onClose }: { id: string; onClose: () => voi
           <b>{formatQty(l.qtyActual)}</b>
         </div>
       ))}
+      <ConfirmDialog
+        open={reversing}
+        onClose={() => setReversing(false)}
+        title={S.cyc.reverseReceipt}
+        message={
+          <>
+            {S.cyc.reverseReceiptWhy}
+            <textarea
+              className="ds-input"
+              rows={3}
+              aria-label={m().reason}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </>
+        }
+        confirmLabel={S.cyc.reverseReceipt}
+        ready={reason.trim().length >= 3}
+        onConfirm={() => reverse.mutate()}
+      />
     </SideDrawer>
   );
 }

@@ -51,7 +51,9 @@ interface DraftLine {
   rolls?: {
     id: string;
     lot: string | null;
-    actualLength: string;
+    /** Null: weighed, and its length is still pending. */
+    actualLength: string | null;
+    weightKg?: string | null;
     location: RefName | null;
     rollCode: string | null;
   }[];
@@ -65,7 +67,15 @@ interface Draft {
   warehouse: RefName & { liveFrom: string | null };
   createdAt: string;
   postedAt: string | null;
-  totals: { items: number; lines: number; rolls: number; totalLength: string; totalQty: string };
+  totals: {
+    items: number;
+    lines: number;
+    rolls: number;
+    totalLength: string;
+    totalQty: string;
+    pendingRolls?: number;
+    pendingKg?: string;
+  };
   byItem: { item: ItemRef; rolls: number; totalLength: string; qty: string }[];
   lines: DraftLine[];
 }
@@ -363,6 +373,12 @@ export function OpeningBalanceRoute() {
                 <KpiCard label={t().rolls} value={formatNumber(d.totals.rolls)} />
                 <KpiCard label={t().totalLength} value={formatQty(d.totals.totalLength)} />
                 <KpiCard label={t().totalQty} value={formatQty(d.totals.totalQty)} />
+                {!!d.totals.pendingRolls && (
+                  <KpiCard
+                    label={S.cyc.kg.onlyPending}
+                    value={`${formatNumber(d.totals.pendingRolls)} · ${formatQty(d.totals.pendingKg ?? 0)} ${S.cyc.kg.kg}`}
+                  />
+                )}
               </KpiRow>
               <DataTable columns={lineCols} rows={d.lines} rowKey={(l) => l.id} />
               {isDraft &&
@@ -386,7 +402,11 @@ export function OpeningBalanceRoute() {
                           {(l.rolls ?? []).map((r) => (
                             <tr key={r.id}>
                               <td>{r.lot ? <Ltr>{r.lot}</Ltr> : ''}</td>
-                              <td className="num">{formatQty(r.actualLength)}</td>
+                              <td className="num">
+                                {r.actualLength
+                                  ? formatQty(r.actualLength)
+                                  : `${formatQty(r.weightKg ?? 0)} ${S.cyc.kg.kg} · ${S.cyc.kg.pending}`}
+                              </td>
                               <td>{r.location ? name(r.location as Named) : ''}</td>
                               <td>
                                 <button

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Attachments } from '../components/attachments';
 import { Can } from '../components/can';
 import { ConfirmDialog } from '../components/confirm-dialog';
 import { DataTable, type Col } from '../components/data-table';
@@ -303,7 +304,15 @@ function ReceiptDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                               {r.supplierLength ? formatQty(r.supplierLength) : ''}
                             </td>
                             <td className="num">
-                              {r.actualLength ? formatQty(r.actualLength) : ''}
+                              {r.actualLength
+                                ? formatQty(r.actualLength)
+                                : r.weightKg && S.cyc.kg.pending}
+                              {r.weightKg && (
+                                <small className="ds-muted">
+                                  {' '}
+                                  {formatQty(r.weightKg)} {S.cyc.kg.kg}
+                                </small>
+                              )}
                             </td>
                             <td className={`num${diff && diff < 0 ? ' ds-neg' : ''}`}>
                               {diff ? <Ltr>{formatQty(String(diff))}</Ltr> : '—'}
@@ -341,6 +350,11 @@ function ReceiptDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             ]}
           />
         )}
+        <Attachments
+          documentId={doc.id}
+          addKeys={['receipts.create']}
+          scope={{ factoryId: doc.factoryId, warehouseId: doc.warehouseId }}
+        />
       </SideDrawer>
       <ConfirmDialog
         open={returning}

@@ -134,12 +134,15 @@ export function WarehousePicker({
   value,
   onChange,
   kind,
+  factoryId,
   label,
   placeholder = t.pickWarehouse,
 }: {
   value: string;
   onChange: (id: string) => void;
   kind?: string | string[];
+  /** Only this factory's. */
+  factoryId?: string;
   label?: string;
   placeholder?: string;
 }) {
@@ -150,11 +153,13 @@ export function WarehousePicker({
     () =>
       (data?.factories ?? []).flatMap((f) =>
         f.warehouses
-          .filter((w) => !kinds || kinds.includes(w.kind))
+          .filter(
+            (w) => (!kinds || kinds.includes(w.kind)) && (!factoryId || w.factoryId === factoryId),
+          )
           .map((w) => ({ id: w.id, label: `${name(w)} · ${name(f)}` })),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, kinds?.join(), name],
+    [data, kinds?.join(), factoryId, name],
   );
   return (
     <label className="ds-lbl">

@@ -15,10 +15,12 @@ import {
 import { ItemCell, Swatch } from '../../../components/item-cell';
 import { DrawerPending } from '../../../components/load-error';
 import { PageHeader } from '../../../components/page-header';
+import { PartyPicker } from '../../../components/pickers';
 import { SideDrawer } from '../../../components/side-drawer';
 import { StatusChip } from '../../../components/status-chip';
 import { S } from '../../../i18n';
 import { api } from '../../../lib/api';
+import { designNo, useDesigns } from '../../../lib/fabric';
 import { formatNumber } from '../../../lib/format';
 import {
   MD_KEY,
@@ -320,23 +322,25 @@ function BaseForm({ base, onClose }: { base?: BaseDetail; onClose: () => void })
               </button>
             )}
           </div>
-          {base.items.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              className="ds-btn ghost"
-              style={{ width: '100%', justifyContent: 'flex-start' }}
-              onClick={() => setSelected(v.id)}
-            >
-              <Swatch hex={v.colorHex ?? '#8a93a3'} kind="fabric" />{' '}
-              <span style={{ marginInline: 8 }}>{name(v)}</span>{' '}
-              <Ltr className="ds-muted">{v.code}</Ltr>
-              {!v.isActive && <StatusChip tone="muted" label={t.inactive} />}
-            </button>
-          ))}
+          {base.items
+            .filter((v) => !v.parentItemId)
+            .map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                className="ds-btn ghost"
+                style={{ width: '100%', justifyContent: 'flex-start' }}
+                onClick={() => setSelected(v.id)}
+              >
+                <Swatch hex={v.colorHex ?? '#8a93a3'} kind="fabric" />{' '}
+                <span style={{ marginInline: 8 }}>{name(v)}</span>{' '}
+                <Ltr className="ds-muted">{v.code}</Ltr>
+                {!v.isActive && <StatusChip tone="muted" label={t.inactive} />}
+              </button>
+            ))}
           {selected === 'new' && <NewVariant base={base} onDone={() => setSelected(null)} />}
           {selected && selected !== 'new' && (
-            <VariantPanel key={selected} id={selected} canManage={canManage} />
+            <VariantPanel key={selected} id={selected} canManage={canManage} base={base} />
           )}
         </div>
       )}
@@ -356,11 +360,24 @@ function NewVariant({ base, onDone }: { base: BaseDetail; onDone: () => void }) 
   const qc = useQueryClient();
   const [names, setNames] = useState<NamePair>({ nameAr: '', nameEn: '' });
   const [hex, setHex] = useState('#3b4a7a');
+  const isFabric = base.category.trackingMode === 'ROLL';
+  const [code, setCode] = useState('');
+  const [designId, setDesignId] = useState('');
+  // '' the factory, not said where from; an origin; or 'CUSTOMER' with the customer beside it.
+  const [owner, setOwner] = useState('');
+  const [customerId, setCustomerId] = useState('');
   const add = useMutation({
     mutationFn: () =>
       api(`/item-bases/${base.id}/items`, {
         method: 'POST',
-        json: { ...nameBody(names, 'variantName'), colorHex: hex },
+        json: {
+          ...nameBody(names, 'variantName'),
+          colorHex: hex,
+          ...(code.trim() ? { code: code.trim() } : {}),
+          ...(isFabric && designId ? { designId } : {}),
+          ...(isFabric && owner === 'CUSTOMER' ? { customerId } : {}),
+          ...(isFabric && owner && owner !== 'CUSTOMER' ? { fabricOrigin: owner } : {}),
+        },
       }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: MD_KEY });
@@ -381,16 +398,47 @@ function NewVariant({ base, onDone }: { base: BaseDetail; onDone: () => void }) 
           style={{ maxWidth: 90, padding: 4 }}
         />
       </Field>
-      <p className="ds-muted">
-        {ti.nextCode}:{' '}
-        <b>
-          <Ltr>{base.nextVariantCode}</Ltr>
-        </b>
-      </p>
+      {isFabric && (
+        <div className="ds-two">
+          <DesignField value={designId} onChange={setDesignId} />
+          <SelectField
+            label={S.cyc.item.owner}
+            value={owner}
+            options={[
+              { value: '', label: S.cyc.item.company },
+              ...ORIGINS.map((o) => ({
+                value: o,
+                label: `${S.cyc.item.company}: ${S.stk.fabricOwner[o]}`,
+              })),
+              { value: 'CUSTOMER', label: S.stk.fabricOwner.customer },
+            ]}
+            onChange={setOwner}
+          />
+          {owner === 'CUSTOMER' && (
+            <PartyPicker
+              type="customer"
+              label={S.stk.fabricOwner.customer}
+              value={customerId}
+              onChange={setCustomerId}
+            />
+          )}
+        </div>
+      )}
+      <TextField
+        label={t.code}
+        hint={
+          <>
+            {S.cyc.item.codeHint}: <Ltr>{base.nextVariantCode}</Ltr>
+          </>
+        }
+        value={code}
+        ltr
+        onChange={(v) => setCode(v.toUpperCase())}
+      />
       <button
         type="button"
         className="ds-btn primary"
-        disabled={add.isPending || !namesOk(names)}
+        disabled={add.isPending || !namesOk(names) || (owner === 'CUSTOMER' && !customerId)}
         onClick={() => add.mutate()}
       >
         {t.save}
@@ -399,12 +447,92 @@ function NewVariant({ base, onDone }: { base: BaseDetail; onDone: () => void }) 
   );
 }
 
-function VariantPanel({ id, canManage }: { id: string; canManage: boolean }) {
+/** Customer, or the factory with the country it bought from. */
+const ORIGINS = ['EGYPTIAN', 'TURKISH', 'CHINESE'] as const;
+
+function DesignField({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const { data } = useDesigns({ pageSize: 200 });
+  return (
+    <SelectField
+      label={S.cyc.item.design}
+      value={value}
+      placeholder=""
+      hint={S.cyc.item.designHint}
+      options={(data?.items ?? []).map((d) => ({
+        value: d.id,
+        label: `${designNo(d.serialNo)} · ${d.supplierDesignNo}`,
+      }))}
+      onChange={onChange}
+    />
+  );
+}
+
+/** The sizes a finished style and colour is made in: the pieces themselves are received and sold by size. */
+function SizesEditor({ styleId, base }: { styleId: string; base: BaseDetail }) {
+  const qc = useQueryClient();
+  const [text, setText] = useState('');
+  const sizes = base.items.filter((i) => i.parentItemId === styleId);
+  const typed = text.split(/[\s,،]+/).filter(Boolean);
+  const add = useMutation({
+    mutationFn: () => api(`/items/${styleId}/sizes`, { method: 'POST', json: { sizes: typed } }),
+    onSuccess: async () => {
+      setText('');
+      notifyOk(t.saved);
+      await Promise.all(
+        [MD_KEY, ['finished']].map((queryKey) => qc.invalidateQueries({ queryKey })),
+      );
+    },
+  });
+  return (
+    <div className="ds-dsec">
+      <h3>{S.cyc.item.sizes}</h3>
+      {sizes.length === 0 ? (
+        <p className="ds-warnline">{S.cyc.item.noSizes}</p>
+      ) : (
+        <div className="ds-row" style={{ flexWrap: 'wrap' }}>
+          {sizes.map((s) => (
+            <StatusChip key={s.id} tone={s.isActive ? 'navy' : 'muted'} label={s.size ?? s.code} />
+          ))}
+        </div>
+      )}
+      <div className="ds-row" style={{ alignItems: 'flex-end' }}>
+        <TextField
+          label={S.cyc.item.addSizes}
+          hint={S.cyc.item.sizesHint}
+          value={text}
+          ltr
+          onChange={setText}
+        />
+        <button
+          type="button"
+          className="ds-btn"
+          disabled={add.isPending || typed.length === 0}
+          onClick={() => add.mutate()}
+        >
+          {t.save}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function VariantPanel({
+  id,
+  canManage,
+  base,
+}: {
+  id: string;
+  canManage: boolean;
+  base: BaseDetail;
+}) {
   const qc = useQueryClient();
   const { data: item } = useItemDetail(id);
   const canMin = usePermission('items.edit_min');
   const [names, setNames] = useState<NamePair | null>(null);
   const [hex, setHex] = useState<string | null>(null);
+  const own = base.items.find((i) => i.id === id);
+  const isFabric = base.category.trackingMode === 'ROLL';
+  const [designId, setDesignId] = useState(own?.designId ?? '');
   const save = useMutation({
     mutationFn: () =>
       api(`/items/${id}`, {
@@ -412,6 +540,7 @@ function VariantPanel({ id, canManage }: { id: string; canManage: boolean }) {
         json: {
           ...nameBody(names ?? initNames(item), 'variantName'),
           colorHex: hex ?? item!.colorHex,
+          ...(isFabric ? { designId: designId || null } : {}),
         },
       }),
     onSuccess: async () => {
@@ -443,6 +572,7 @@ function VariantPanel({ id, canManage }: { id: string; canManage: boolean }) {
               style={{ maxWidth: 90, padding: 4 }}
             />
           </Field>
+          {isFabric && <DesignField value={designId} onChange={setDesignId} />}
           <button
             type="button"
             className="ds-btn primary"
@@ -456,6 +586,7 @@ function VariantPanel({ id, canManage }: { id: string; canManage: boolean }) {
           </button>
         </div>
       )}
+      {canManage && base.category.code === 'FINISHED' && <SizesEditor styleId={id} base={base} />}
       {canMin && <MinLevelsEditor item={item} />}
       <ItemLocationsEditor item={item} />
     </div>

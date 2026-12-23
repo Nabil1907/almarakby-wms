@@ -14,6 +14,10 @@ const ROUTE_FOR_TYPE: Record<string, string> = {
   'approval.fabric_issue': '/fabric/issues?status=PENDING_APPROVAL',
   'approval.supplier_return': '/fabric/supplier-returns?status=PENDING_APPROVAL',
   'approval.reclassification': '/fabric/unclassified?tab=papers',
+  'approval.count': '/counts?status=PENDING_APPROVAL',
+  'count.recount': '/counts?status=DRAFT',
+  'approval.customer_return': '/customer-returns?status=PENDING_APPROVAL',
+  'approval.scrap': '/scrap?status=PENDING_APPROVAL',
 };
 export const taskRoute = (type: string) => ROUTE_FOR_TYPE[type] ?? '/approvals';
 export const taskKey = (t: MyTask) => `${t.type}:${t.documentId}`;
@@ -28,6 +32,9 @@ const NAV_KEY: Record<string, string> = {
   '/fabric/issues': 'fabricIssues',
   '/fabric/supplier-returns': 'supplierReturns',
   '/fabric/unclassified': 'unclassified',
+  '/counts': 'counts',
+  '/customer-returns': 'customerReturns',
+  '/scrap': 'scrap',
 };
 
 /**

@@ -89,8 +89,9 @@ export function usePermission(key: string, scope?: NeededScope): boolean {
   return allows(data, key, scope, whFactory);
 }
 
-/** True when the user holds at least one of the keys (in any scope). */
-export function useAnyPermission(keys: readonly string[]): boolean {
+/** True when the user holds at least one of the keys, in the scope when one is given. */
+export function useAnyPermission(keys: readonly string[], scope?: NeededScope): boolean {
   const { data } = usePermissions();
-  return keys.some((k) => allows(data, k));
+  const whFactory = useWarehouseFactory();
+  return keys.some((k) => allows(data, k, scope, whFactory));
 }

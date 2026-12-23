@@ -11,6 +11,7 @@ export interface ReceiptRollLine {
   lot: string | null;
   supplierLength: string | null;
   actualLength: string | null;
+  weightKg?: string | null;
   rollId: string | null;
   location: RefName | null;
 }
@@ -66,7 +67,13 @@ export interface ReceiptLineInput {
   itemId: string;
   locationId?: string | null;
   notes?: string | null;
-  rolls?: { lot?: string | null; supplierLength?: string | null; actualLength: string }[];
+  /** Each with a measured length or a weight. */
+  rolls?: {
+    lot?: string | null;
+    supplierLength?: string | null;
+    actualLength?: string;
+    weightKg?: string;
+  }[];
   qtyInvoicedPurchaseUnit?: string;
   qtyActualPurchaseUnit?: string;
 }

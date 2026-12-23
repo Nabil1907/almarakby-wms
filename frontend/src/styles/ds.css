@@ -1280,3 +1280,16 @@
   opacity: 0.8;
   text-align: start;
 }
+
+/* A file input behind a button-shaped label: not seen, still reached by the keyboard. */
+.ds-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.ds-btn:focus-within {
+  outline: 2.5px solid var(--tape);
+  outline-offset: 1px;
+}

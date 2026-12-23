@@ -8,6 +8,8 @@ export interface RollRow {
   lot: string;
   supplierLength: string;
   measured: string;
+  /** Instead of a length: what the scale said. */
+  weight?: string;
 }
 
 const dec = (v: string) => {
@@ -38,7 +40,8 @@ export function RollInputTable({
   onChange: (rows: RollRow[]) => void;
   unit?: string;
 }) {
-  const set = (i: number, patch: Partial<RollRow>) => onChange(rows.map((r, n) => (n === i ? { ...r, ...patch } : r)));
+  const set = (i: number, patch: Partial<RollRow>) =>
+    onChange(rows.map((r, n) => (n === i ? { ...r, ...patch } : r)));
   const last = rows[rows.length - 1]?.lot ?? '';
   const totals = rows.reduce(
     (a, r) => ({
@@ -56,8 +59,11 @@ export function RollInputTable({
             <tr>
               <th>#</th>
               <th>{S.ds.rollNo}</th>
-              <th>{S.ds.supplierLength} ({unit})</th>
+              <th>
+                {S.ds.supplierLength} ({unit})
+              </th>
               <th>{S.ds.measuredLength}</th>
+              <th>{S.cyc.kg.weight}</th>
               <th className="num">{S.ds.diff}</th>
               <th />
             </tr>
@@ -70,19 +76,56 @@ export function RollInputTable({
                 <tr key={i}>
                   <td>{i + 1}</td>
                   <td>
-                    <input className="ds-input" dir="ltr" value={r.lot} aria-label={S.ds.rollNo} onChange={(e) => set(i, { lot: e.target.value })} />
+                    <input
+                      className="ds-input"
+                      dir="ltr"
+                      value={r.lot}
+                      aria-label={S.ds.rollNo}
+                      onChange={(e) => set(i, { lot: e.target.value })}
+                    />
                   </td>
                   <td>
-                    <input className="ds-input" dir="ltr" inputMode="decimal" value={r.supplierLength} aria-label={S.ds.supplierLength} onChange={(e) => set(i, { supplierLength: e.target.value })} />
+                    <input
+                      className="ds-input"
+                      dir="ltr"
+                      inputMode="decimal"
+                      value={r.supplierLength}
+                      aria-label={S.ds.supplierLength}
+                      onChange={(e) => set(i, { supplierLength: e.target.value })}
+                    />
                   </td>
                   <td>
-                    <input className={`ds-input${bad ? ' bad' : ''}`} dir="ltr" inputMode="decimal" value={r.measured} aria-label={S.ds.measuredLength} onChange={(e) => set(i, { measured: e.target.value })} />
+                    <input
+                      className={`ds-input${bad ? ' bad' : ''}`}
+                      dir="ltr"
+                      inputMode="decimal"
+                      value={r.measured}
+                      aria-label={S.ds.measuredLength}
+                      disabled={!!r.weight}
+                      onChange={(e) => set(i, { measured: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="ds-input"
+                      dir="ltr"
+                      inputMode="decimal"
+                      value={r.weight ?? ''}
+                      aria-label={S.cyc.kg.weight}
+                      disabled={!!r.measured}
+                      onChange={(e) => set(i, { weight: e.target.value })}
+                    />
                   </td>
                   <td className={`num${bad ? ' ds-neg' : ''}`}>
                     {diff && !diff.isZero() ? <Ltr>{formatQty(diff.toString())}</Ltr> : '—'}
                   </td>
                   <td>
-                    <button type="button" className="ds-x" aria-label={S.common.remove} onClick={() => onChange(rows.filter((_, n) => n !== i))}>
+                    <button
+                      type="button"
+                      className="ds-x"
+                      aria-label={S.common.remove}
+                      onClick={() => onChange(rows.filter((_, n) => n !== i))}
+                    >
                       <IconX size={16} />
                     </button>
                   </td>
@@ -93,18 +136,28 @@ export function RollInputTable({
         </table>
       </div>
       <div className="ds-flf">
-        <button type="button" className="ds-btn sm" onClick={() => onChange([...rows, { lot: last, supplierLength: '', measured: '' }])}>
+        <button
+          type="button"
+          className="ds-btn sm"
+          onClick={() => onChange([...rows, { lot: last, supplierLength: '', measured: '' }])}
+        >
           {S.ds.addRoll}
         </button>
         <button
           type="button"
           className="ds-btn sm"
-          onClick={() => onChange([...rows, ...Array.from({ length: 5 }, () => ({ lot: last, supplierLength: '', measured: '' }))])}
+          onClick={() =>
+            onChange([
+              ...rows,
+              ...Array.from({ length: 5 }, () => ({ lot: last, supplierLength: '', measured: '' })),
+            ])
+          }
         >
           {S.ds.addFiveRolls}
         </button>
         <span className="ds-sum">
-          {formatQty(rows.length)} · {formatQty(totals.sup.toString())} · {formatQty(totals.act.toString())}
+          {formatQty(rows.length)} · {formatQty(totals.sup.toString())} ·{' '}
+          {formatQty(totals.act.toString())}
           {short.isNegative() && !short.isZero() && (
             <b className="ds-neg">
               {' '}

@@ -20,19 +20,26 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Ltr } from './doc-no';
 import { PagePending } from './load-error';
 import { InfoGrid } from './info-grid';
+import { QtyInput } from './qty-input';
 import { SideDrawer } from './side-drawer';
 import { StatusChip } from './status-chip';
 import { Timeline } from './timeline';
 
 /** The chips of a roll: its status, "partial" when part of it was used, and "remnant" when marked by hand. */
-export function RollChips({ roll }: { roll: Pick<RollRow, 'status' | 'isPartial' | 'isRemnant'> }) {
+export function RollChips({
+  roll,
+}: {
+  roll: Pick<RollRow, 'status' | 'isPartial' | 'isRemnant' | 'lengthPending'>;
+}) {
   const t = S.stk;
   return (
     <span className="ds-row" style={{ gap: 6, flexWrap: 'wrap' }}>
       {roll.status !== 'AVAILABLE' && (
         <StatusChip tone={ROLL_TONE[roll.status]} label={t.rollStatus[roll.status]} />
       )}
+      {roll.lengthPending && <StatusChip tone="warn" label={S.cyc.kg.pending} />}
       {roll.status === 'AVAILABLE' &&
+        !roll.lengthPending &&
         (roll.isPartial ? (
           <StatusChip tone="tape" label={t.partial} />
         ) : (
@@ -53,12 +60,23 @@ export function RollDrawer({ id, onClose }: { id: string; onClose: () => void })
   const scope = roll ? { warehouseId: roll.warehouseId, factoryId: roll.factoryId } : undefined;
   const canRemnant = usePermission('rolls.mark_remnant', scope);
   const canLabel = usePermission('labels.print', scope);
+  const canMeasure = usePermission('rolls.set_length', scope);
+  const [measuring, setMeasuring] = useState(false);
+  const [length, setLength] = useState('');
   const [confirm, setConfirm] = useState(false);
   const remnant = useMutation({
     mutationFn: (on: boolean) => api(`/rolls/${id}/remnant`, { method: 'POST', json: { on } }),
     onSuccess: async (_d, on) => {
       await qc.invalidateQueries({ queryKey: ['stk'] });
       notifyOk(on ? t.roll.remnantDone : t.roll.remnantCleared);
+    },
+  });
+  const measure = useMutation({
+    mutationFn: () =>
+      api(`/rolls/${id}/length`, { method: 'POST', json: { length: length.trim() } }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['stk'] });
+      notifyOk(S.cyc.kg.saved);
     },
   });
   const print = useMutation({
@@ -85,6 +103,11 @@ export function RollDrawer({ id, onClose }: { id: string; onClose: () => void })
       chip={<RollChips roll={roll} />}
       footer={
         <>
+          {canMeasure && roll.lengthPending && roll.status === 'AVAILABLE' && (
+            <button type="button" className="ds-btn primary" onClick={() => setMeasuring(true)}>
+              {S.cyc.kg.set}
+            </button>
+          )}
           {canLabel && (
             <button
               type="button"
@@ -95,7 +118,7 @@ export function RollDrawer({ id, onClose }: { id: string; onClose: () => void })
               {t.roll.printLabel}
             </button>
           )}
-          {canRemnant && roll.status === 'AVAILABLE' && (
+          {canRemnant && roll.status === 'AVAILABLE' && !roll.lengthPending && (
             <button
               type="button"
               className="ds-btn"
@@ -137,15 +160,25 @@ export function RollDrawer({ id, onClose }: { id: string; onClose: () => void })
             ),
           },
           { label: t.roll.location, value: roll.location ? name(roll.location) : '—' },
-          {
-            label: t.roll.remaining,
-            value: (
-              <b>
-                {formatQty(roll.remainingLength)} {name(unit)}
-              </b>
-            ),
-          },
-          { label: t.roll.original, value: `${formatQty(roll.originalLength)} ${name(unit)}` },
+          ...(roll.lengthPending
+            ? []
+            : [
+                {
+                  label: t.roll.remaining,
+                  value: (
+                    <b>
+                      {formatQty(roll.remainingLength)} {name(unit)}
+                    </b>
+                  ),
+                },
+                {
+                  label: t.roll.original,
+                  value: `${formatQty(roll.originalLength)} ${name(unit)}`,
+                },
+              ]),
+          ...(roll.weightKg
+            ? [{ label: S.cyc.kg.weight, value: <b>{formatQty(roll.weightKg)}</b> }]
+            : []),
           ...(roll.supplierLength
             ? [
                 {
@@ -173,6 +206,26 @@ export function RollDrawer({ id, onClose }: { id: string; onClose: () => void })
             </>
           ),
         }))}
+      />
+      <ConfirmDialog
+        open={measuring}
+        onClose={() => setMeasuring(false)}
+        title={S.cyc.kg.set}
+        message={
+          <>
+            {S.cyc.kg.setWhy}
+            <QtyInput
+              label={S.cyc.kg.length}
+              unit={name(unit)}
+              value={length}
+              onChange={setLength}
+            />
+          </>
+        }
+        confirmLabel={S.cyc.kg.set}
+        danger={false}
+        ready={Number(length) > 0}
+        onConfirm={() => measure.mutate()}
       />
       <ConfirmDialog
         open={confirm}

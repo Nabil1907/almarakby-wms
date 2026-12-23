@@ -40,7 +40,12 @@ interface FormLine {
 const toFormLine = (
   item: ItemRow,
   existing?: {
-    rolls: { lot: string | null; supplierLength: string | null; actualLength: string | null }[];
+    rolls: {
+      lot: string | null;
+      supplierLength: string | null;
+      actualLength: string | null;
+      weightKg?: string | null;
+    }[];
     qtyInvoicedPurchaseUnit: string | null;
     qtyActualPurchaseUnit: string | null;
   },
@@ -50,7 +55,9 @@ const toFormLine = (
     ? existing.rolls.map((r) => ({
         lot: r.lot ?? '',
         supplierLength: r.supplierLength ?? '',
-        measured: r.actualLength ?? '',
+        // A weighed roll stays weighed: its length is worked out again when it is saved.
+        measured: r.weightKg ? '' : (r.actualLength ?? ''),
+        weight: r.weightKg ?? '',
       }))
     : [{ lot: '', supplierLength: '', measured: '' }],
   qtyInvoiced: existing?.qtyInvoicedPurchaseUnit ?? '',
@@ -132,11 +139,13 @@ export function ReceiptFormRoute() {
         ? {
             itemId: l.item.id,
             rolls: l.rolls
-              .filter((r) => r.measured.trim() !== '')
+              .filter((r) => r.measured.trim() !== '' || r.weight?.trim())
               .map((r) => ({
                 lot: r.lot || null,
                 supplierLength: r.supplierLength || null,
-                actualLength: r.measured,
+                ...(r.weight?.trim()
+                  ? { weightKg: r.weight.trim() }
+                  : { actualLength: r.measured }),
               })),
           }
         : {
@@ -267,11 +276,14 @@ export function ReceiptFormRoute() {
                   </button>
                 </div>
                 {l.item.base.category.trackingMode === 'ROLL' ? (
-                  <RollInputTable
-                    rows={l.rolls}
-                    onChange={(rolls) => setLine(l.item.code, { rolls })}
-                    unit={name(l.item.base.stockUnit)}
-                  />
+                  <>
+                    <RollInputTable
+                      rows={l.rolls}
+                      onChange={(rolls) => setLine(l.item.code, { rolls })}
+                      unit={name(l.item.base.stockUnit)}
+                    />
+                    <small className="ds-muted">{S.cyc.kg.orWeight}</small>
+                  </>
                 ) : (
                   <div className="ds-two">
                     <QtyInput

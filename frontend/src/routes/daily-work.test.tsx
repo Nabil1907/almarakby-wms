@@ -165,7 +165,7 @@ describe('a refused or missing record says so', () => {
   });
 
   it('the invoicing queue on 403', async () => {
-    server([['/finished/issues', 403, refused]]);
+    server([['/invoices/waiting', 403, refused]]);
     show(<InvoicesRoute />, ['sales.invoice'], '/?tab=waiting');
     expect(await screen.findByText(NOT_ALLOWED)).toBeInTheDocument();
   });

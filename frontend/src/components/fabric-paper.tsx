@@ -17,7 +17,7 @@ import { formatDateTime } from '../lib/format';
 import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
-import { usePermission } from '../lib/permissions';
+import { useAnyPermission, usePermission } from '../lib/permissions';
 import { fetchBlob, itemKind, openBlob } from '../lib/stock';
 import { ApproveRejectBar } from './approve-reject-bar';
 import { ConfirmDialog } from './confirm-dialog';
@@ -79,20 +79,19 @@ export function usePaperCols<T extends Paper>(type: string, own: Col<T>[]): Col<
   ];
 }
 
-function PaperLines({ lines }: { lines: PaperLine[] }) {
+function PaperLines({ lines, reasons }: { lines: PaperLine[]; reasons: Record<string, string> }) {
   const itemName = useItemName();
   const name = useName();
-  const cell = (i: PaperLine['item']) => (
+  const cell = (i: PaperLine['item'], owner?: PaperLine['ownerCustomer']) => (
     <ItemCell
       name={itemName(i)}
       code={i.code}
-      owner={ownerLabel(i)}
+      owner={ownerLabel(i) ?? (owner ? name(owner) : undefined)}
       hex={i.colorHex ?? '#8a93a3'}
       kind={itemKind(i.base.category.code)}
     />
   );
   const moved = lines.some((l) => l.toItem);
-  const reasons: Record<string, string> = S.fab.returnReason;
   return (
     <div className="ds-tbl short" style={{ marginTop: 10 }}>
       <table>
@@ -108,7 +107,7 @@ function PaperLines({ lines }: { lines: PaperLine[] }) {
           {lines.map((l) => (
             <tr key={l.id}>
               <td>
-                {cell(l.item)}
+                {cell(l.item, l.ownerCustomer)}
                 {l.reason && (
                   <div className="ds-muted ds-small" style={{ whiteSpace: 'normal' }}>
                     {m().reason}: {reasons[l.reason] ?? l.reason}
@@ -144,6 +143,8 @@ export function PaperDrawer<T extends Paper>({
   approveKey,
   reverseKey,
   pdfKey,
+  reasons = S.fab.returnReason,
+  children,
 }: {
   path: PaperPath;
   type: string;
@@ -153,14 +154,17 @@ export function PaperDrawer<T extends Paper>({
   approveKey?: string;
   reverseKey?: string;
   /** Who may print the paper; left out when there is none. */
-  pdfKey?: string;
+  pdfKey?: string | string[];
+  reasons?: Record<string, string>;
+  /** What this kind of paper shows under its lines. */
+  children?: (doc: T) => ReactNode;
 }) {
   const { data: doc, error } = usePaper<T>(path, id);
   const refresh = useFabricRefresh();
   const at = doc && { factoryId: doc.factoryId, warehouseId: doc.warehouseId };
   const mayDecide = usePermission(approveKey ?? '', at);
   const mayReverse = usePermission(reverseKey ?? '', at);
-  const mayPrint = usePermission(pdfKey ?? '', at);
+  const mayPrint = useAnyPermission(([] as string[]).concat(pdfKey ?? []), at);
   const [reversing, setReversing] = useState(false);
   const [reason, setReason] = useState('');
   const act = useMutation({
@@ -233,7 +237,8 @@ export function PaperDrawer<T extends Paper>({
             ...(refusal ? [{ label: S.ds.rejectReason, value: refusal }] : []),
           ]}
         />
-        <PaperLines lines={doc.lines} />
+        <PaperLines lines={doc.lines} reasons={reasons} />
+        {children?.(doc)}
       </SideDrawer>
       <ConfirmDialog
         open={reversing}

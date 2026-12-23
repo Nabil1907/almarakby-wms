@@ -126,13 +126,14 @@ function EditDesign({ design, onClose }: { design: DesignRow; onClose: () => voi
   const [notes, setNotes] = useState(design.notes ?? '');
   const save = useMutation({
     mutationFn: () =>
-      api(`/designs/${design.id}`, {
+      api<{ lengthsFilled?: number }>(`/designs/${design.id}`, {
         method: 'PATCH',
         json: { metersPerKg: metersPerKg.trim() || null, notes },
       }),
-    onSuccess: async () => {
-      notifyOk(m.saved);
+    onSuccess: async ({ lengthsFilled }) => {
+      notifyOk(lengthsFilled ? S.cyc.kg.filled(formatNumber(lengthsFilled)) : m.saved);
       await qc.invalidateQueries({ queryKey: ['designs'] });
+      if (lengthsFilled) await qc.invalidateQueries({ queryKey: ['stk'] });
       onClose();
     },
   });

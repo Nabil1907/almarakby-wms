@@ -75,7 +75,9 @@ export function StockLines({
     <>
       <ItemPicker
         placeholder={S.md.pickers.searchItem}
-        trackingMode={warehouseKind === 'ACCESSORY' ? 'QUANTITY' : 'ROLL'}
+        trackingMode={
+          ['ACCESSORY', 'FINISHED', 'SHOWROOM'].includes(warehouseKind ?? '') ? 'QUANTITY' : 'ROLL'
+        }
         onPick={(item) =>
           !lines.some((l) => l.item.id === item.id) &&
           onChange([...lines, { item, rolls: [], qty: '' }])

@@ -23,6 +23,8 @@ export interface PaperLine {
   toItem?: ItemRow | null;
   qtyActual: string | null;
   reason: string | null;
+  /** Customers' goods: whose they are. */
+  ownerCustomer?: RefName | null;
   rolls: {
     id: string;
     actualLength: string | null;
@@ -59,6 +61,53 @@ export interface FabricIssue extends Paper {
 export interface SupplierReturn extends Paper {
   supplier: RefName | null;
 }
+/** A customer return or a scrap note: posted only by the owner's approval. */
+export interface GoodsNote extends Paper {
+  customer: RefName | null;
+  issue: { id: string; type: string; docNo: string | null } | null;
+  /** Only on the opened note. */
+  photos?: number;
+  value?: { costValueEgp?: string | null; salesValueEgp?: string | null };
+}
+export const CUSTOMER_RETURN_REASONS = [
+  'DEFECT',
+  'WRONG_SIZE',
+  'WRONG_COLOR',
+  'NOT_ORDERED',
+  'OTHER',
+] as const;
+export const SCRAP_REASONS = ['TORN', 'STAINED', 'WATER', 'LEFTOVER', 'OTHER'] as const;
+
+/** A posted sale that goods can come back from, and what is still out of each line. */
+export interface SoldIssueRow {
+  id: string;
+  docNo: string | null;
+  type: 'FABRIC_ISSUE' | 'FINISHED_ISSUE';
+  factoryId: string;
+  customer: RefName | null;
+  createdAt: string;
+}
+export interface SoldIssue extends SoldIssueRow {
+  lines: {
+    id: string;
+    item: ItemRow;
+    sold: string | null;
+    returnable: string | null;
+    rolls: { rollId: string; code: string; sold: string; returnable: string }[];
+  }[];
+}
+export const useSoldIssues = (q: string) =>
+  useQuery({
+    queryKey: ['customer-returns', 'sold', q],
+    queryFn: () => api<SoldIssueRow[]>(`/customer-returns/sold-issues${qs({ q })}`),
+    placeholderData: (p) => p,
+  });
+export const useSoldIssue = (id: string) =>
+  useQuery({
+    queryKey: ['customer-returns', 'sold-one', id],
+    queryFn: () => api<SoldIssue>(`/customer-returns/sold-issues/${id}`),
+    enabled: !!id,
+  });
 
 /** What a roll row moved: the recorded length, or the whole roll while the paper still waits. */
 export const rollRowLength = (r: PaperLine['rolls'][number]) =>
@@ -74,7 +123,12 @@ export const paperTotal = (p: Paper) =>
 
 /** The API paths of the fabric papers; each is a query key too. */
 export type PaperPath =
-  'fabric-issues' | 'cutting-returns' | 'supplier-returns' | 'reclassifications';
+  | 'fabric-issues'
+  | 'cutting-returns'
+  | 'supplier-returns'
+  | 'reclassifications'
+  | 'customer-returns'
+  | 'scrap';
 
 export function usePapers<T extends Paper>(path: PaperPath, params: Params, enabled = true) {
   return useQuery({
@@ -107,6 +161,9 @@ export const FABRIC_KEYS = [
   ['cutting-returns'],
   ['supplier-returns'],
   ['reclassifications'],
+  ['customer-returns'],
+  ['scrap'],
+  ['invoices'],
   ['fabric-orders'],
   ['series'],
   ['stk'],
@@ -179,7 +236,8 @@ export const useUnclassified = () =>
 
 /**
  * Rolls of one item in one store that a paper may take: the company's (`none`) and, when named, one
- * customer's. Unclassified rolls are left out: they need a code of their own first.
+ * customer's. Unclassified rolls are left out: they need a code of their own first. So are weighed rolls
+ * whose length is still pending: they need a length.
  */
 export const usePickableRolls = (itemId: string, warehouseId: string, owners: string[]) =>
   useQuery({
@@ -192,7 +250,7 @@ export const usePickableRolls = (itemId: string, warehouseId: string, owners: st
           ),
         ),
       );
-      return pages.flatMap((p) => p.items).filter((r) => !r.ownerUnknown);
+      return pages.flatMap((p) => p.items).filter((r) => !r.ownerUnknown && !r.lengthPending);
     },
     enabled: !!itemId && !!warehouseId && owners.length > 0,
   });

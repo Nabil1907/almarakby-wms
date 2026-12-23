@@ -78,6 +78,7 @@ describe('navigation by permission', () => {
       'stock',
       'rolls',
       'moves',
+      'counts',
       'items',
     ]);
   });
