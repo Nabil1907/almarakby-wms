@@ -92,7 +92,7 @@ describe('notifications (e2e)', () => {
     expect(await types('keeper1', t.id)).toEqual([]);
 
     await post('owner', `/transfers/${t.id}/decide`, { decision: 'APPROVED' }).expect(200);
-    expect((await types('keeper1', t.id)).sort()).toEqual(['result.transfer', 'transfer.send']);
+    expect(await types('keeper1', t.id)).toEqual(['transfer.send']);
     expect(await types('keeper2', t.id)).toEqual([]);
 
     await post('keeper1', `/transfers/${t.id}/send`).expect(200);

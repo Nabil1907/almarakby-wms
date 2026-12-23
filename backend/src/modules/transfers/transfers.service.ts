@@ -15,6 +15,7 @@ import { NumberingService } from '../documents/numbering/numbering.service';
 import { parseCopies } from '../documents/print-copies';
 import { NotificationService } from '../notifications/notification.service';
 import { AccessService } from '../rbac/access.service';
+import { PermissionService } from '../rbac/permission.service';
 import { SettingsService } from '../settings/settings.service';
 import { InStoreService } from '../stock/in-store.service';
 import { StockEngine } from '../stock/stock.engine';
@@ -70,6 +71,7 @@ export class TransfersService {
     private readonly settings: SettingsService,
     private readonly inStore: InStoreService,
     private readonly notifications: NotificationService,
+    private readonly perms: PermissionService,
   ) {}
 
   /** What became of a transfer, to whoever asked for it (not when they did it themselves). */
@@ -224,6 +226,14 @@ export class TransfersService {
     });
   }
 
+  private async sendsItself(doc: TransferDetail) {
+    const scope = { factoryId: doc.factoryId, warehouseId: doc.warehouseId ?? undefined };
+    return (
+      !!(await this.perms.can(doc.createdById, 'transfers.send', scope)) &&
+      !(await this.perms.can(doc.createdById, 'transfers.approve'))
+    );
+  }
+
   async decide(id: string, dto: DecideTransferDto) {
     const doc = await this.load(id);
     if (doc.status === 'APPROVED' && dto.decision === 'REJECTED')
@@ -243,6 +253,8 @@ export class TransfersService {
         approvalId: approval.id,
         decision: dto.decision,
         reason: dto.reason ?? null,
+        // Whoever sends it themselves hears "approved, yours to send" as a task; once is enough.
+        tellCreator: dto.decision === 'REJECTED' || !(await this.sendsItself(doc)),
       });
       const status = dto.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED';
       const after = await this.documents.setStatus(id, status);

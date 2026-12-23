@@ -47,6 +47,8 @@ export function NotificationBell() {
   const onPick = async (n: MyNotification) => {
     setOpen(false);
     const to = notificationRoute(n.type, n.payload.documentId);
+    // Somebody else just changed it: nothing on that page may come from what was read before.
+    void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
     if (to) navigate(to);
     await markNotificationRead(n.id).catch(() => undefined);
     await qc.invalidateQueries({ queryKey: ['me', 'notifications'] });
