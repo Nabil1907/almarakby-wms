@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { DataTable, type Col } from '../../components/data-table';
-import { PageHeader } from '../../components/page-header';
-import { S } from '../../i18n';
-import { useFinishedItems } from '../../lib/finished';
-import { formatDateTime, formatQty } from '../../lib/format';
-import { useItemName } from '../../lib/name';
-import { usePermission } from '../../lib/permissions';
-import { notifyError, notifyOk } from '../../lib/notify';
-import { setPrice, usePriceList, type CustomerType, type PriceListRow } from '../../lib/sales';
+import { DataTable, type Col } from '../components/data-table';
+import { PageHeader } from '../components/page-header';
+import { S } from '../i18n';
+import { useFinishedItems } from '../lib/finished';
+import { formatDateTime, formatQty } from '../lib/format';
+import { useItemName } from '../lib/name';
+import { usePermission } from '../lib/permissions';
+import { notifyError, notifyOk } from '../lib/notify';
+import { setPrice, usePriceList, type CustomerType, type PriceListRow } from '../lib/sales';
 
 const m = () => S.fin.m;
 const TYPES: CustomerType[] = ['WHOLESALE', 'RETAIL', 'CORPORATE', 'BRANCH'];

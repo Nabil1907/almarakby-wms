@@ -34,6 +34,9 @@ const snapshot = (r: RoleWithPermissions) => ({
   isActive: r.isActive,
 });
 
+/** Always holds every key, so nobody can lock the administrators out. */
+const LOCKED_ROLE = 'super_admin';
+
 @Injectable()
 export class RolesService {
   constructor(
@@ -72,10 +75,10 @@ export class RolesService {
   async update(id: string, dto: UpdateRoleDto) {
     const result = await this.tx.run(async () => {
       const before = await this.find(id);
-      if (before.code === 'owner' && dto.isActive === false) {
+      if (before.code === LOCKED_ROLE && dto.isActive === false) {
         throw new ForbiddenException({
-          code: 'OWNER_ROLE_LOCKED',
-          message: 'دور المالك مينفعش يتوقف',
+          code: 'ADMIN_ROLE_LOCKED',
+          message: 'دور مدير النظام مينفعش يتوقف',
         });
       }
       const row = await this.roles.update(id, dto);
@@ -133,10 +136,10 @@ export class RolesService {
 
     const result = await this.tx.run(async () => {
       const role = await this.find(id);
-      if (role.code === 'owner') {
+      if (role.code === LOCKED_ROLE) {
         throw new ForbiddenException({
-          code: 'OWNER_ROLE_LOCKED',
-          message: 'صلاحيات دور المالك مينفعش تتعدل',
+          code: 'ADMIN_ROLE_LOCKED',
+          message: 'صلاحيات دور مدير النظام مينفعش تتعدل',
         });
       }
       const current = new Set(role.rolePermissions.map((p) => p.permissionKey));

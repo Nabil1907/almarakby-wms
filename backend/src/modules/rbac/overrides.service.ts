@@ -72,7 +72,7 @@ export class OverridesService {
       if (target.isSuperAdmin) {
         throw new ForbiddenException({
           code: 'SUPER_ADMIN_PROTECTED',
-          message: 'صلاحيات المالك مينفعش تتغير',
+          message: 'صلاحيات مدير النظام مينفعش تتغير',
         });
       }
       const scope = await resolveScope(

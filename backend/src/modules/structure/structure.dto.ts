@@ -1,6 +1,15 @@
 import { WarehouseKind } from '@prisma/client';
 import { Transform } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, Min } from 'class-validator';
+import {
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { CODE_MESSAGE, CODE_PATTERN } from '../../common/errors';
 import { NameAr, NameArOptional, NameEn, NameEnPatch } from '../../common/names';
 
@@ -16,6 +25,10 @@ export class CreateFactoryDto {
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(200) addressAr?: string | null;
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(30) phone?: string | null;
   @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(200) printHeaderAr?: string | null;
+  /** The letter(s) printed before a series number for this factory (e.g. "S" for Warraq's S9). */
+  @IsOptional() @Transform(upper) @IsString() @MaxLength(4) seriesPrefix?: string;
+  /** The first series number this factory hands out: it carries on from the paper forms. */
+  @IsOptional() @IsInt() @Min(1) seriesNextNo?: number;
 }
 
 export class UpdateFactoryDto {

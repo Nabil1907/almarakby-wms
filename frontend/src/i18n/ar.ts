@@ -179,7 +179,7 @@ export const ar = {
     sourceRole: (name: string) => `من دور ${name}`,
     sourceOverride: (until: string | null) => (until ? `استثناء لحد ${until}` : 'استثناء'),
     sourceDelegation: (from: string) => `تفويض من ${from}`,
-    sourceSuper: 'المالك',
+    sourceSuper: 'مدير النظام',
     denied: 'ممنوع',
     deniedIn: 'ممنوع في',
     noPermissions: 'مفيش صلاحيات',
@@ -187,7 +187,7 @@ export const ar = {
   },
   roles: {
     title: 'الأدوار والصلاحيات',
-    ownerReadOnly: 'عمود المالك للقراءة فقط',
+    ownerReadOnly: 'عمود مدير النظام للقراءة فقط',
     save: 'حفظ',
     saveSummary: 'ملخص التغييرات',
     nothingChanged: 'مفيش تغييرات',

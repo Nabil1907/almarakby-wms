@@ -182,7 +182,7 @@ export const en: Dict = {
     sourceRole: (name: string) => `From role ${name}`,
     sourceOverride: (until: string | null) => (until ? `Exception until ${until}` : 'Exception'),
     sourceDelegation: (from: string) => `Delegated by ${from}`,
-    sourceSuper: 'Owner',
+    sourceSuper: 'System Admin',
     denied: 'Denied',
     deniedIn: 'Denied in',
     noPermissions: 'No permissions',
@@ -190,7 +190,7 @@ export const en: Dict = {
   },
   roles: {
     title: 'Roles and permissions',
-    ownerReadOnly: 'The owner column is read-only',
+    ownerReadOnly: 'The System Admin column is read-only',
     save: 'Save',
     saveSummary: 'Summary of changes',
     nothingChanged: 'No changes',

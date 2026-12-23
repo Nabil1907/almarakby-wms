@@ -29,7 +29,7 @@ export default async function globalSetup(): Promise<void> {
   Object.assign(process.env, env);
   const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
   try {
-    await bootstrap(prisma, 'Bootstrap@1234');
+    await bootstrap(prisma);
     await seedFixtures(prisma);
     await saveBaseline(prisma);
   } finally {

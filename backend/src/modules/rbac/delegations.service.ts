@@ -97,7 +97,7 @@ export class DelegationsService {
       if (to.isSuperAdmin)
         throw new BadRequestException({
           code: 'SUPER_ADMIN_PROTECTED',
-          message: 'المالك عنده كل الصلاحيات أصلًا',
+          message: 'مدير النظام عنده كل الصلاحيات أصلًا',
         });
       const delegation = await this.delegations.create({
         fromUserId,

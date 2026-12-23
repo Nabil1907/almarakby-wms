@@ -5,12 +5,12 @@ import { createApp, factoryIds, http, login, makeUser, sleep } from './helpers';
 describe('permission guard (e2e)', () => {
   let app: INestApplication;
   const prisma = new PrismaClient();
-  let owner: Awaited<ReturnType<typeof login>>;
+  let sysadmin: Awaited<ReturnType<typeof login>>;
   let F: Awaited<ReturnType<typeof factoryIds>>;
 
   beforeAll(async () => {
     app = await createApp();
-    owner = await login(app, 'owner');
+    sysadmin = await login(app, 'admin');
     F = await factoryIds(prisma);
   });
   afterAll(async () => {
@@ -31,7 +31,7 @@ describe('permission guard (e2e)', () => {
       messageAr: 'مش مسموح لك تعمل العملية دي',
       messageEn: 'You are not allowed to do this',
     });
-    await http(app).get('/users').set(owner.auth).expect(200);
+    await http(app).get('/users').set(sysadmin.auth).expect(200);
   });
 
   it('403 for the wrong factory, and the 403 writes a DENIED audit row', async () => {
@@ -57,7 +57,7 @@ describe('permission guard (e2e)', () => {
 
     const created = await http(app)
       .post(`/users/${u.id}/overrides`)
-      .set(owner.auth)
+      .set(sysadmin.auth)
       .send({
         permissionKey: 'stock.view',
         effect: 'DENY',
@@ -69,7 +69,7 @@ describe('permission guard (e2e)', () => {
     expect(created.body.status).toBe('active');
     await http(app).get(`/rbac/_demo-factory/${F.F1}`).set(auth).expect(403);
 
-    await http(app).post(`/overrides/${created.body.id}/revoke`).set(owner.auth).expect(200);
+    await http(app).post(`/overrides/${created.body.id}/revoke`).set(sysadmin.auth).expect(200);
     await http(app).get(`/rbac/_demo-factory/${F.F1}`).set(auth).expect(200);
     const row = await prisma.userPermissionOverride.findUniqueOrThrow({
       where: { id: created.body.id },
@@ -80,18 +80,18 @@ describe('permission guard (e2e)', () => {
   it('a role change takes effect immediately, without a new login', async () => {
     const role = await http(app)
       .post('/roles')
-      .set(owner.auth)
+      .set(sysadmin.auth)
       .send({ code: `tmp_${Date.now()}`, nameAr: 'دور تجريبي', nameEn: 'Temp role' })
       .expect(201);
     await http(app)
       .put(`/roles/${role.body.id}/permissions`)
-      .set(owner.auth)
+      .set(sysadmin.auth)
       .send({ keys: ['stock.view'] })
       .expect(200);
     const u = await makeUser(prisma);
     await http(app)
       .post(`/users/${u.id}/roles`)
-      .set(owner.auth)
+      .set(sysadmin.auth)
       .send({ roleId: role.body.id, scopeType: 'ALL' })
       .expect(201);
     const { auth } = await login(app, u.username);
@@ -99,7 +99,7 @@ describe('permission guard (e2e)', () => {
 
     await http(app)
       .put(`/roles/${role.body.id}/permissions`)
-      .set(owner.auth)
+      .set(sysadmin.auth)
       .send({ keys: [] })
       .expect(200);
     await http(app).get('/rbac/_demo-price').set(auth).expect(403);
@@ -113,7 +113,7 @@ describe('permission guard (e2e)', () => {
     const now = Date.now();
     await http(app)
       .post('/delegations')
-      .set(owner.auth)
+      .set(sysadmin.auth)
       .send({
         toUserId: u.id,
         permissionKeys: ['orders.close'],
@@ -185,9 +185,9 @@ describe('permission guard (e2e)', () => {
     expect(del.status).toBe(403);
   });
 
-  it('owner cannot be denied or have permissions overridden', async () => {
-    const o = await prisma.user.findUniqueOrThrow({ where: { username: 'owner' } });
-    const admin = await makeUser(prisma, { role: 'owner' });
+  it('a super admin cannot be denied or have permissions overridden', async () => {
+    const o = await prisma.user.findUniqueOrThrow({ where: { username: 'admin' } });
+    const admin = await makeUser(prisma, { role: 'super_admin' });
     const { auth } = await login(app, admin.username);
     const res = await http(app)
       .post(`/users/${o.id}/overrides`)

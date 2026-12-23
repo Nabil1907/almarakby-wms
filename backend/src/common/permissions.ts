@@ -281,11 +281,33 @@ export const PERMISSIONS = {
   },
   'audit.view': { module: 'admin', nameAr: 'عرض سجل التدقيق', nameEn: 'View the audit log' },
   'settings.manage': { module: 'admin', nameAr: 'إدارة الإعدادات', nameEn: 'Manage settings' },
+  'imports.run': {
+    module: 'admin',
+    nameAr: 'الاستيراد من إكسل',
+    nameEn: 'Import from Excel',
+  },
 } as const satisfies Record<string, PermissionDef>;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
 
 export const PERMISSION_KEYS = Object.keys(PERMISSIONS) as PermissionKey[];
+
+/**
+ * Keys that set the system up instead of running the business. `super_admin` holds them; the `owner` role holds
+ * every other key.
+ */
+export const TECHNICAL_KEYS: readonly PermissionKey[] = [
+  'users.manage',
+  'roles.manage',
+  'permissions.grant',
+  'audit.view',
+  'settings.manage',
+  'imports.run',
+  'warehouses.manage',
+  'items.manage',
+  'items.edit_location',
+  'stock.integrity',
+];
 
 export function isPermissionKey(value: string): value is PermissionKey {
   return Object.prototype.hasOwnProperty.call(PERMISSIONS, value);

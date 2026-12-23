@@ -194,6 +194,15 @@ export const OPS_NAV: NavEntry[] = [
     icon: IconReceipt,
     perms: ['sales.invoice', 'invoices.view'],
   },
+  {
+    key: 'prices',
+    get label() {
+      return S.fin.nav.prices;
+    },
+    to: '/prices',
+    icon: IconFileInvoice,
+    perms: ['prices.set', 'price_list.view'],
+  },
   'sep',
   {
     key: 'stock',
@@ -221,6 +230,15 @@ export const OPS_NAV: NavEntry[] = [
     to: '/moves',
     icon: IconHistory,
     perms: ['reports.view', 'stock.view'],
+  },
+  {
+    key: 'opening',
+    get label() {
+      return S.nav.openingBalance;
+    },
+    to: '/opening-balance',
+    icon: IconClipboardCheck,
+    perms: ['stock.opening_balance', 'stock.opening_balance.post'],
   },
   'sep',
   {
@@ -319,15 +337,6 @@ export const ADMIN_NAV: NavEntry[] = [
     perms: ['items.manage'],
   },
   {
-    key: 'a-parties',
-    get label() {
-      return S.nav.parties;
-    },
-    to: '/admin/parties',
-    icon: IconUsers,
-    perms: ['parties.manage'],
-  },
-  {
     key: 'currencies',
     get label() {
       return S.nav.currencies;
@@ -352,28 +361,11 @@ export const ADMIN_NAV: NavEntry[] = [
     },
     to: '/admin/import',
     icon: IconFileImport,
-    perms: ['items.manage', 'parties.manage'],
-  },
-  {
-    key: 'opening',
-    get label() {
-      return S.nav.openingBalance;
-    },
-    to: '/admin/opening-balance',
-    icon: IconClipboardCheck,
-    perms: ['stock.opening_balance', 'stock.opening_balance.post'],
-  },
-  {
-    key: 'prices',
-    get label() {
-      return S.fin.nav.prices;
-    },
-    to: '/admin/prices',
-    icon: IconFileInvoice,
-    perms: ['prices.set', 'price_list.view'],
+    perms: ['imports.run'],
   },
 ];
 
+/** Holding any of these shows the administration section. Business keys never belong here. */
 export const ADMIN_ENTRY_PERMS = [
   'users.manage',
   'roles.manage',
@@ -381,12 +373,8 @@ export const ADMIN_ENTRY_PERMS = [
   'audit.view',
   'warehouses.manage',
   'items.manage',
-  'parties.manage',
   'settings.manage',
-  'stock.opening_balance',
-  'stock.opening_balance.post',
-  'prices.set',
-  'price_list.view',
+  'imports.run',
 ] as const;
 
 /** Keeps the items the user may see; separators are collapsed so none leads, trails or doubles. */

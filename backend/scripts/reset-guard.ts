@@ -17,8 +17,8 @@ export function resetRefusal(env: NodeJS.ProcessEnv, args: string[]): string | n
   if (!args.includes('--yes')) {
     const name = new URL(env.DATABASE_URL!).pathname.slice(1);
     return (
-      `This deletes everything in the database "${name}", the uploaded files and the app's Redis database, ` +
-      'and leaves one admin. Back up first, then run: pnpm db:reset:clean --yes'
+      `This deletes everything in the database "${name}", the uploaded files and the app's keys in Redis, ` +
+      "and leaves `admin` and the owner's account. Back up first, then run: pnpm db:reset:clean --yes"
     );
   }
   return null;

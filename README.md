@@ -42,7 +42,8 @@ PORT=3000
 TZ=Africa/Cairo
 # Comma-separated list of allowed browser origins
 CORS_ORIGIN=http://localhost:5173
-# Optional, at least 8 characters: first password of the `admin` user. Without it the seed prints a random one, once.
+# Optional, at least 8 characters: first password of the `admin` user. Without it the seed makes a random one and
+# saves it in a private file in your home folder.
 ADMIN_INITIAL_PASSWORD=
 ```
 
@@ -55,28 +56,32 @@ VITE_API_URL=http://localhost:3000
 If port 5432 is already in use, create a `.env` in the project root with another port, for example `POSTGRES_PORT=5434`,
 and use the same port in `DATABASE_URL` in `backend/.env`.
 
-`pnpm db:seed` creates the system data and one user, `admin` (مدير النظام, super admin). The first login asks for a new
-password. Factories, warehouses, customers, suppliers and users are then added on screen, including each factory's series
-prefix and next series number.
+`pnpm db:seed` creates the system data and two users. Random first passwords are never printed: they are saved in
+`~/almarakby-first-passwords-<time>.txt`, readable only by you, and the first login asks for a new one.
+
+- `admin` (مدير النظام, super admin) sets the system up: users, roles, factories, warehouses, series prefix and next series
+  number, items, settings, imports and the activity log.
+- `owner` (المالك) runs the business: stock and its value, orders, prices, approvals, reversals, invoices, series, transfers,
+  fabric, customers and suppliers. This account has no administration section and the API refuses it there.
 
 Log in at http://localhost:5173/login. The sidebar shows only what the user's permissions allow.
 
 ## Scripts (run from the repo root)
 
-| Script                             | What it does                                                                                                                                                                            |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm db:up` / `db:down`           | Start / stop docker-compose (waits until healthy)                                                                                                                                       |
-| `pnpm db:migrate`                  | `prisma migrate deploy` (apply committed migrations)                                                                                                                                    |
-| `pnpm db:migrate:dev`              | `prisma migrate dev` (create a new migration while developing)                                                                                                                          |
-| `pnpm db:seed`                     | System data and one `admin` user, nothing else. Safe to run twice                                                                                                                       |
-| `pnpm db:grants`                   | Adds new permission keys to the roles of a running system, and nothing else. Safe to run twice                                                                                          |
-| `pnpm db:seed:demo`                | Adds the demo data (see "Demo data (optional)"). Never runs on its own                                                                                                                  |
-| `pnpm db:reset`                    | Drop, migrate and `db:seed` (**destroys the dev database**)                                                                                                                             |
-| `pnpm db:reset:clean --yes`        | The same, and also clears `backend/uploads` and the app's Redis database. Refuses in production, or when the database or Redis is not on `localhost`                                    |
-| `pnpm dev`                         | Backend and frontend together (`dev:backend`, `dev:frontend` for one)                                                                                                                   |
-| `pnpm lint` / `typecheck` / `test` | ESLint (0 warnings allowed), migration and layer checks / `tsc --noEmit` in both projects / Jest + Vitest. The backend e2e tests need `pnpm db:up` and `backend/.env.test` (see Tests). |
-| `pnpm test:e2e`                    | Backend e2e tests only, on their own database (see Tests)                                                                                                                               |
-| `pnpm format`                      | Prettier                                                                                                                                                                                |
+| Script                             | What it does                                                                                                                                                                                         |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm db:up` / `db:down`           | Start / stop docker-compose (waits until healthy)                                                                                                                                                    |
+| `pnpm db:migrate`                  | `prisma migrate deploy` (apply committed migrations)                                                                                                                                                 |
+| `pnpm db:migrate:dev`              | `prisma migrate dev` (create a new migration while developing)                                                                                                                                       |
+| `pnpm db:seed`                     | System data and the `admin` and `owner` users, nothing else. Safe to run twice                                                                                                                       |
+| `pnpm db:grants`                   | Adds new permission keys to the roles of a running system, and nothing else. Safe to run twice                                                                                                       |
+| `pnpm db:seed:demo`                | Adds the demo data (see "Demo data (optional)"). Never runs on its own                                                                                                                               |
+| `pnpm db:reset`                    | Drop, migrate and `db:seed` (**destroys the dev database**)                                                                                                                                          |
+| `pnpm db:reset:clean --yes`        | The same, but the owner keeps the same username and password; also clears `backend/uploads` and the app's own Redis keys. Refuses in production, or when the database or Redis is not on `localhost` |
+| `pnpm dev`                         | Backend and frontend together (`dev:backend`, `dev:frontend` for one)                                                                                                                                |
+| `pnpm lint` / `typecheck` / `test` | ESLint (0 warnings allowed), migration and layer checks / `tsc --noEmit` in both projects / Jest + Vitest. The backend e2e tests need `pnpm db:up` and `backend/.env.test` (see Tests).              |
+| `pnpm test:e2e`                    | Backend e2e tests only, on their own database (see Tests)                                                                                                                                            |
+| `pnpm format`                      | Prettier                                                                                                                                                                                             |
 
 A Husky pre-commit hook runs lint-staged on staged files: ESLint + Prettier on backend and frontend code, Prettier on
 JSON, Markdown, YAML, CSS and HTML. It skips `schema.prisma` (Prettier has no Prisma plugin here; use
@@ -303,22 +308,22 @@ Backend only so far (the admin screens come next). Every write is audited in its
 
 ### Endpoints added in Sprint 2
 
-| Endpoint                                                                                                                   | Permission                                                    |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `GET /structure/tree`                                                                                                      | logged in (filtered to scopes)                                |
-| `POST /factories`                                                                                                          | super admin                                                   |
-| `PATCH /factories/:id`, `POST /factories/:id/(de)activate`                                                                 | `warehouses.manage` (that factory)                            |
-| `POST /warehouses`, `PATCH /warehouses/:id`, `POST /warehouses/:id/(de)activate`                                           | `warehouses.manage` (that factory)                            |
-| `POST /locations`, `PATCH /locations/:id`, `POST /locations/:id/(de)activate`                                              | `warehouses.manage` or `items.edit_location` (that warehouse) |
-| `GET /categories`, `/units`, `/item-bases`, `/item-bases/:id`, `/items`, `/items/:id`, `/usage/:entity/:id`                | logged in                                                     |
-| `POST/PATCH /categories`, `/units`, `/item-bases`, `POST /item-bases/:id/items`, `PATCH /items/:id`, `POST …/(de)activate` | `items.manage`                                                |
-| `PUT /items/:id/min-levels`                                                                                                | `items.edit_min` (company-wide entry needs scope ALL)         |
-| `PUT /items/:id/locations`                                                                                                 | `items.edit_location` (each location's warehouse)             |
-| `GET /customers`, `/suppliers`, `/workshops` (+ `/:id`)                                                                    | logged in                                                     |
-| `POST/PATCH /customers`, `/suppliers`, `/workshops`, `POST …/(de)activate`                                                 | `parties.manage`                                              |
-| `GET /currencies`, `/currencies/:code/history`                                                                             | logged in                                                     |
-| `POST/PATCH /currencies`, `POST /currencies/:code/(de)activate`, `GET/PUT /settings`                                       | `settings.manage`                                             |
-| `GET /import/:type/template`, `POST /import/:type/validate`, `POST /import/:jobId/commit`, `GET /import/jobs`              | `items.manage` (items) / `parties.manage` (parties)           |
+| Endpoint                                                                                                                   | Permission                                                          |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `GET /structure/tree`                                                                                                      | logged in (filtered to scopes)                                      |
+| `POST /factories`                                                                                                          | super admin                                                         |
+| `PATCH /factories/:id`, `POST /factories/:id/(de)activate`                                                                 | `warehouses.manage` (that factory)                                  |
+| `POST /warehouses`, `PATCH /warehouses/:id`, `POST /warehouses/:id/(de)activate`                                           | `warehouses.manage` (that factory)                                  |
+| `POST /locations`, `PATCH /locations/:id`, `POST /locations/:id/(de)activate`                                              | `warehouses.manage` or `items.edit_location` (that warehouse)       |
+| `GET /categories`, `/units`, `/item-bases`, `/item-bases/:id`, `/items`, `/items/:id`, `/usage/:entity/:id`                | logged in                                                           |
+| `POST/PATCH /categories`, `/units`, `/item-bases`, `POST /item-bases/:id/items`, `PATCH /items/:id`, `POST …/(de)activate` | `items.manage`                                                      |
+| `PUT /items/:id/min-levels`                                                                                                | `items.edit_min` (company-wide entry needs scope ALL)               |
+| `PUT /items/:id/locations`                                                                                                 | `items.edit_location` (each location's warehouse)                   |
+| `GET /customers`, `/suppliers`, `/workshops` (+ `/:id`)                                                                    | logged in                                                           |
+| `POST/PATCH /customers`, `/suppliers`, `/workshops`, `POST …/(de)activate`                                                 | `parties.manage`                                                    |
+| `GET /currencies`, `/currencies/:code/history`                                                                             | logged in                                                           |
+| `POST/PATCH /currencies`, `POST /currencies/:code/(de)activate`, `GET/PUT /settings`                                       | `settings.manage`                                                   |
+| `GET /import/:type/template`, `POST /import/:type/validate`, `POST /import/:jobId/commit`, `GET /import/jobs`              | `imports.run` + `items.manage` (items) / `parties.manage` (parties) |
 
 ## Arabic and English names (Sprint 3, Part A, backend)
 
@@ -590,10 +595,11 @@ The queries go in a repository (see Architecture). Add a new permission key in `
 - categories, units, colors 001 to 024, and currencies with starting rates
 - the reserved "unknown owner" customer, which is hidden from customer lists
 - approval rules and default settings (company name, logo, print copies)
-- the first audit entry, `system.bootstrap`, and the `admin` user
+- the first audit entry, `system.bootstrap`, and the `admin` and `owner` users
 
-Size grids and fabric origins are fixed in the code. Running it again changes no admin edits: the owner role always gets
-every catalog key, other roles get their default keys once, and an existing `admin` keeps its password.
+Size grids and fabric origins are fixed in the code. Running it again changes no admin edits: the `super_admin` role
+always gets every catalog key and is locked, other roles get their default keys once, and existing users keep their
+passwords. The `owner` role starts with every key except `TECHNICAL_KEYS` (`common/permissions.ts`).
 
 ### Demo data (optional)
 
@@ -602,16 +608,16 @@ needs the git-ignored folder `backend/prisma/seed/`.
 
 Password for all of them: `Demo@1234`. **Never** seed these into a real environment.
 
-| username  | name                | role                | scope |
-| --------- | ------------------- | ------------------- | ----- |
-| `owner`   | الحاج أحمد المراكبي | owner (super admin) | all   |
-| `mohamed` | محمد المراكبي       | purchasing_sales    | all   |
-| `gamal`   | جمال                | warehouse_manager   | F1    |
-| `sameh`   | سامح                | warehouse_manager   | F2    |
-| `keeper1` | أمين مخزن م1        | storekeeper         | F1    |
-| `keeper2` | أمين مخزن م2        | storekeeper         | F2    |
-| `acct`    | المحاسب             | accountant          | all   |
-| `mgamal`  | محمد جمال           | invoicing           | all   |
+| username  | name                | role              | scope |
+| --------- | ------------------- | ----------------- | ----- |
+| `owner`   | الحاج أحمد المراكبي | owner             | all   |
+| `mohamed` | محمد المراكبي       | purchasing_sales  | all   |
+| `gamal`   | جمال                | warehouse_manager | F1    |
+| `sameh`   | سامح                | warehouse_manager | F2    |
+| `keeper1` | أمين مخزن م1        | storekeeper       | F1    |
+| `keeper2` | أمين مخزن م2        | storekeeper       | F2    |
+| `acct`    | المحاسب             | accountant        | all   |
+| `mgamal`  | محمد جمال           | invoicing         | all   |
 
 ## The Elmarakby brand, paper forms, and realistic seed data (standalone task, after Sprint 4)
 

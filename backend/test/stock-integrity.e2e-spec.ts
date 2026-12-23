@@ -425,8 +425,9 @@ describe('stock integrity (e2e)', () => {
           unitCostEgp: 1,
         }),
       );
+      const admin = await raw.user.findUniqueOrThrow({ where: { username: 'admin' } });
       const notified = async () =>
-        raw.notification.count({ where: { type: 'stock.integrity_failed', userId: w.userId } });
+        raw.notification.count({ where: { type: 'stock.integrity_failed', userId: admin.id } });
       const audits = async () =>
         raw.auditLog.count({ where: { action: 'stock.integrity_failed' } });
       const [n0, a0] = [await notified(), await audits()];
@@ -440,7 +441,7 @@ describe('stock integrity (e2e)', () => {
       expect(await audits()).toBe(a0 + 1);
       expect(await notified()).toBe(n0 + 1);
       const note = await raw.notification.findFirstOrThrow({
-        where: { type: 'stock.integrity_failed', userId: w.userId },
+        where: { type: 'stock.integrity_failed', userId: admin.id },
         orderBy: { createdAt: 'desc' },
       });
       expect(note).toMatchObject({ channel: 'IN_APP' });
@@ -451,16 +452,16 @@ describe('stock integrity (e2e)', () => {
   describe('POST /stock/integrity/check', () => {
     it('needs stock.integrity and has no fix endpoint', async () => {
       const { http, login } = await import('./helpers');
-      const owner = await login(h.app, 'owner');
+      const admin = await login(h.app, 'admin');
       const gamal = await login(h.app, 'gamal');
       await http(h.app).post('/stock/integrity/check').set(gamal.auth).send({}).expect(403);
       const res = await http(h.app)
         .post('/stock/integrity/check')
-        .set(owner.auth)
+        .set(admin.auth)
         .send({})
         .expect(200);
       expect(res.body).toMatchObject({ ok: expect.any(Boolean), differences: expect.any(Array) });
-      await http(h.app).post('/stock/integrity/fix').set(owner.auth).send({}).expect(404);
+      await http(h.app).post('/stock/integrity/fix').set(admin.auth).send({}).expect(404);
     });
   });
 

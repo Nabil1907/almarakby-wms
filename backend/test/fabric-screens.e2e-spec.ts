@@ -260,7 +260,9 @@ describe('fabric screens (e2e)', () => {
     // The approved label of a fabric paper; "المخزن النهائي" is the finished goods store's.
     expect(print.mock.calls[0][0].copies[0].labelAr).toBe('الأصل - المخزن');
     print.mockRestore();
-    const log = await get(`/audit?entityType=Document`);
+    const admin = await login(app, 'admin');
+    const log = (await http(app).get('/audit?entityType=Document').set(admin.auth).expect(200))
+      .body;
     const mine = log.items.filter((r: { entityId: string }) => r.entityId === ret.body.id);
     expect(mine.map((r: { action: string }) => r.action)).toContain('supplier_returns.print');
     expect(

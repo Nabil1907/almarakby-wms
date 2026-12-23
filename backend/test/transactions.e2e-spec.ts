@@ -27,9 +27,7 @@ describe('transactions (e2e)', () => {
     supplier = await raw.supplier.create({ data: { nameAr: 'مورد المعاملات', searchText: 'tx' } });
     warehouse = await w.warehouse('FABRIC');
     item = await w.item('fabric');
-    // The owner is a super admin; a role-held receipts.confirm is what makes submit post in the same step.
     const role = await raw.role.findUniqueOrThrow({ where: { code: 'warehouse_manager' } });
-    await raw.user.update({ where: { username: 'owner' }, data: { isSuperAdmin: false } });
     await raw.userRole.create({ data: { userId: w.userId, roleId: role.id, scopeType: 'ALL' } });
     await app.get(PermissionService).invalidateAll();
   });

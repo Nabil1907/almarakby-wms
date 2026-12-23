@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Navigate, RouterProvider, createBrowserRouter } from 'react-router-dom';
+import { Navigate, RouterProvider, createBrowserRouter, type RouteObject } from 'react-router-dom';
 import { LoginRoute } from '../routes/login';
 import { ChangePasswordRoute } from '../routes/change-password';
 import { AdminUsersEntry } from './admin-entry';
@@ -29,8 +29,8 @@ import { ItemsRoute } from '../routes/items';
 import { StockRoute } from '../routes/stock';
 import { RollsRoute } from '../routes/rolls';
 import { MovesRoute } from '../routes/moves';
-import { OpeningBalanceRoute } from '../routes/admin/opening-balance';
-import { PricesRoute } from '../routes/admin/prices';
+import { OpeningBalanceRoute } from '../routes/opening-balance';
+import { PricesRoute } from '../routes/prices';
 import { FabricOrderNewRoute, FabricOrdersRoute } from '../routes/fabric-orders';
 import { FabricIssueNewRoute, FabricIssuesRoute } from '../routes/fabric-issues';
 import { CuttingReturnNewRoute, CuttingReturnsRoute } from '../routes/cutting-returns';
@@ -58,7 +58,7 @@ const TRANSFER_PERMS = [
   'transfers.decide_diff',
 ];
 
-const router = createBrowserRouter([
+export const routes: RouteObject[] = [
   // The component gallery and its sample data: loaded in development only, never part of a build.
   ...(import.meta.env.DEV
     ? [
@@ -167,6 +167,14 @@ const router = createBrowserRouter([
             ),
           },
           {
+            path: 'opening-balance',
+            element: (
+              <Guarded perms={['stock.opening_balance', 'stock.opening_balance.post']}>
+                <OpeningBalanceRoute />
+              </Guarded>
+            ),
+          },
+          {
             path: 'items',
             element: (
               <Guarded perms={['stock.view']}>
@@ -179,6 +187,14 @@ const router = createBrowserRouter([
             element: (
               <Guarded perms={['parties.manage']}>
                 <AdminPartiesRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'prices',
+            element: (
+              <Guarded perms={['prices.set', 'price_list.view']}>
+                <PricesRoute />
               </Guarded>
             ),
           },
@@ -382,14 +398,6 @@ const router = createBrowserRouter([
             ),
           },
           {
-            path: 'parties',
-            element: (
-              <Guarded perms={['parties.manage']}>
-                <AdminPartiesRoute />
-              </Guarded>
-            ),
-          },
-          {
             path: 'currencies',
             element: (
               <Guarded perms={['settings.manage']}>
@@ -408,24 +416,8 @@ const router = createBrowserRouter([
           {
             path: 'import',
             element: (
-              <Guarded perms={['items.manage', 'parties.manage']}>
+              <Guarded perms={['imports.run']}>
                 <ImportRoute />
-              </Guarded>
-            ),
-          },
-          {
-            path: 'opening-balance',
-            element: (
-              <Guarded perms={['stock.opening_balance', 'stock.opening_balance.post']}>
-                <OpeningBalanceRoute />
-              </Guarded>
-            ),
-          },
-          {
-            path: 'prices',
-            element: (
-              <Guarded perms={['prices.set', 'price_list.view']}>
-                <PricesRoute />
               </Guarded>
             ),
           },
@@ -435,7 +427,9 @@ const router = createBrowserRouter([
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },
-]);
+];
+
+const router = createBrowserRouter(routes);
 
 let restoreStarted = false;
 

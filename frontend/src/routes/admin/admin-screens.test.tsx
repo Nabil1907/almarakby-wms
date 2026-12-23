@@ -53,9 +53,9 @@ describe('LoginRoute', () => {
 describe('RolesRoute (matrix)', () => {
   const roles = [
     {
-      id: 'r-owner',
-      code: 'owner',
-      nameAr: 'المالك',
+      id: 'r-admin',
+      code: 'super_admin',
+      nameAr: 'مدير النظام',
       description: null,
       isSystem: true,
       isActive: true,
@@ -88,11 +88,13 @@ describe('RolesRoute (matrix)', () => {
     ],
   };
 
-  it('owner column is read-only; changes are kept locally and summarised before saving', async () => {
+  it('the System Admin column is read-only; changes are kept locally and summarised before saving', async () => {
     stubApi({ '/roles': () => json(200, roles), '/meta/permissions': () => json(200, catalog) });
     render(wrap(<RolesRoute />));
-    const ownerBox = await screen.findByRole('checkbox', { name: 'المالك - إنشاء إذن استلام' });
-    expect(ownerBox).toBeDisabled();
+    const adminBox = await screen.findByRole('checkbox', {
+      name: 'مدير النظام - إنشاء إذن استلام',
+    });
+    expect(adminBox).toBeDisabled();
 
     const box = screen.getByRole('checkbox', { name: 'أمين المخزن - إنشاء إذن استلام' });
     expect(box).toBeChecked();

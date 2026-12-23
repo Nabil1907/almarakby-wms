@@ -111,7 +111,7 @@ export class UsersService {
       if (!active && before.isSuperAdmin) {
         throw new ForbiddenException({
           code: 'SUPER_ADMIN_PROTECTED',
-          message: 'مينفعش توقف المالك',
+          message: 'مينفعش توقف مدير النظام',
         });
       }
       if (!active && id === this.ctx.userId) throw new ForbiddenException(SELF);

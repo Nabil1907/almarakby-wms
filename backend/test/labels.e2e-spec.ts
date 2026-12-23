@@ -193,9 +193,10 @@ describe('roll labels (e2e)', () => {
   });
 
   it('the label size comes from the settings', async () => {
+    const admin = await login(app, 'admin');
     await http(app)
       .put('/settings')
-      .set(owner.auth)
+      .set(admin.auth)
       .send({ 'labels.widthMm': 60, 'labels.heightMm': 40 })
       .expect(200);
     try {
@@ -206,7 +207,7 @@ describe('roll labels (e2e)', () => {
     } finally {
       await http(app)
         .put('/settings')
-        .set(owner.auth)
+        .set(admin.auth)
         .send({ 'labels.widthMm': 50, 'labels.heightMm': 30 })
         .expect(200);
     }

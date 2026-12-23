@@ -3,9 +3,8 @@ import { hashPassword } from '../../src/modules/auth/password';
 
 export const PASSWORD = 'Demo@1234';
 
-/** One user per role, scoped the way the tests expect. */
+/** The bootstrap's `admin` and `owner` get the test password; the rest are one user per role, scoped the way the tests expect. */
 const USERS: { username: string; role: string; factory?: 'F1' | 'F2' }[] = [
-  { username: 'owner', role: 'owner' },
   { username: 'mohamed', role: 'purchasing_sales' },
   { username: 'gamal', role: 'warehouse_manager', factory: 'F1' },
   { username: 'sameh', role: 'warehouse_manager', factory: 'F2' },
@@ -17,6 +16,10 @@ const USERS: { username: string; role: string; factory?: 'F1' | 'F2' }[] = [
 
 export async function seedUsers(prisma: PrismaClient): Promise<void> {
   const passwordHash = await hashPassword(PASSWORD);
+  await prisma.user.updateMany({
+    where: { username: { in: ['admin', 'owner'] } },
+    data: { passwordHash, mustChangePassword: false },
+  });
   for (const u of USERS) {
     const role = await prisma.role.findUniqueOrThrow({ where: { code: u.role } });
     const factory = u.factory
@@ -28,7 +31,6 @@ export async function seedUsers(prisma: PrismaClient): Promise<void> {
         fullNameAr: `مستخدم ${u.username}`,
         fullNameEn: `User ${u.username}`,
         passwordHash,
-        isSuperAdmin: u.role === 'owner',
         userRoles: {
           create: {
             roleId: role.id,

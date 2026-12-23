@@ -14,7 +14,8 @@ import { formatNumber } from '../lib/format';
 import { useItemName, useName } from '../lib/name';
 import { useCategories, useItemFilterOrigins, usePaged, type ItemRow } from '../lib/master-data';
 import { originText } from '../lib/stock';
-import { useItemDetail } from '../components/item-editors';
+import { MinLevelsEditor, useItemDetail } from '../components/item-editors';
+import { usePermission } from '../lib/permissions';
 
 const t = S.md;
 const KIND: Record<
@@ -107,6 +108,7 @@ function ItemDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const { data: item, error } = useItemDetail(id);
   const name = useName();
   const itemName = useItemName();
+  const canMin = usePermission('items.edit_min');
   if (!item) return <DrawerPending onClose={onClose} error={error} />;
   const b = item.base;
   return (
@@ -137,6 +139,7 @@ function ItemDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       />
       <p className="ds-muted">{t.items.qtyPlaceholder}</p>
       <ItemEditorsLocations item={item} />
+      {canMin && <MinLevelsEditor item={item} />}
     </SideDrawer>
   );
 }

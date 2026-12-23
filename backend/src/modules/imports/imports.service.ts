@@ -43,7 +43,7 @@ const TYPE_LABELS: Record<ImportType, string> = {
   WORKSHOPS: 'الورش',
   ITEM_WAREHOUSE_SETTINGS: 'الحدود الدنيا وأماكن التخزين',
 };
-/** The key(s) that gate using the import at all; ITEM_WAREHOUSE_SETTINGS also checks per row, per warehouse. */
+/** Besides `imports.run`, the key(s) for each type; ITEM_WAREHOUSE_SETTINGS also checks per row, per warehouse. */
 export const IMPORT_PERMISSION: Record<ImportType, PermissionKey[]> = {
   ITEMS: ['items.manage'],
   CUSTOMERS: ['parties.manage'],
@@ -89,6 +89,11 @@ export class ImportsService {
     return t;
   }
 
+  private async requireImport(type: ImportType): Promise<void> {
+    await this.access.require('imports.run');
+    await this.access.requireAny(IMPORT_PERMISSION[type]);
+  }
+
   private userCtx(): ImportUserCtx {
     return {
       userId: this.ctx.userId,
@@ -99,7 +104,7 @@ export class ImportsService {
   // ───────────────────────────── template ─────────────────────────────
 
   async template(type: ImportType): Promise<Buffer> {
-    await this.access.requireAny(IMPORT_PERMISSION[type]);
+    await this.requireImport(type);
     const columns = this.importers[type].columns;
     const wb = new ExcelJS.Workbook();
 
@@ -190,7 +195,7 @@ export class ImportsService {
   // ───────────────────────────── validate ─────────────────────────────
 
   async validate(type: ImportType, fileName: string, buffer: Buffer) {
-    await this.access.requireAny(IMPORT_PERMISSION[type]);
+    await this.requireImport(type);
     const importer = this.importers[type];
     const rows = await this.readRows(buffer, importer.columns);
     const { valid, errors } = await importer.validate(rows, this.userCtx());
@@ -272,7 +277,7 @@ export class ImportsService {
   async commit(jobId: string) {
     const peek = await this.jobs.findType(jobId);
     if (!peek) throw notFound('عملية الاستيراد غير موجودة');
-    await this.access.requireAny(IMPORT_PERMISSION[peek.type]);
+    await this.requireImport(peek.type);
 
     try {
       return await this.tx.run(async () => {
@@ -324,6 +329,7 @@ export class ImportsService {
   // ───────────────────────────── history ─────────────────────────────
 
   async list() {
+    await this.access.require('imports.run');
     const types = (Object.keys(IMPORT_PERMISSION) as ImportType[]).filter(() => true);
     const allowed: ImportType[] = [];
     for (const t of types) {
