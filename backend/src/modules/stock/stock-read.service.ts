@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import Decimal from 'decimal.js';
 import ExcelJS from 'exceljs';
-import { searchWhere } from '../../common/arabic-search';
 import { notFound } from '../../common/errors';
 import { pageArgs, pageResult } from '../../common/list-query';
 import { RequestContext } from '../../common/request-context';
@@ -24,7 +23,6 @@ import {
 import {
   D,
   docNoOf,
-  itemInclude,
   itemRef,
   loadScope,
   money,
@@ -36,6 +34,12 @@ import {
   type ScopeContext,
   type ScopedWarehouse,
 } from './stock-view';
+import { ItemRepository } from '../catalog/item.repository';
+import { WarehouseRepository } from '../structure/warehouse.repository';
+import { BalanceRepository } from './balance.repository';
+import { CostLayerRepository } from './cost-layer.repository';
+import { MovementRepository } from './movement.repository';
+import { RollRepository, type RollWithPlace } from './roll.repository';
 
 const STOCK_KEYS = ['stock.view'] as const;
 const MOVE_KEYS = ['stock.view', 'reports.view'] as const;
@@ -58,6 +62,12 @@ interface RowAcc {
 export class StockReadService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly items: ItemRepository,
+    private readonly warehouses: WarehouseRepository,
+    private readonly balances: BalanceRepository,
+    private readonly layers: CostLayerRepository,
+    private readonly movements: MovementRepository,
+    private readonly rolls: RollRepository,
     private readonly perms: PermissionService,
     private readonly access: AccessService,
     private readonly ctx: RequestContext,
@@ -65,7 +75,7 @@ export class StockReadService {
   ) {}
 
   private scope(keys: readonly string[]): Promise<ScopeContext> {
-    return loadScope(this.tx.client, this.perms, this.ctx.userId!, keys);
+    return loadScope(this.warehouses, this.perms, this.ctx.userId!, keys);
   }
 
   // ───────────────────────────── company value per factory ─────────────────────────────
@@ -78,19 +88,8 @@ export class StockReadService {
   private async factoryValues(sc: ScopeContext) {
     const ids = sc.visible.filter((w) => w.kind !== 'CUSTOMER_MATERIAL').map((w) => w.id);
     const [rolls, layers] = await Promise.all([
-      this.tx.client.roll.findMany({
-        where: {
-          warehouseId: { in: ids },
-          status: 'AVAILABLE',
-          ownerCustomerId: null,
-          ownerUnknown: false,
-        },
-        select: { warehouseId: true, remainingLength: true, unitCostEgp: true },
-      }),
-      this.tx.client.costLayer.findMany({
-        where: { warehouseId: { in: ids }, ownerCustomerId: null, qtyRemaining: { gt: 0 } },
-        select: { warehouseId: true, qtyRemaining: true, unitCostEgp: true },
-      }),
+      this.rolls.findCompanyValues(ids),
+      this.layers.findOpenCompanyValues(ids),
     ]);
     const perFactory = new Map<string, { value: Decimal; complete: boolean }>();
     const add = (warehouseId: string, qty: Prisma.Decimal, cost: Prisma.Decimal | null) => {
@@ -133,7 +132,7 @@ export class StockReadService {
     if (q.warehouseId) {
       const w = sc.byId.get(q.warehouseId);
       if (!w) {
-        const real = await this.tx.client.warehouse.findUnique({ where: { id: q.warehouseId } });
+        const real = await this.warehouses.findById(q.warehouseId);
         await this.access.require(key, { warehouseId: q.warehouseId, factoryId: real?.factoryId });
         throw notFound('المخزن غير موجود', 'Warehouse not found');
       }
@@ -148,55 +147,13 @@ export class StockReadService {
     const whs = await this.chosenWarehouses(sc, q);
     const wIds = whs.map((w) => w.id);
     const customerView = !!q.warehouseId && whs[0]?.kind === 'CUSTOMER_MATERIAL';
-    const items = await this.tx.client.item.findMany({
-      where: {
-        isActive: true,
-        base: { isActive: true, categoryId: q.categoryId || undefined },
-        ...searchWhere(q.q),
-      },
-      include: itemInclude,
-      orderBy: { code: 'asc' },
-    });
+    const items = await this.items.findActiveForStock({ categoryId: q.categoryId, search: q.q });
     const ids = items.map((i) => i.id);
-    const ownerFilter = customerView ? {} : { ownerCustomerId: null };
     const [balances, rolls, layers, mins] = await Promise.all([
-      this.tx.client.stockBalance.findMany({
-        where: { warehouseId: { in: wIds }, itemId: { in: ids }, ...ownerFilter },
-      }),
-      this.tx.client.roll.findMany({
-        where: {
-          warehouseId: { in: wIds },
-          itemId: { in: ids },
-          status: 'AVAILABLE',
-          ...ownerFilter,
-        },
-        select: {
-          itemId: true,
-          warehouseId: true,
-          remainingLength: true,
-          unitCostEgp: true,
-          ownerCustomerId: true,
-          ownerUnknown: true,
-        },
-      }),
-      this.tx.client.costLayer.findMany({
-        where: {
-          warehouseId: { in: wIds },
-          itemId: { in: ids },
-          qtyRemaining: { gt: 0 },
-          ...ownerFilter,
-        },
-        select: {
-          itemId: true,
-          warehouseId: true,
-          qtyRemaining: true,
-          unitCostEgp: true,
-          ownerCustomerId: true,
-        },
-      }),
-      this.tx.client.itemMinLevel.findMany({
-        where: { itemId: { in: ids }, OR: [{ warehouseId: null }, { warehouseId: { in: wIds } }] },
-      }),
+      this.balances.findByItems(ids, wIds, !customerView),
+      this.rolls.findAvailableByItems(ids, wIds, !customerView),
+      this.layers.findOpenByItems(ids, wIds, !customerView),
+      this.items.findMinLevelsInWarehouses(ids, wIds),
     ]);
 
     const acc = new Map<string, RowAcc>();
@@ -360,18 +317,12 @@ export class StockReadService {
     const sc = await this.scope(STOCK_KEYS);
     const rows = await this.stockRows(sc, {} as StockQuery);
     const whIds = sc.visible.filter((w) => w.kind !== 'CUSTOMER_MATERIAL').map((w) => w.id);
-    const openRolls = await this.tx.client.roll.count({
-      where: { warehouseId: { in: whIds }, status: 'AVAILABLE', ownerCustomerId: null },
-    });
-    const length = await this.tx.client.roll.aggregate({
-      where: { warehouseId: { in: whIds }, status: 'AVAILABLE', ownerCustomerId: null },
-      _sum: { remainingLength: true },
-    });
+    const open = await this.rolls.countCompanyStock(whIds);
     return {
       factoryValues: await this.factoryValues(sc),
       belowMinCount: rows.filter((r) => r.below).length,
-      openRolls,
-      openRollsLength: qty3(D(length._sum.remainingLength)),
+      openRolls: open.rolls,
+      openRollsLength: qty3(D(open.length)),
       warehouses: sc.visible.map(warehouseRef),
     };
   }
@@ -380,37 +331,15 @@ export class StockReadService {
 
   async stockItem(id: string) {
     const sc = await this.scope(STOCK_KEYS);
-    const item = await this.tx.client.item.findUnique({ where: { id }, include: itemInclude });
+    const item = await this.items.findForStock(id);
     if (!item) throw notFound('الصنف غير موجود', 'Item not found');
     const wIds = sc.visible.map((w) => w.id);
     const [balances, rolls, layers, locations, minLevels, moves] = await Promise.all([
-      this.tx.client.stockBalance.findMany({
-        where: { itemId: id, warehouseId: { in: wIds } },
-        include: { ownerCustomer: { select: { id: true, nameAr: true, nameEn: true } } },
-      }),
-      this.tx.client.roll.findMany({
-        where: {
-          itemId: id,
-          warehouseId: { in: wIds },
-          status: { in: ['AVAILABLE', 'IN_TRANSIT'] },
-        },
-        include: {
-          location: true,
-          ownerCustomer: { select: { id: true, nameAr: true, nameEn: true } },
-        },
-        orderBy: { code: 'asc' },
-        take: 500,
-      }),
-      this.tx.client.costLayer.findMany({
-        where: { itemId: id, warehouseId: { in: wIds }, qtyRemaining: { gt: 0 } },
-      }),
-      this.tx.client.itemLocation.findMany({
-        where: { itemId: id, location: { warehouseId: { in: wIds } } },
-        include: { location: true },
-      }),
-      this.tx.client.itemMinLevel.findMany({
-        where: { itemId: id, OR: [{ warehouseId: null }, { warehouseId: { in: wIds } }] },
-      }),
+      this.balances.findOfItemWithOwner(id, wIds),
+      this.rolls.findOpenOfItem(id, wIds),
+      this.layers.findOpenByItems([id], wIds, false),
+      this.items.findLocationsInWarehouses(id, wIds),
+      this.items.findMinLevelsInWarehouses([id], wIds),
       this.movementRows({ itemId: id }, sc, 20, 0),
     ]);
     const perWh = new Map<
@@ -487,12 +416,7 @@ export class StockReadService {
   // ───────────────────────────── rolls ─────────────────────────────
 
   private rollDto(
-    r: Prisma.RollGetPayload<{
-      include: {
-        location: true;
-        ownerCustomer: { select: { id: true; nameAr: true; nameEn: true } };
-      };
-    }>,
+    r: RollWithPlace,
     sc: ScopeContext,
     item: ItemWithBase,
     extra: Record<string, unknown> = {},
@@ -535,62 +459,27 @@ export class StockReadService {
   async unclassifiedSummary() {
     const sc = await this.scope(STOCK_KEYS);
     const whIds = sc.visible.filter((w) => w.kind !== 'CUSTOMER_MATERIAL').map((w) => w.id);
-    const rolls = await this.tx.client.roll.count({
-      where: { warehouseId: { in: whIds }, status: 'AVAILABLE', ownerUnknown: true },
-    });
-    const length = await this.tx.client.roll.aggregate({
-      where: { warehouseId: { in: whIds }, status: 'AVAILABLE', ownerUnknown: true },
-      _sum: { remainingLength: true },
-    });
-    return { rolls, totalLength: qty3(length._sum.remainingLength ?? new Decimal(0)) };
+    const r = await this.rolls.countUnknownOwner(whIds);
+    return { rolls: r.rolls, totalLength: qty3(r.length ?? new Decimal(0)) };
   }
 
   async rollList(q: RollQuery) {
     const sc = await this.scope(['rolls.view']);
     const whs = q.warehouseId || q.factoryId ? await this.chosenRollWarehouses(sc, q) : sc.visible;
-    const where: Prisma.RollWhereInput = {
-      warehouseId: { in: whs.map((w) => w.id) },
-      itemId: q.itemId,
-      status: q.status,
-      isRemnant: q.remnant === undefined ? undefined : q.remnant === 'true',
-      ...(q.owner === 'unknown'
-        ? { ownerUnknown: true }
-        : { ownerCustomerId: q.owner === 'none' ? null : q.owner || undefined }),
-      ...(q.q
-        ? {
-            OR: [
-              { code: { contains: q.q.trim(), mode: 'insensitive' } },
-              { lot: { contains: q.q.trim(), mode: 'insensitive' } },
-            ],
-          }
-        : {}),
-    };
     const { skip, take, page } = pageArgs(q);
-    const orderBy = (() => {
-      const dir = q.dir ?? 'asc';
-      const map: Record<string, Prisma.RollOrderByWithRelationInput> = {
-        code: { code: dir },
-        lot: { lot: dir },
-        remaining: { remainingLength: dir },
-        original: { originalLength: dir },
-        createdAt: { createdAt: dir },
-      };
-      return [map[q.sort ?? 'code'] ?? { code: 'asc' as const }, { id: 'asc' as const }];
-    })();
-    const [rows, total] = await Promise.all([
-      this.tx.client.roll.findMany({
-        where,
-        skip,
-        take,
-        orderBy,
-        include: {
-          location: true,
-          ownerCustomer: { select: { id: true, nameAr: true, nameEn: true } },
-          item: { include: itemInclude },
-        },
-      }),
-      this.tx.client.roll.count({ where }),
-    ]);
+    const { rows, total } = await this.rolls.findPage(
+      {
+        warehouseIds: whs.map((w) => w.id),
+        itemId: q.itemId,
+        status: q.status,
+        remnant: q.remnant === undefined ? undefined : q.remnant === 'true',
+        owner: q.owner,
+        search: q.q,
+        sort: q.sort,
+        dir: q.dir,
+      },
+      { skip, take },
+    );
     return pageResult(
       rows.map((r) => this.rollDto(r, sc, r.item)),
       total,
@@ -607,19 +496,11 @@ export class StockReadService {
     return sc.visible.filter((w) => w.factoryId === q.factoryId);
   }
 
-  private async rollForRead(sc: ScopeContext, where: Prisma.RollWhereUniqueInput) {
-    const roll = await this.tx.client.roll.findUnique({
-      where,
-      include: {
-        location: true,
-        ownerCustomer: { select: { id: true, nameAr: true, nameEn: true } },
-        item: { include: itemInclude },
-        receiptDocument: { include: { factory: true } },
-      },
-    });
+  private async rollForRead(sc: ScopeContext, by: { id: string } | { code: string }) {
+    const roll = await this.rolls.findDetail(by);
     if (!roll) throw notFound('التوب غير موجود', 'Roll not found');
     if (!sc.byId.has(roll.warehouseId)) {
-      const w = await this.tx.client.warehouse.findUnique({ where: { id: roll.warehouseId } });
+      const w = await this.warehouses.findById(roll.warehouseId);
       await this.access.require('rolls.view', {
         warehouseId: roll.warehouseId,
         factoryId: w?.factoryId,
@@ -631,15 +512,7 @@ export class StockReadService {
   async rollDetail(id: string) {
     const sc = await this.scope(['rolls.view']);
     const roll = await this.rollForRead(sc, { id });
-    const movements = await this.tx.client.stockMovement.findMany({
-      where: { rollId: id },
-      orderBy: { id: 'asc' },
-      include: {
-        document: { include: { factory: true } },
-        createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-        warehouse: true,
-      },
-    });
+    const movements = await this.movements.findHistoryOfRoll(id);
     const history = movements.map((m) =>
       make(MovementDto, {
         id: m.id.toString(),
@@ -687,10 +560,7 @@ export class StockReadService {
   }
 
   async setRemnant(id: string, on: boolean) {
-    const roll = await this.tx.client.roll.findUnique({
-      where: { id },
-      include: { warehouse: true },
-    });
+    const roll = await this.rolls.findWithWarehouse(id);
     if (!roll) throw notFound('التوب غير موجود', 'Roll not found');
     await this.access.require('rolls.mark_remnant', {
       warehouseId: roll.warehouseId,
@@ -715,40 +585,20 @@ export class StockReadService {
             (w) => w.kind !== 'CUSTOMER_MATERIAL' || !!q.itemId || !!q.rollId || !!q.documentId,
           )
     ).map((w) => w.id);
-    const where: Prisma.StockMovementWhereInput = {
-      warehouseId: { in: wIds },
-      itemId: q.itemId,
-      documentId: q.documentId,
-      rollId: q.rollId,
-      movementType: (q.type as never) || undefined,
-      occurredAt:
-        q.from || q.to
-          ? {
-              gte: q.from ? new Date(q.from) : undefined,
-              lte: q.to
-                ? new Date(`${q.to.length === 10 ? `${q.to}T23:59:59.999Z` : q.to}`)
-                : undefined,
-            }
-          : undefined,
-      item: q.q ? searchWhere(q.q) : undefined,
-    };
-    const [rows, total] = await Promise.all([
-      this.tx.client.stockMovement.findMany({
-        where,
-        orderBy: { id: 'desc' },
-        skip,
-        take,
-        include: {
-          item: { include: itemInclude },
-          warehouse: true,
-          roll: { select: { code: true } },
-          createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-          ownerCustomer: { select: { id: true, nameAr: true, nameEn: true } },
-          document: { include: { factory: true, customer: true, supplier: true, workshop: true } },
-        },
-      }),
-      this.tx.client.stockMovement.count({ where }),
-    ]);
+    const { rows, total } = await this.movements.findPage(
+      {
+        warehouseIds: wIds,
+        itemId: q.itemId,
+        documentId: q.documentId,
+        rollId: q.rollId,
+        type: (q.type as never) || undefined,
+        from: q.from ? new Date(q.from) : undefined,
+        to: q.to ? new Date(`${q.to.length === 10 ? `${q.to}T23:59:59.999Z` : q.to}`) : undefined,
+        search: q.q,
+      },
+      skip,
+      take,
+    );
     const items = rows.map((m) => {
       const d = m.document;
       const party = d.customer

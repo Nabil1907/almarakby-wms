@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { itemSearchConditions, itemSearchRank } from '../../common/arabic-search';
+import { itemSearchConditions, itemSearchRank, searchWhere } from '../../common/arabic-search';
 import { activeWhere, orderBy, pageArgs, pageResult } from '../../common/list-query';
 import { BaseRepository } from '../../prisma/base.repository';
 import type { ItemListQuery } from './catalog.dto';
+import { itemInclude } from '../stock/stock-view';
 
 const baseInclude = { category: true, stockUnit: true, purchaseUnit: true } as const;
 
@@ -186,5 +187,64 @@ export class ItemRepository extends BaseRepository {
 
   removeLocationsInWarehouse(itemId: string, warehouseId: string) {
     return this.db.itemLocation.deleteMany({ where: { itemId, location: { warehouseId } } });
+  }
+
+  /** Remembers that the item is kept there; nothing happens when it already is. */
+  async rememberLocation(itemId: string, locationId: string): Promise<void> {
+    await this.db.itemLocation.upsert({
+      where: { itemId_locationId: { itemId, locationId } },
+      update: {},
+      create: { itemId, locationId },
+    });
+  }
+
+  findLocationsInWarehouses(itemId: string, warehouseIds: string[]) {
+    return this.db.itemLocation.findMany({
+      where: { itemId, location: { warehouseId: { in: warehouseIds } } },
+      include: { location: true },
+    });
+  }
+
+  // ── for stock ──
+
+  /** Minimum levels that count in these warehouses: the company-wide ones and their own. */
+  findMinLevelsInWarehouses(itemIds: string[], warehouseIds: string[]) {
+    return this.db.itemMinLevel.findMany({
+      where: {
+        itemId: { in: itemIds },
+        OR: [{ warehouseId: null }, { warehouseId: { in: warehouseIds } }],
+      },
+    });
+  }
+
+  findWithCategory(id: string) {
+    return this.db.item.findUnique({
+      where: { id },
+      include: { base: { include: { category: true } } },
+    });
+  }
+
+  /** One item as every stock response shows it. */
+  findForStock(id: string) {
+    return this.db.item.findUnique({ where: { id }, include: itemInclude });
+  }
+
+  findActiveForStock(f: { categoryId?: string; search?: string } = {}) {
+    return this.db.item.findMany({
+      where: {
+        isActive: true,
+        base: { isActive: true, categoryId: f.categoryId || undefined },
+        ...searchWhere(f.search),
+      },
+      include: itemInclude,
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  /** Every item, inactive ones too, with its design's meters-per-kg factor. */
+  findAllWithDesignFactor() {
+    return this.db.item.findMany({
+      include: { ...itemInclude, design: { select: { metersPerKg: true } } },
+    });
   }
 }

@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { formatDocNo } from '../../common/document-number';
 import type { PermissionService } from '../rbac/permission.service';
 import { findGrant } from '../rbac/resolver';
+import type { WarehouseRepository } from '../structure/warehouse.repository';
 import { canSeeWarehouse, visibilityOfKeys } from '../structure/visibility';
 
 export const itemInclude = { base: { include: { category: true, stockUnit: true } } } as const;
@@ -55,27 +56,14 @@ export interface ScopeContext {
 
 /** The warehouses the caller reaches with any of `keys`, and where they may also see prices. */
 export async function loadScope(
-  prisma: Prisma.TransactionClient,
+  warehouses: WarehouseRepository,
   perms: PermissionService,
   userId: string,
   keys: readonly string[],
 ): Promise<ScopeContext> {
   const snap = await perms.snapshot(userId);
   const vis = visibilityOfKeys(snap, keys);
-  const all = await prisma.warehouse.findMany({
-    select: {
-      id: true,
-      code: true,
-      nameAr: true,
-      nameEn: true,
-      kind: true,
-      factoryId: true,
-      isActive: true,
-      liveFrom: true,
-      factory: { select: { id: true, code: true, nameAr: true, nameEn: true } },
-    },
-    orderBy: { code: 'asc' },
-  });
+  const all = await warehouses.findAllWithFactory();
   const visible = all.filter((w) => canSeeWarehouse(vis, w)) as ScopedWarehouse[];
   const priced = new Set(
     visible

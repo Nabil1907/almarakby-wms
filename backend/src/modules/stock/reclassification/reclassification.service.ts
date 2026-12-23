@@ -8,22 +8,12 @@ import { AuditService } from '../../audit/audit.service';
 import { NumberingService } from '../../documents/numbering/numbering.service';
 import { AccessService } from '../../rbac/access.service';
 import { StockEngine } from '../stock.engine';
-import { docNoOf, itemInclude } from '../stock-view';
+import { docNoOf } from '../stock-view';
 import type { CreateReclassificationDto, DecideReclassificationDto } from './reclassification.dto';
-
-const INCLUDE = {
-  factory: true,
-  warehouse: true,
-  createdBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
-  lines: {
-    include: {
-      item: { include: itemInclude },
-      toItem: { include: itemInclude },
-      rolls: { include: { roll: true } },
-    },
-  },
-  approvals: { orderBy: { createdAt: 'desc' as const }, take: 1 },
-} as const;
+import { ReclassificationRepository } from './reclassification.repository';
+import { DocumentRepository } from '../../documents/document.repository';
+import { DocumentLineRepository } from '../../documents/document-line.repository';
+import { RollRepository } from '../roll.repository';
 
 /**
  * إعادة تصنيف: moves a roll or a quantity from an unclassified (owner/origin unknown) item code
@@ -36,6 +26,10 @@ const INCLUDE = {
 export class ReclassificationService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly reclassifications: ReclassificationRepository,
+    private readonly documents: DocumentRepository,
+    private readonly lines: DocumentLineRepository,
+    private readonly rolls: RollRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -54,9 +48,8 @@ export class ReclassificationService {
   }
 
   private async load(id: string) {
-    const doc = await this.tx.client.document.findUnique({ where: { id }, include: INCLUDE });
-    if (!doc || doc.type !== 'RECLASSIFICATION')
-      throw notFound('المستند غير موجود', 'Document not found');
+    const doc = await this.reclassifications.findDetail(id);
+    if (!doc) throw notFound('المستند غير موجود', 'Document not found');
     return doc;
   }
 
@@ -92,34 +85,27 @@ export class ReclassificationService {
 
     return this.tx.run(async () => {
       const { number, year } = await this.numbering.next(dto.factoryId, 'RECLASSIFICATION');
-      const doc = await this.tx.client.document.create({
-        data: {
-          type: 'RECLASSIFICATION',
-          factoryId: dto.factoryId,
-          warehouseId: dto.warehouseId,
-          notes: dto.notes ?? null,
-          status: 'DRAFT',
-          year,
-          number,
-          createdById: userId,
-        },
+      const doc = await this.documents.create({
+        type: 'RECLASSIFICATION',
+        factoryId: dto.factoryId,
+        warehouseId: dto.warehouseId,
+        notes: dto.notes ?? null,
+        status: 'DRAFT',
+        year,
+        number,
+        createdById: userId,
       });
       for (let i = 0; i < dto.lines.length; i++) {
         const l = dto.lines[i];
-        const line = await this.tx.client.documentLine.create({
-          data: {
-            documentId: doc.id,
-            lineNo: i + 1,
-            itemId: l.fromItemId,
-            toItemId: l.toItemId,
-            reason: l.reason ?? null,
-            qtyActual: l.qty ?? null,
-          },
+        const line = await this.lines.create({
+          documentId: doc.id,
+          lineNo: i + 1,
+          itemId: l.fromItemId,
+          toItemId: l.toItemId,
+          reason: l.reason ?? null,
+          qtyActual: l.qty ?? null,
         });
-        if (l.rollId)
-          await this.tx.client.documentLineRoll.create({
-            data: { lineId: line.id, rollId: l.rollId },
-          });
+        if (l.rollId) await this.lines.addRoll({ lineId: line.id, rollId: l.rollId });
       }
 
       const approval = await this.approvals.request({
@@ -128,10 +114,7 @@ export class ReclassificationService {
         factoryId: dto.factoryId,
       });
       if (approval) {
-        const after = await this.tx.client.document.update({
-          where: { id: doc.id },
-          data: { status: 'PENDING_APPROVAL' },
-        });
+        const after = await this.documents.setStatus(doc.id, 'PENDING_APPROVAL');
         await this.audit.record({
           action: 'stock.reclassify',
           entityType: 'Document',
@@ -143,10 +126,7 @@ export class ReclassificationService {
         return this.full(doc.id);
       }
       await this.postLines(doc.id, dto.warehouseId, userId);
-      const posted = await this.tx.client.document.update({
-        where: { id: doc.id },
-        data: { status: 'POSTED', postedAt: new Date(), postedById: userId },
-      });
+      const posted = await this.documents.markPosted(doc.id, userId, new Date());
       await this.audit.record({
         action: 'stock.reclassify',
         entityType: 'Document',
@@ -184,10 +164,7 @@ export class ReclassificationService {
         reason: dto.reason ?? null,
       });
       if (dto.decision === 'REJECTED') {
-        const after = await this.tx.client.document.update({
-          where: { id },
-          data: { status: 'CANCELLED' },
-        });
+        const after = await this.documents.setStatus(id, 'CANCELLED');
         await this.audit.record({
           action: 'stock.opening_balance.post',
           entityType: 'Document',
@@ -199,10 +176,7 @@ export class ReclassificationService {
         return this.full(id);
       }
       await this.postLines(id, doc.warehouseId!, userId);
-      const after = await this.tx.client.document.update({
-        where: { id },
-        data: { status: 'POSTED', postedAt: new Date(), postedById: userId },
-      });
+      const after = await this.documents.markPosted(id, userId, new Date());
       await this.audit.record({
         action: 'stock.opening_balance.post',
         entityType: 'Document',
@@ -216,14 +190,11 @@ export class ReclassificationService {
   }
 
   private async postLines(documentId: string, warehouseId: string, userId: string) {
-    const lines = await this.tx.client.documentLine.findMany({
-      where: { documentId },
-      include: { rolls: true },
-    });
+    const lines = await this.lines.findWithRolls(documentId);
     for (const line of lines) {
       if (line.rolls.length > 0) {
         for (const r of line.rolls) {
-          const peek = await this.tx.client.roll.findUniqueOrThrow({ where: { id: r.rollId! } });
+          const peek = await this.rolls.getById(r.rollId!);
           const movedLength = peek.remainingLength.toString();
           await this.stock.consumeRoll({
             documentId,
@@ -246,10 +217,7 @@ export class ReclassificationService {
               },
             ],
           });
-          await this.tx.client.documentLineRoll.update({
-            where: { id: r.id },
-            data: { rollId: created.id },
-          });
+          await this.lines.linkRoll(r.id, created.id);
         }
       } else {
         await this.stock.consumeQty({
@@ -274,10 +242,7 @@ export class ReclassificationService {
   }
 
   private async full(id: string) {
-    const doc = await this.tx.client.document.findUniqueOrThrow({
-      where: { id },
-      include: INCLUDE,
-    });
+    const doc = await this.reclassifications.getDetail(id);
     return { ...doc, docNo: docNoOf(doc) };
   }
 }

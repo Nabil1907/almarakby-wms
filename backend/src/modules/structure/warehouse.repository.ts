@@ -52,4 +52,30 @@ export class WarehouseRepository extends BaseRepository {
       orderBy: { code: 'asc' },
     });
   }
+
+  findWithFactory(id: string) {
+    return this.db.warehouse.findUnique({ where: { id }, include: { factory: true } });
+  }
+
+  /** Every warehouse with its factory's names, for the scope a stock screen works in. */
+  findAllWithFactory() {
+    return this.db.warehouse.findMany({
+      select: {
+        id: true,
+        code: true,
+        nameAr: true,
+        nameEn: true,
+        kind: true,
+        factoryId: true,
+        isActive: true,
+        liveFrom: true,
+        factory: { select: { id: true, code: true, nameAr: true, nameEn: true } },
+      },
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  setLiveFrom(id: string, liveFrom: Date | null) {
+    return this.db.warehouse.update({ where: { id }, data: { liveFrom } });
+  }
 }

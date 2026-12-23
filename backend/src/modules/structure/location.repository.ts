@@ -38,4 +38,20 @@ export class LocationRepository extends BaseRepository {
   update(id: string, data: Prisma.LocationUncheckedUpdateInput) {
     return this.db.location.update({ where: { id }, data });
   }
+
+  findActiveInWarehouse(warehouseId: string) {
+    return this.db.location.findMany({
+      where: { warehouseId, isActive: true },
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  findAllInWarehouse(warehouseId: string) {
+    return this.db.location.findMany({ where: { warehouseId } });
+  }
+
+  /** How many of these are active locations of the warehouse. */
+  countActiveInWarehouse(warehouseId: string, ids: string[]): Promise<number> {
+    return this.db.location.count({ where: { id: { in: ids }, warehouseId, isActive: true } });
+  }
 }

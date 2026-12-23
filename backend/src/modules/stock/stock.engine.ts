@@ -1,17 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import {
-  Prisma,
-  type CostLayer,
-  type MovementType,
-  type Roll,
-  type RollStatus,
-  type StockMovement,
-  type TransitLot,
+import type {
+  CostLayer,
+  MovementType,
+  Roll,
+  RollStatus,
+  StockMovement,
+  TransitLot,
 } from '@prisma/client';
 import Decimal from 'decimal.js';
 import { badRequest, conflict, notFound } from '../../common/errors';
 import { RequestContext } from '../../common/request-context';
-import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import {
   D,
@@ -24,10 +22,7 @@ import {
   insufficient,
   keyOf,
   lockBalances,
-  lockLayers,
-  lockRolls,
   Lookups,
-  nextRollCodes,
   positive,
   snapshotBalances,
   stockError,
@@ -55,6 +50,16 @@ import type {
   StartTransitResult,
   TransitDifference,
 } from './stock.types';
+import { BalanceRepository } from './balance.repository';
+import { CostLayerRepository } from './cost-layer.repository';
+import { MovementRepository } from './movement.repository';
+import { RollRepository } from './roll.repository';
+import { TransitLotRepository } from './transit-lot.repository';
+import { ItemRepository } from '../catalog/item.repository';
+import { WarehouseRepository } from '../structure/warehouse.repository';
+import { LocationRepository } from '../structure/location.repository';
+import { DocumentRepository } from '../documents/document.repository';
+import { toDbDecimal } from '../../prisma/decimal';
 
 const FINAL_STATUS: Record<string, RollStatus> = {
   SALE: 'SOLD',
@@ -82,7 +87,7 @@ interface MoveArgs {
 /**
  * The only writer of stock_movements, stock_balances, rolls and cost_layers.
  *
- * Every method takes the caller's transaction (so a rolled-back document leaves nothing behind),
+ * Every method joins the caller's transaction (so a rolled-back document leaves nothing behind),
  * locks in one fixed order (balances by item/warehouse/owner → layers oldest first → rolls by code),
  * writes the movements, keeps balances / layers / rolls in step, and writes ONE audit row.
  */
@@ -92,7 +97,15 @@ export class StockEngine {
   clock: () => Date = () => new Date();
 
   constructor(
-    private readonly tx: TransactionManager,
+    private readonly balances: BalanceRepository,
+    private readonly layers: CostLayerRepository,
+    private readonly movements: MovementRepository,
+    private readonly rolls: RollRepository,
+    private readonly transitLots: TransitLotRepository,
+    private readonly items: ItemRepository,
+    private readonly warehouses: WarehouseRepository,
+    private readonly locations: LocationRepository,
+    private readonly documents: DocumentRepository,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
   ) {}
@@ -104,21 +117,19 @@ export class StockEngine {
   }
 
   private async move(a: MoveArgs): Promise<StockMovement> {
-    return this.tx.client.stockMovement.create({
-      data: {
-        documentId: a.documentId,
-        documentLineId: a.lineId ?? null,
-        itemId: a.itemId,
-        warehouseId: a.warehouseId,
-        rollId: a.rollId ?? null,
-        ownerCustomerId: a.ownerCustomerId,
-        qty: fmtQty(a.qty),
-        movementType: a.type,
-        unitCostEgp: a.unitCostEgp ? fmtCost(a.unitCostEgp) : null,
-        costLayerId: a.costLayerId ?? null,
-        reversesMovementId: a.reverses ?? null,
-        createdById: a.userId,
-      },
+    return this.movements.create({
+      documentId: a.documentId,
+      documentLineId: a.lineId ?? null,
+      itemId: a.itemId,
+      warehouseId: a.warehouseId,
+      rollId: a.rollId ?? null,
+      ownerCustomerId: a.ownerCustomerId,
+      qty: fmtQty(a.qty),
+      movementType: a.type,
+      unitCostEgp: a.unitCostEgp ? fmtCost(a.unitCostEgp) : null,
+      costLayerId: a.costLayerId ?? null,
+      reversesMovementId: a.reverses ?? null,
+      createdById: a.userId,
     });
   }
 
@@ -133,17 +144,15 @@ export class StockEngine {
     type: MovementType;
     userId: string;
   }) {
-    const layer = await this.tx.client.costLayer.create({
-      data: {
-        itemId: a.itemId,
-        warehouseId: a.warehouseId,
-        ownerCustomerId: a.owner,
-        sourceDocumentId: a.documentId,
-        qtyIn: fmtQty(a.qty),
-        qtyRemaining: fmtQty(a.qty),
-        unitCostEgp: a.unitCost ? fmtCost(a.unitCost) : null,
-        createdAt: this.clock(),
-      },
+    const layer = await this.layers.create({
+      itemId: a.itemId,
+      warehouseId: a.warehouseId,
+      ownerCustomerId: a.owner,
+      sourceDocumentId: a.documentId,
+      qtyIn: fmtQty(a.qty),
+      qtyRemaining: fmtQty(a.qty),
+      unitCostEgp: a.unitCost ? fmtCost(a.unitCost) : null,
+      createdAt: this.clock(),
     });
     const movement = await this.move({
       documentId: a.documentId,
@@ -158,10 +167,7 @@ export class StockEngine {
       userId: a.userId,
     });
     // The movement needed the layer's id first, so the layer learns its source movement now.
-    const linked = await this.tx.client.costLayer.update({
-      where: { id: layer.id },
-      data: { sourceMovementId: movement.id },
-    });
+    const linked = await this.layers.linkToMovement(layer.id, movement.id);
     return { layer: linked, movement };
   }
 
@@ -180,7 +186,7 @@ export class StockEngine {
       const take = Decimal.min(have, left);
       if (take.lte(0)) continue;
       takes.push({ layer, take });
-      layer.qtyRemaining = new Prisma.Decimal(have.minus(take).toFixed(3));
+      layer.qtyRemaining = toDbDecimal(have.minus(take).toFixed(3));
       left = left.minus(take);
     }
     return takes;
@@ -188,16 +194,19 @@ export class StockEngine {
 
   private async persistLayers(takes: { layer: CostLayer }[]) {
     for (const layer of new Set(takes.map((t) => t.layer)))
-      await this.tx.client.costLayer.update({
-        where: { id: layer.id },
-        data: { qtyRemaining: fmtQty(D(layer.qtyRemaining)) },
-      });
+      await this.layers.saveRemaining(layer.id, fmtQty(D(layer.qtyRemaining)));
   }
 
-  private touch(rollId: string, data: object) {
-    return this.tx.client.roll.update({
-      where: { id: rollId },
-      data: { ...data, lastMovementAt: this.clock() },
+  private touch(rollId: string, change: Parameters<RollRepository['saveMove']>[1]) {
+    return this.rolls.saveMove(rollId, change, this.clock());
+  }
+
+  /** Per-call cache of the items, warehouses and documents the call mentions. */
+  private lookups() {
+    return new Lookups({
+      items: this.items,
+      warehouses: this.warehouses,
+      documents: this.documents,
     });
   }
 
@@ -221,7 +230,7 @@ export class StockEngine {
 
   async receiveRolls(input: ReceiveRollsInput): Promise<Roll[]> {
     const userId = this.user(input);
-    const look = new Lookups(this.tx.client);
+    const look = this.lookups();
     const [doc, wh, item] = await Promise.all([
       look.document(input.documentId),
       look.warehouse(input.warehouseId),
@@ -246,10 +255,8 @@ export class StockEngine {
       ...new Set(input.rolls.map((r) => r.locationId).filter((x): x is string => !!x)),
     ];
     if (locationIds.length) {
-      const locs = await this.tx.client.location.findMany({
-        where: { id: { in: locationIds }, warehouseId: wh.id, isActive: true },
-      });
-      if (locs.length !== locationIds.length)
+      const found = await this.locations.countActiveInWarehouse(wh.id, locationIds);
+      if (found !== locationIds.length)
         throw stockError(
           'LOCATION_NOT_IN_WAREHOUSE',
           item,
@@ -259,10 +266,10 @@ export class StockEngine {
         );
     }
     const key: BalanceKey = { itemId: item.id, warehouseId: wh.id, ownerCustomerId: owner };
-    const balances = await lockBalances(this.tx.client, [key]);
+    const balances = await lockBalances(this.balances, [key]);
     const before = snapshotBalances(balances);
     const bal = balances.get(keyOf(key))!;
-    const codes = await nextRollCodes(this.tx.client, input.rolls.length);
+    const codes = await this.rolls.nextCodes(input.rolls.length);
     const inType: MovementType =
       doc.type === 'OPENING_BALANCE'
         ? 'OPENING_BALANCE'
@@ -277,25 +284,23 @@ export class StockEngine {
     for (const [i, r] of input.rolls.entries()) {
       const len = lengths[i];
       const c = cost(r.unitCostEgp);
-      const roll = await this.tx.client.roll.create({
-        data: {
-          code: codes[i],
-          itemId: item.id,
-          warehouseId: wh.id,
-          locationId: r.locationId ?? null,
-          lot: r.lot ?? null,
-          supplierLength:
-            r.supplierLength === null || r.supplierLength === undefined
-              ? null
-              : fmtQty(positive(r.supplierLength, 'طول المورد', 'Supplier length')),
-          originalLength: fmtQty(len),
-          remainingLength: fmtQty(len),
-          ownerCustomerId: owner,
-          receiptDocumentId: doc.id,
-          unitCostEgp: c ? fmtCost(c) : null,
-          createdById: userId,
-          lastMovementAt: this.clock(),
-        },
+      const roll = await this.rolls.create({
+        code: codes[i],
+        itemId: item.id,
+        warehouseId: wh.id,
+        locationId: r.locationId ?? null,
+        lot: r.lot ?? null,
+        supplierLength:
+          r.supplierLength === null || r.supplierLength === undefined
+            ? null
+            : fmtQty(positive(r.supplierLength, 'طول المورد', 'Supplier length')),
+        originalLength: fmtQty(len),
+        remainingLength: fmtQty(len),
+        ownerCustomerId: owner,
+        receiptDocumentId: doc.id,
+        unitCostEgp: c ? fmtCost(c) : null,
+        createdById: userId,
+        lastMovementAt: this.clock(),
       });
       await this.move({
         documentId: doc.id,
@@ -313,7 +318,7 @@ export class StockEngine {
       total = total.plus(len);
     }
     bal.qty = bal.qty.plus(total);
-    await flushBalances(this.tx.client, balances, before);
+    await flushBalances(this.balances, balances, before);
     await this.record('stock.receive_rolls', doc.id, wh.factoryId, {
       itemId: item.id,
       warehouseId: wh.id,
@@ -326,7 +331,7 @@ export class StockEngine {
 
   async receiveQty(input: ReceiveQtyInput): Promise<ReceiveQtyResult> {
     const userId = this.user(input);
-    const look = new Lookups(this.tx.client);
+    const look = this.lookups();
     const [doc, wh, item] = await Promise.all([
       look.document(input.documentId),
       look.warehouse(input.warehouseId),
@@ -346,7 +351,7 @@ export class StockEngine {
     const qty = positive(input.qty, 'الكمية', 'Quantity');
     const c = cost(input.unitCostEgp);
     const key: BalanceKey = { itemId: item.id, warehouseId: wh.id, ownerCustomerId: owner };
-    const balances = await lockBalances(this.tx.client, [key]);
+    const balances = await lockBalances(this.balances, [key]);
     const before = snapshotBalances(balances);
     const inType: MovementType =
       doc.type === 'OPENING_BALANCE'
@@ -369,7 +374,7 @@ export class StockEngine {
     });
     const bal = balances.get(keyOf(key))!;
     bal.qty = bal.qty.plus(qty);
-    await flushBalances(this.tx.client, balances, before);
+    await flushBalances(this.balances, balances, before);
     await this.record('stock.receive_qty', doc.id, wh.factoryId, {
       itemId: item.id,
       warehouseId: wh.id,
@@ -384,8 +389,8 @@ export class StockEngine {
 
   async consumeRoll(input: ConsumeRollInput): Promise<ConsumeRollResult> {
     const userId = this.user(input);
-    const look = new Lookups(this.tx.client);
-    const peek = await this.tx.client.roll.findUnique({ where: { id: input.rollId } });
+    const look = this.lookups();
+    const peek = await this.rolls.findById(input.rollId);
     if (!peek) throw notFound('التوب غير موجود', 'Roll not found');
     const [doc, wh, item] = await Promise.all([
       look.document(input.documentId),
@@ -398,9 +403,9 @@ export class StockEngine {
       warehouseId: wh.id,
       ownerCustomerId: peek.ownerCustomerId,
     };
-    const balances = await lockBalances(this.tx.client, [key]);
+    const balances = await lockBalances(this.balances, [key]);
     const before = snapshotBalances(balances);
-    const rolls = await lockRolls(this.tx.client, [peek.id]);
+    const rolls = await this.rolls.lockByIds([peek.id]);
     const roll = rolls.get(peek.id)!;
     if (roll.warehouseId !== peek.warehouseId)
       throw stockError(
@@ -456,7 +461,7 @@ export class StockEngine {
       status: left.isZero() ? (FINAL_STATUS[input.type] ?? 'EMPTY') : 'AVAILABLE',
     });
     bal.qty = bal.qty.minus(length);
-    await flushBalances(this.tx.client, balances, before);
+    await flushBalances(this.balances, balances, before);
     await this.record('stock.consume_roll', doc.id, wh.factoryId, {
       roll: roll.code,
       type: input.type,
@@ -468,7 +473,7 @@ export class StockEngine {
 
   async consumeQty(input: ConsumeQtyInput): Promise<ConsumeQtyResult> {
     const userId = this.user(input);
-    const look = new Lookups(this.tx.client);
+    const look = this.lookups();
     const [doc, wh, item] = await Promise.all([
       look.document(input.documentId),
       look.warehouse(input.warehouseId),
@@ -486,11 +491,11 @@ export class StockEngine {
       );
     const qty = positive(input.qty, 'الكمية', 'Quantity');
     const key: BalanceKey = { itemId: item.id, warehouseId: wh.id, ownerCustomerId: owner };
-    const balances = await lockBalances(this.tx.client, [key]);
+    const balances = await lockBalances(this.balances, [key]);
     const before = snapshotBalances(balances);
     const bal = balances.get(keyOf(key))!;
     if (qty.gt(bal.qty)) throw insufficient(item, wh, qty, bal.qty);
-    const layers = await lockLayers(this.tx.client, key);
+    const layers = await this.layers.lockOpen(key);
     const takes = this.fifo(layers, qty);
     if (!takes)
       throw insufficient(
@@ -521,7 +526,7 @@ export class StockEngine {
     }
     await this.persistLayers(takes);
     bal.qty = bal.qty.minus(qty);
-    await flushBalances(this.tx.client, balances, before);
+    await flushBalances(this.balances, balances, before);
     await this.record('stock.consume_qty', doc.id, wh.factoryId, {
       itemId: item.id,
       warehouseId: wh.id,
@@ -537,12 +542,10 @@ export class StockEngine {
 
   async startTransit(input: StartTransitInput): Promise<StartTransitResult> {
     const userId = this.user(input);
-    const look = new Lookups(this.tx.client);
+    const look = this.lookups();
     const doc = await look.document(input.documentId);
     const rollIds = [...new Set(input.rollIds ?? [])];
-    const peeks = rollIds.length
-      ? await this.tx.client.roll.findMany({ where: { id: { in: rollIds } } })
-      : [];
+    const peeks = await this.rolls.findByIds(rollIds);
     if (peeks.length !== rollIds.length) throw notFound('توب غير موجود', 'Roll not found');
     const items = (input.items ?? []).map((i) => ({
       ...i,
@@ -577,7 +580,7 @@ export class StockEngine {
           'This item is tracked by roll',
         );
     }
-    const balances = await lockBalances(this.tx.client, keys);
+    const balances = await lockBalances(this.balances, keys);
     const before = snapshotBalances(balances);
     const movements: StockMovement[] = [];
     const lots: TransitLot[] = [];
@@ -599,13 +602,13 @@ export class StockEngine {
     ))
       layerSets.set(
         keyOf({ itemId: k.itemId, warehouseId: k.warehouseId, ownerCustomerId: k.owner }),
-        await lockLayers(this.tx.client, {
+        await this.layers.lockOpen({
           itemId: k.itemId,
           warehouseId: k.warehouseId,
           ownerCustomerId: k.owner,
         }),
       );
-    const rolls = await lockRolls(this.tx.client, rollIds);
+    const rolls = await this.rolls.lockByIds(rollIds);
 
     for (const peek of [...peeks].sort((a, b) => (a.code < b.code ? -1 : 1))) {
       const roll = rolls.get(peek.id)!;
@@ -681,25 +684,23 @@ export class StockEngine {
           }),
         );
         lots.push(
-          await this.tx.client.transitLot.create({
-            data: {
-              documentId: doc.id,
-              itemId: i.itemId,
-              fromWarehouseId: i.warehouseId,
-              ownerCustomerId: i.owner,
-              sourceLayerId: layer.id,
-              qty: fmtQty(take),
-              qtyRemaining: fmtQty(take),
-              unitCostEgp: c ? fmtCost(c) : null,
-              createdAt: this.clock(),
-            },
+          await this.transitLots.create({
+            documentId: doc.id,
+            itemId: i.itemId,
+            fromWarehouseId: i.warehouseId,
+            ownerCustomerId: i.owner,
+            sourceLayerId: layer.id,
+            qty: fmtQty(take),
+            qtyRemaining: fmtQty(take),
+            unitCostEgp: c ? fmtCost(c) : null,
+            createdAt: this.clock(),
           }),
         );
       }
       await this.persistLayers(takes);
       bal.qty = bal.qty.minus(i.qty);
     }
-    await flushBalances(this.tx.client, balances, before);
+    await flushBalances(this.balances, balances, before);
     const factoryId = (await look.warehouse(keys[0].warehouseId)).factoryId;
     await this.record('stock.start_transit', doc.id, factoryId, {
       rolls: peeks.map((r) => r.code),
@@ -710,7 +711,7 @@ export class StockEngine {
 
   async endTransit(input: EndTransitInput): Promise<EndTransitResult> {
     const userId = this.user(input);
-    const look = new Lookups(this.tx.client);
+    const look = this.lookups();
     const [doc, dest] = await Promise.all([
       look.document(input.documentId),
       look.warehouse(input.toWarehouseId),
@@ -725,17 +726,11 @@ export class StockEngine {
     const rollIds = recvRolls.map((r) => r.rollId);
 
     // Everything still in transit on this document.
-    const sentRolls = await this.tx.client.stockMovement.findMany({
-      where: { documentId: doc.id, movementType: 'TRANSFER_OUT', rollId: { not: null } },
-      select: { rollId: true },
-    });
-    const docRollIds = [...new Set(sentRolls.map((m) => m.rollId!))];
+    const docRollIds = await this.movements.findRollIdsSentBy(doc.id);
     for (const id of rollIds)
       if (!docRollIds.includes(id))
         throw notFound('التوب ليس ضمن هذا التحويل', 'The roll is not part of this transfer');
-    const peeks = docRollIds.length
-      ? await this.tx.client.roll.findMany({ where: { id: { in: docRollIds } } })
-      : [];
+    const peeks = await this.rolls.findByIds(docRollIds);
 
     const destKeys: BalanceKey[] = [];
     for (const r of recvRolls) {
@@ -745,19 +740,11 @@ export class StockEngine {
     for (const i of recvItems)
       destKeys.push({ itemId: i.itemId, warehouseId: dest.id, ownerCustomerId: i.owner });
     for (const k of destKeys) assertPlacement(await look.item(k.itemId), dest, k.ownerCustomerId);
-    const balances = await lockBalances(this.tx.client, destKeys);
+    const balances = await lockBalances(this.balances, destKeys);
     const before = snapshotBalances(balances);
 
-    const lotRows = await this.tx.client.$queryRaw<{ id: string }[]>`
-      SELECT id FROM transit_lots WHERE document_id = ${doc.id}::uuid AND qty_remaining > 0
-      ORDER BY item_id, owner_customer_id NULLS FIRST, created_at, id FOR UPDATE`;
-    const lots = lotRows.length
-      ? await this.tx.client.transitLot.findMany({
-          where: { id: { in: lotRows.map((l) => l.id) } },
-          orderBy: [{ itemId: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
-        })
-      : [];
-    const rolls = await lockRolls(this.tx.client, docRollIds);
+    const lots = await this.transitLots.lockOpenOfDocument(doc.id);
+    const rolls = await this.rolls.lockByIds(docRollIds);
 
     const movements: StockMovement[] = [];
     const arrivedRolls: Roll[] = [];
@@ -789,9 +776,7 @@ export class StockEngine {
           `Received length is more than what was sent for roll ${roll.code}`,
         );
       if (r.locationId) {
-        const ok = await this.tx.client.location.count({
-          where: { id: r.locationId, warehouseId: dest.id, isActive: true },
-        });
+        const ok = await this.locations.countActiveInWarehouse(dest.id, [r.locationId]);
         if (!ok)
           throw stockError(
             'LOCATION_NOT_IN_WAREHOUSE',
@@ -896,11 +881,8 @@ export class StockEngine {
           userId,
         });
         movements.push(movement);
-        await this.tx.client.transitLot.update({
-          where: { id: lot.id },
-          data: { qtyRemaining: fmtQty(D(lot.qtyRemaining).minus(take)) },
-        });
-        lot.qtyRemaining = new Prisma.Decimal(D(lot.qtyRemaining).minus(take).toFixed(3));
+        await this.transitLots.saveRemaining(lot.id, fmtQty(D(lot.qtyRemaining).minus(take)));
+        lot.qtyRemaining = toDbDecimal(D(lot.qtyRemaining).minus(take).toFixed(3));
         bal.qty = bal.qty.plus(take);
         left = left.minus(take);
       }
@@ -914,7 +896,7 @@ export class StockEngine {
           difference: diff.toString(),
         });
     }
-    await flushBalances(this.tx.client, balances, before);
+    await flushBalances(this.balances, balances, before);
     await this.record('stock.end_transit', doc.id, dest.factoryId, {
       toWarehouseId: dest.id,
       arrived: arrivedRolls.map((r) => r.code),
@@ -928,7 +910,7 @@ export class StockEngine {
 
   async adjust(input: AdjustInput): Promise<AdjustResult> {
     const userId = this.user(input);
-    const look = new Lookups(this.tx.client);
+    const look = this.lookups();
     const [doc, wh] = await Promise.all([
       look.document(input.documentId),
       look.warehouse(input.warehouseId),
@@ -938,9 +920,7 @@ export class StockEngine {
     const countedRolls = input.rolls ?? [];
     const lostIds = [...new Set(input.lostRollIds ?? [])];
     const rollIds = [...new Set([...countedRolls.map((r) => r.rollId), ...lostIds])];
-    const peeks = rollIds.length
-      ? await this.tx.client.roll.findMany({ where: { id: { in: rollIds } } })
-      : [];
+    const peeks = await this.rolls.findByIds(rollIds);
     if (peeks.length !== rollIds.length) throw notFound('توب غير موجود', 'Roll not found');
 
     const keys: BalanceKey[] = [
@@ -955,7 +935,7 @@ export class StockEngine {
         ownerCustomerId: r.ownerCustomerId,
       })),
     ];
-    const balances = await lockBalances(this.tx.client, keys);
+    const balances = await lockBalances(this.balances, keys);
     const before = snapshotBalances(balances);
     const movements: StockMovement[] = [];
     const differences: AdjustDifference[] = [];
@@ -984,7 +964,7 @@ export class StockEngine {
       const diff = counted.minus(bal.qty);
       if (diff.isZero()) continue;
       if (diff.isNegative()) {
-        const layers = await lockLayers(this.tx.client, key);
+        const layers = await this.layers.lockOpen(key);
         const takes = this.fifo(layers, diff.abs());
         if (!takes)
           throw insufficient(
@@ -1012,10 +992,7 @@ export class StockEngine {
       } else {
         assertPlacement(item, wh, owner);
         // Found extra: it gets the cost of the newest layer (our best estimate), or none.
-        const last = await this.tx.client.costLayer.findFirst({
-          where: { ...key },
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        });
+        const last = await this.layers.findNewest(key);
         const { movement } = await this.newLayer({
           documentId: doc.id,
           lineId: input.lineId,
@@ -1040,7 +1017,7 @@ export class StockEngine {
       bal.qty = counted;
     }
 
-    const rolls = await lockRolls(this.tx.client, rollIds);
+    const rolls = await this.rolls.lockByIds(rollIds);
     for (const peek of [...peeks].sort((a, b) => (a.code < b.code ? -1 : 1))) {
       const roll = rolls.get(peek.id)!;
       const item = await look.item(roll.itemId);
@@ -1126,7 +1103,7 @@ export class StockEngine {
         difference: diff.toString(),
       });
     }
-    await flushBalances(this.tx.client, balances, before);
+    await flushBalances(this.balances, balances, before);
     await this.record('stock.adjust', doc.id, wh.factoryId, { warehouseId: wh.id, differences });
     return { movements, differences };
   }
@@ -1135,16 +1112,12 @@ export class StockEngine {
 
   async reverse(input: ReverseInput): Promise<ReverseResult> {
     const userId = this.user(input);
-    const look = new Lookups(this.tx.client);
+    const look = this.lookups();
     const [orig, rev] = await Promise.all([
       look.document(input.originalDocumentId),
       look.document(input.reversalDocumentId),
     ]);
-    const originals = await this.tx.client.stockMovement.findMany({
-      where: { documentId: orig.id },
-      orderBy: { id: 'desc' },
-      include: { reversedBy: { select: { id: true } } },
-    });
+    const originals = await this.movements.findOfDocumentForReversal(orig.id);
     if (originals.length === 0)
       throw conflict(
         'NOTHING_TO_REVERSE',
@@ -1185,24 +1158,14 @@ export class StockEngine {
       warehouseId: m.warehouseId,
       ownerCustomerId: m.ownerCustomerId,
     }));
-    const balances = await lockBalances(this.tx.client, keys);
+    const balances = await lockBalances(this.balances, keys);
     const before = snapshotBalances(balances);
     const layerIds = [
       ...new Set(originals.map((m) => m.costLayerId).filter((x): x is string => !!x)),
     ];
-    let layers = new Map<string, CostLayer>();
-    if (layerIds.length) {
-      await this.tx.client
-        .$queryRaw`SELECT id FROM cost_layers WHERE id = ANY(${layerIds}::uuid[]) ORDER BY item_id, warehouse_id, owner_customer_id NULLS FIRST, created_at, source_movement_id, id FOR UPDATE`;
-      layers = new Map(
-        (await this.tx.client.costLayer.findMany({ where: { id: { in: layerIds } } })).map((l) => [
-          l.id,
-          l,
-        ]),
-      );
-    }
+    const layers = await this.layers.lockByIds(layerIds);
     const rollIds = [...new Set(originals.map((m) => m.rollId).filter((x): x is string => !!x))];
-    const rolls = await lockRolls(this.tx.client, rollIds);
+    const rolls = await this.rolls.lockByIds(rollIds);
 
     const layerQty = new Map([...layers].map(([id, l]) => [id, D(l.qtyRemaining)]));
     const rollState = new Map(
@@ -1302,15 +1265,14 @@ export class StockEngine {
         }),
       );
     }
-    for (const [id, q] of layerQty)
-      await this.tx.client.costLayer.update({ where: { id }, data: { qtyRemaining: fmtQty(q) } });
+    for (const [id, q] of layerQty) await this.layers.saveRemaining(id, fmtQty(q));
     for (const [id, s] of rollState)
       await this.touch(id, {
         remainingLength: fmtQty(s.remaining),
         originalLength: fmtQty(s.original),
         status: s.status,
       });
-    await flushBalances(this.tx.client, balances, before);
+    await flushBalances(this.balances, balances, before);
     await this.record('stock.reverse', rev.id, rev.factoryId, {
       originalDocumentId: orig.id,
       movements: movements.length,
@@ -1323,22 +1285,15 @@ export class StockEngine {
   /** Sets the cost on the rolls and layers that came from a receipt. Ledger rows keep the cost they were written with. */
   async setCost(input: SetCostInput): Promise<SetCostResult> {
     this.user(input);
-    const doc = await new Lookups(this.tx.client).document(input.receiptDocumentId);
+    const doc = await this.lookups().document(input.receiptDocumentId);
     let rollsUpdated = 0;
     let layersUpdated = 0;
     const items = [...input.costs].sort((a, b) => (a.itemId < b.itemId ? -1 : 1));
     for (const c of items) {
       const v = cost(c.unitCostEgp);
-      const r = await this.tx.client.roll.updateMany({
-        where: { receiptDocumentId: doc.id, itemId: c.itemId },
-        data: { unitCostEgp: v ? fmtCost(v) : null },
-      });
-      const l = await this.tx.client.costLayer.updateMany({
-        where: { sourceDocumentId: doc.id, itemId: c.itemId },
-        data: { unitCostEgp: v ? fmtCost(v) : null },
-      });
-      rollsUpdated += r.count;
-      layersUpdated += l.count;
+      const price = v ? fmtCost(v) : null;
+      rollsUpdated += await this.rolls.setCostOfReceipt(doc.id, c.itemId, price);
+      layersUpdated += await this.layers.setCostOfReceipt(doc.id, c.itemId, price);
     }
     await this.record('stock.set_cost', doc.id, doc.factoryId, {
       costs: input.costs.map((c) => ({
@@ -1353,18 +1308,14 @@ export class StockEngine {
 
   async markRemnant(input: MarkRemnantInput): Promise<Roll> {
     const userId = this.user(input);
-    const rolls = await lockRolls(this.tx.client, [input.rollId]);
+    const rolls = await this.rolls.lockByIds([input.rollId]);
     const roll = rolls.get(input.rollId);
     if (!roll) throw notFound('التوب غير موجود', 'Roll not found');
-    const wh = await this.tx.client.warehouse.findUniqueOrThrow({
-      where: { id: roll.warehouseId },
-    });
-    const updated = await this.tx.client.roll.update({
-      where: { id: roll.id },
-      data: input.on
-        ? { isRemnant: true, remnantAt: this.clock(), remnantById: userId }
-        : { isRemnant: false, remnantAt: null, remnantById: null },
-    });
+    const wh = await this.warehouses.getById(roll.warehouseId);
+    const updated = await this.rolls.setRemnant(
+      roll.id,
+      input.on ? { at: this.clock(), byUserId: userId } : null,
+    );
     await this.audit.record({
       action: 'stock.mark_remnant',
       entityType: 'Roll',

@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import Decimal from 'decimal.js';
 import ExcelJS from 'exceljs';
 import { categoryClass, WAREHOUSE_KINDS_FOR_CLASS } from '../../../common/enums';
@@ -13,16 +12,7 @@ import { AccessService } from '../../rbac/access.service';
 import { PermissionService } from '../../rbac/permission.service';
 import { StockEngine } from '../stock.engine';
 import { DraftLineDto, make } from '../stock-read.dto';
-import {
-  D,
-  docNoOf,
-  itemInclude,
-  itemRef,
-  loadScope,
-  money,
-  qty3,
-  warehouseRef,
-} from '../stock-view';
+import { D, docNoOf, itemRef, loadScope, money, qty3, warehouseRef } from '../stock-view';
 import {
   ROLL_COLUMNS,
   ROLL_SHEET,
@@ -33,6 +23,13 @@ import {
   parseOpeningBalanceFile,
   type ObRow,
 } from './opening-balance.parser';
+import { OpeningBalanceRepository, type OpeningLine } from './opening-balance.repository';
+import { DocumentRepository } from '../../documents/document.repository';
+import { DocumentLineRepository } from '../../documents/document-line.repository';
+import { ItemRepository } from '../../catalog/item.repository';
+import { WarehouseRepository } from '../../structure/warehouse.repository';
+import { LocationRepository } from '../../structure/location.repository';
+import { RollRepository } from '../roll.repository';
 
 const PREPARE = 'stock.opening_balance' as const;
 const POST = 'stock.opening_balance.post' as const;
@@ -47,16 +44,6 @@ export interface ObError {
   messageEn: string;
 }
 
-const lineInclude = {
-  item: { include: itemInclude },
-  location: true,
-  rolls: {
-    include: { location: true, roll: { select: { id: true, code: true } } },
-    orderBy: { createdAt: 'asc' },
-  },
-} as const;
-type LineWithAll = Prisma.DocumentLineGetPayload<{ include: typeof lineInclude }>;
-
 /**
  * Opening balances: one DRAFT OPENING_BALANCE document per warehouse, filled by Excel uploads and posted
  * once through the stock engine. A draft keeps a temporary negative number; posting takes the real one.
@@ -65,6 +52,13 @@ type LineWithAll = Prisma.DocumentLineGetPayload<{ include: typeof lineInclude }
 export class OpeningBalanceService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly openings: OpeningBalanceRepository,
+    private readonly documents: DocumentRepository,
+    private readonly lines: DocumentLineRepository,
+    private readonly items: ItemRepository,
+    private readonly warehouses: WarehouseRepository,
+    private readonly locations: LocationRepository,
+    private readonly rolls: RollRepository,
     private readonly audit: AuditService,
     private readonly access: AccessService,
     private readonly perms: PermissionService,
@@ -74,10 +68,7 @@ export class OpeningBalanceService {
   ) {}
 
   private async warehouse(id: string) {
-    const w = await this.tx.client.warehouse.findUnique({
-      where: { id },
-      include: { factory: true },
-    });
+    const w = await this.warehouses.findWithFactory(id);
     if (!w) throw notFound('المخزن غير موجود', 'Warehouse not found');
     return w;
   }
@@ -99,15 +90,8 @@ export class OpeningBalanceService {
     await this.access.require(PREPARE, { warehouseId, factoryId: w.factoryId });
     this.assertNotCustomerMaterial(w);
     const [items, locations] = await Promise.all([
-      this.tx.client.item.findMany({
-        where: { isActive: true, base: { isActive: true } },
-        include: itemInclude,
-        orderBy: { code: 'asc' },
-      }),
-      this.tx.client.location.findMany({
-        where: { warehouseId, isActive: true },
-        orderBy: { code: 'asc' },
-      }),
+      this.items.findActiveForStock(),
+      this.locations.findActiveInWarehouse(warehouseId),
     ]);
     const fits = items.filter((i) =>
       (
@@ -205,13 +189,8 @@ export class OpeningBalanceService {
     const rows = await parseOpeningBalanceFile(buffer);
 
     return this.tx.run(async () => {
-      const draft = await this.findDraft(warehouseId);
-      const existing = draft
-        ? await this.tx.client.documentLine.findMany({
-            where: { documentId: draft.id },
-            include: lineInclude,
-          })
-        : [];
+      const draft = await this.openings.findDraft(warehouseId);
+      const existing = draft ? await this.openings.findLines(draft.id) : [];
       const { errors, ok } = await this.validate(w, rows, existing);
       if (errors.length) return { accepted: false as const, totalRows: rows.length, errors };
 
@@ -226,36 +205,29 @@ export class OpeningBalanceService {
       for (const r of ok.rolls) {
         let line = rollLine.get(r.item.id);
         if (!line) {
-          line = (await this.tx.client.documentLine.create({
-            data: { documentId: doc.id, lineNo: ++lineNo, itemId: r.item.id, qtyActual: '0' },
-            include: lineInclude,
-          })) as LineWithAll;
+          line = await this.openings.createRollLine(doc.id, ++lineNo, r.item.id);
           rollLine.set(r.item.id, line);
         }
-        await this.tx.client.documentLineRoll.create({
-          data: {
-            lineId: line.id,
-            lot: r.lot,
-            actualLength: r.length,
-            weightKg: r.weightKg,
-            ownerUnknown: r.ownerUnknown,
-            locationId: r.locationId,
-          },
+        await this.lines.addRoll({
+          lineId: line.id,
+          lot: r.lot,
+          actualLength: r.length,
+          weightKg: r.weightKg,
+          ownerUnknown: r.ownerUnknown,
+          locationId: r.locationId,
         });
       }
       for (const q of ok.qtys) {
-        await this.tx.client.documentLine.create({
-          data: {
-            documentId: doc.id,
-            lineNo: ++lineNo,
-            itemId: q.item.id,
-            qtyActual: q.qty,
-            locationId: q.locationId,
-            unitCostEgp: q.cost,
-          },
+        await this.lines.create({
+          documentId: doc.id,
+          lineNo: ++lineNo,
+          itemId: q.item.id,
+          qtyActual: q.qty,
+          locationId: q.locationId,
+          unitCostEgp: q.cost,
         });
       }
-      for (const line of rollLine.values()) await this.refreshLineTotal(line.id);
+      for (const line of rollLine.values()) await this.openings.refreshLineTotal(line.id);
       const after = await this.summaryOf(doc.id);
       await this.audit.record({
         action: PREPARE,
@@ -274,12 +246,10 @@ export class OpeningBalanceService {
     });
   }
 
-  private async validate(w: { id: string; kind: string }, rows: ObRow[], existing: LineWithAll[]) {
+  private async validate(w: { id: string; kind: string }, rows: ObRow[], existing: OpeningLine[]) {
     const [items, locations] = await Promise.all([
-      this.tx.client.item.findMany({
-        include: { ...itemInclude, design: { select: { metersPerKg: true } } },
-      }),
-      this.tx.client.location.findMany({ where: { warehouseId: w.id } }),
+      this.items.findAllWithDesignFactor(),
+      this.locations.findAllInWarehouse(w.id),
     ]);
     const itemByCode = new Map(items.map((i) => [i.code.toUpperCase(), i]));
     const locByCode = new Map(locations.map((l) => [l.code.toUpperCase(), l]));
@@ -476,45 +446,20 @@ export class OpeningBalanceService {
 
   // ───────────────────────────── draft ─────────────────────────────
 
-  private findDraft(warehouseId: string) {
-    return this.tx.client.document.findFirst({
-      where: { type: 'OPENING_BALANCE', warehouseId, status: 'DRAFT' },
-    });
-  }
-
   private async createDraft(w: { id: string; factoryId: string }) {
-    const [{ n }] = await this.tx.client.$queryRaw<
-      { n: bigint }[]
-    >`SELECT nextval('draft_doc_seq') AS n`;
-    return this.tx.client.document.create({
-      data: {
-        type: 'OPENING_BALANCE',
-        factoryId: w.factoryId,
-        year: cairoYear(new Date()),
-        number: -Number(n),
-        status: 'DRAFT',
-        warehouseId: w.id,
-        createdById: this.ctx.userId!,
-      },
-    });
-  }
-
-  private async refreshLineTotal(lineId: string) {
-    const agg = await this.tx.client.documentLineRoll.aggregate({
-      where: { lineId },
-      _sum: { actualLength: true },
-    });
-    await this.tx.client.documentLine.update({
-      where: { id: lineId },
-      data: { qtyActual: D(agg._sum.actualLength).toFixed(3) },
+    return this.documents.create({
+      type: 'OPENING_BALANCE',
+      factoryId: w.factoryId,
+      year: cairoYear(new Date()),
+      number: await this.documents.nextDraftNumber(),
+      status: 'DRAFT',
+      warehouseId: w.id,
+      createdById: this.ctx.userId!,
     });
   }
 
   private async summaryOf(documentId: string) {
-    const lines = await this.tx.client.documentLine.findMany({
-      where: { documentId },
-      include: { rolls: true, item: { include: itemInclude } },
-    });
+    const lines = await this.openings.findLines(documentId);
     let rolls = 0;
     let totalLength = new Decimal(0);
     let totalQty = new Decimal(0);
@@ -536,12 +481,8 @@ export class OpeningBalanceService {
   }
 
   private async readable(documentId: string) {
-    const doc = await this.tx.client.document.findUnique({
-      where: { id: documentId },
-      include: { warehouse: true, factory: true },
-    });
-    if (!doc || doc.type !== 'OPENING_BALANCE' || !doc.warehouse)
-      throw notFound('الرصيد الافتتاحي غير موجود', 'Opening balance not found');
+    const doc = await this.openings.findWithWarehouse(documentId);
+    if (!doc?.warehouse) throw notFound('الرصيد الافتتاحي غير موجود', 'Opening balance not found');
     await this.access.requireAny([PREPARE, POST], {
       warehouseId: doc.warehouseId,
       factoryId: doc.factoryId,
@@ -556,18 +497,13 @@ export class OpeningBalanceService {
 
   /** Drafts and posted opening balances of the warehouses the caller can prepare or post for. */
   async list(warehouseId?: string) {
-    const sc = await loadScope(this.tx.client, this.perms, this.ctx.userId!, [PREPARE, POST]);
+    const sc = await loadScope(this.warehouses, this.perms, this.ctx.userId!, [PREPARE, POST]);
     if (warehouseId && !sc.byId.has(warehouseId)) {
       const w = await this.warehouse(warehouseId);
       await this.access.requireAny([PREPARE, POST], { warehouseId, factoryId: w.factoryId });
     }
     const ids = warehouseId ? [warehouseId] : sc.visible.map((w) => w.id);
-    const docs = await this.tx.client.document.findMany({
-      where: { type: 'OPENING_BALANCE', warehouseId: { in: ids } },
-      include: { factory: true },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
+    const docs = await this.openings.findRecent(ids);
     return Promise.all(
       docs.map(async (d) => ({
         id: d.id,
@@ -582,15 +518,8 @@ export class OpeningBalanceService {
   }
 
   private async detail(documentId: string) {
-    const doc = await this.tx.client.document.findUniqueOrThrow({
-      where: { id: documentId },
-      include: { factory: true, warehouse: true },
-    });
-    const lines = await this.tx.client.documentLine.findMany({
-      where: { documentId },
-      include: lineInclude,
-      orderBy: { lineNo: 'asc' },
-    });
+    const doc = await this.openings.getWithWarehouse(documentId);
+    const lines = await this.openings.findLines(documentId);
     const wh = doc.warehouse!;
     const loc = (l: { id: string; code: string; nameAr: string; nameEn: string } | null) =>
       l ? { id: l.id, code: l.code, nameAr: l.nameAr, nameEn: l.nameEn } : null;
@@ -686,14 +615,10 @@ export class OpeningBalanceService {
   async deleteLine(documentId: string, lineId: string) {
     const doc = await this.editableDraft(documentId);
     return this.tx.run(async () => {
-      const line = await this.tx.client.documentLine.findFirst({
-        where: { id: lineId, documentId },
-        include: lineInclude,
-      });
+      const line = await this.openings.findLine(documentId, lineId);
       if (!line) throw notFound('السطر غير موجود', 'Line not found');
       const before = await this.summaryOf(documentId);
-      await this.tx.client.documentLineRoll.deleteMany({ where: { lineId } });
-      await this.tx.client.documentLine.delete({ where: { id: lineId } });
+      await this.openings.deleteLineWithRolls(lineId);
       await this.audit.record({
         action: PREPARE,
         entityType: 'Document',
@@ -709,16 +634,13 @@ export class OpeningBalanceService {
   async deleteRoll(documentId: string, lineId: string, rollRowId: string) {
     const doc = await this.editableDraft(documentId);
     return this.tx.run(async () => {
-      const row = await this.tx.client.documentLineRoll.findFirst({
-        where: { id: rollRowId, lineId, line: { documentId } },
-        include: { line: { include: { item: true } } },
-      });
+      const row = await this.openings.findRollRow(documentId, lineId, rollRowId);
       if (!row) throw notFound('الصف غير موجود', 'Row not found');
       const before = await this.summaryOf(documentId);
-      await this.tx.client.documentLineRoll.delete({ where: { id: rollRowId } });
-      if ((await this.tx.client.documentLineRoll.count({ where: { lineId } })) === 0)
-        await this.tx.client.documentLine.delete({ where: { id: lineId } });
-      else await this.refreshLineTotal(lineId);
+      await this.openings.deleteRollRow(rollRowId);
+      if ((await this.openings.countRollRows(lineId)) === 0)
+        await this.openings.deleteLineWithRolls(lineId);
+      else await this.openings.refreshLineTotal(lineId);
       await this.audit.record({
         action: PREPARE,
         entityType: 'Document',
@@ -744,12 +666,8 @@ export class OpeningBalanceService {
     const doc0 = await this.readable(documentId);
     await this.access.require(POST, { warehouseId: doc0.warehouseId!, factoryId: doc0.factoryId });
     return this.tx.run(async () => {
-      await this.tx.client
-        .$queryRaw`SELECT id FROM documents WHERE id = ${documentId}::uuid FOR UPDATE`;
-      const doc = await this.tx.client.document.findUniqueOrThrow({
-        where: { id: documentId },
-        include: { warehouse: true, factory: true },
-      });
+      await this.documents.lockById(documentId);
+      const doc = await this.openings.getWithWarehouse(documentId);
       if (doc.status !== 'DRAFT')
         throw conflict(
           'OPENING_LOCKED',
@@ -766,10 +684,7 @@ export class OpeningBalanceService {
           { liveFrom: wh.liveFrom },
           `Warehouse ${wh.nameEn} is live; an opening balance cannot post any more`,
         );
-      const lines = await this.tx.client.documentLine.findMany({
-        where: { documentId },
-        include: lineInclude,
-      });
+      const lines = await this.openings.findLines(documentId);
       if (lines.length === 0)
         throw badRequest(
           'OPENING_EMPTY',
@@ -779,7 +694,7 @@ export class OpeningBalanceService {
         );
 
       const { number, year } = await this.numbering.next(doc.factoryId, 'OPENING_BALANCE', now);
-      await this.tx.client.document.update({ where: { id: documentId }, data: { number, year } });
+      await this.documents.assignNumber(documentId, number, year);
 
       const totals = await this.summaryOf(documentId);
       for (const line of [...lines].sort(
@@ -800,15 +715,8 @@ export class OpeningBalanceService {
             })),
           });
           for (const [i, roll] of created.entries()) {
-            await this.tx.client.documentLineRoll.update({
-              where: { id: rows[i].id },
-              data: { rollId: roll.id },
-            });
-            if (rows[i].ownerUnknown)
-              await this.tx.client.roll.update({
-                where: { id: roll.id },
-                data: { ownerUnknown: true },
-              });
+            await this.lines.linkRoll(rows[i].id, roll.id);
+            if (rows[i].ownerUnknown) await this.rolls.markOwnerUnknown(roll.id);
           }
         } else {
           await this.engine.receiveQty({
@@ -820,18 +728,10 @@ export class OpeningBalanceService {
             unitCostEgp: line.unitCostEgp?.toString() ?? null,
           });
           // Quantity stock has no per-location balance: the shelf is remembered as an item location.
-          if (line.locationId)
-            await this.tx.client.itemLocation.upsert({
-              where: { itemId_locationId: { itemId: line.itemId, locationId: line.locationId } },
-              update: {},
-              create: { itemId: line.itemId, locationId: line.locationId },
-            });
+          if (line.locationId) await this.items.rememberLocation(line.itemId, line.locationId);
         }
       }
-      await this.tx.client.document.update({
-        where: { id: documentId },
-        data: { status: 'POSTED', postedAt: now, postedById: this.ctx.userId! },
-      });
+      await this.documents.markPosted(documentId, this.ctx.userId!, now);
       await this.audit.record({
         action: POST,
         entityType: 'Document',
@@ -859,13 +759,8 @@ export class OpeningBalanceService {
     const w = await this.warehouse(warehouseId);
     await this.access.require(POST, { warehouseId, factoryId: w.factoryId });
     return this.tx.run(async () => {
-      const before = await this.tx.client.warehouse.findUniqueOrThrow({
-        where: { id: warehouseId },
-      });
-      const after = await this.tx.client.warehouse.update({
-        where: { id: warehouseId },
-        data: { liveFrom },
-      });
+      const before = await this.warehouses.getById(warehouseId);
+      const after = await this.warehouses.setLiveFrom(warehouseId, liveFrom);
       await this.audit.record({
         action: POST,
         entityType: 'Warehouse',

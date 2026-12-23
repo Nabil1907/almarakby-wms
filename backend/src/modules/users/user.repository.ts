@@ -224,4 +224,38 @@ export class UserRepository extends BaseRepository {
   async lockUntil(id: string, lockedUntil: Date): Promise<void> {
     await this.db.user.update({ where: { id }, data: { failedLoginCount: 0, lockedUntil } });
   }
+
+  /** Active users who hold the key anywhere: by role, by an open override, or as super admin. */
+  async findIdsHoldingPermission(permissionKey: string, now: Date): Promise<string[]> {
+    const rows = await this.db.user.findMany({
+      where: {
+        isActive: true,
+        OR: [
+          { isSuperAdmin: true },
+          {
+            userRoles: {
+              some: {
+                role: {
+                  isActive: true,
+                  rolePermissions: { some: { permissionKey } },
+                },
+              },
+            },
+          },
+          {
+            permissionOverrides: {
+              some: {
+                permissionKey,
+                effect: 'ALLOW',
+                revokedAt: null,
+                OR: [{ validTo: null }, { validTo: { gt: now } }],
+              },
+            },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    return rows.map((u) => u.id);
+  }
 }

@@ -31,6 +31,7 @@ import type {
   SubmitReceiptDto,
   UpdateReceiptDto,
 } from './receipts.dto';
+import { WarehouseRepository } from '../structure/warehouse.repository';
 
 const D = (v: Decimal.Value) => new Decimal(v);
 
@@ -49,6 +50,7 @@ export interface ShortageLine {
 export class ReceiptsService {
   constructor(
     private readonly tx: TransactionManager,
+    private readonly warehouses: WarehouseRepository,
     private readonly access: AccessService,
     private readonly perms: PermissionService,
     private readonly audit: AuditService,
@@ -73,7 +75,7 @@ export class ReceiptsService {
 
   async list(q: ReceiptListQuery) {
     const userId = this.ctx.requireUserId();
-    const scope = await loadScope(this.tx.client, this.perms, userId, [
+    const scope = await loadScope(this.warehouses, this.perms, userId, [
       'receipts.create',
       'receipts.confirm',
       'stock.view',
