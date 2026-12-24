@@ -40,6 +40,7 @@ export const HOME: {
   ],
   shop: { name: 'Gotelli', facebook: 'https://www.facebook.com/Gotelli.eg' },
   phones: ['0100 992 3090', '0114 093 8427', '0122 494 4584'],
+  whatsapp: '201140938427',
   addresses: [
     {
       label: { ar: 'الوراق', en: 'Warraq' },

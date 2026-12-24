@@ -288,6 +288,9 @@
   color: var(--h-soft);
   font-style: normal;
 }
+.home-cols ul + .home-btn {
+  margin-top: 18px;
+}
 .home-cols .home-btn {
   margin-top: auto;
 }

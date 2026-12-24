@@ -60,6 +60,9 @@ it('shows a visitor the home page, with the founders, the shop and a way in for 
         .getByRole('link', { name: `${S.publicHome.contact.map}: ${a.label.ar}` })
         .getAttribute('href'),
     ).toBe(a.map);
+  expect(
+    screen.getByRole('link', { name: S.publicHome.contact.whatsapp }).getAttribute('href'),
+  ).toBe(`https://wa.me/${HOME.whatsapp}`);
   expect(document.title).toBe(S.publicHome.pageTitle);
   expect(fetched).not.toHaveBeenCalled();
 });
