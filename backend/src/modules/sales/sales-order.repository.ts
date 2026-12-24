@@ -169,13 +169,4 @@ export class SalesOrderRepository extends BaseRepository {
   ): Promise<void> {
     await this.db.salesOrderLine.update({ where: { id: lineId }, data: issued });
   }
-
-  /** How many sets the order asks for; lines counted in pieces add nothing. */
-  async sumOrderedSets(salesOrderId: string): Promise<number> {
-    const r = await this.db.salesOrderLine.aggregate({
-      where: { salesOrderId, unit: 'SETS' },
-      _sum: { qtySets: true },
-    });
-    return r._sum.qtySets ?? 0;
-  }
 }

@@ -544,6 +544,8 @@ export class ReceiptsService {
         }
       } else {
         const qty = toStockUnits(line.item.base, line.qtyActualPurchaseUnit!);
+        // Pricing, the supplier's account and the customer's order read what arrived in stock units.
+        await this.lines.setActualQty(line.id, qty.toFixed(3));
         await this.engine.receiveQty({
           documentId: doc.id,
           lineId: line.id,

@@ -374,6 +374,106 @@ describe('receipts (e2e)', () => {
     expect(Number(balance?.qty)).toBe(2880);
   });
 
+  it('goods counted by quantity are priced, owed, returned and reported at what arrived', async () => {
+    const gross = await accessoryFixture('144');
+    const box = await accessoryFixture('24');
+    const s = await raw.supplier.create({
+      data: { nameAr: `مورد إكسسوار ${randomUUID().slice(0, 6)}`, searchText: 'test' },
+    });
+    const { id } = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: gross.wh.id,
+        supplierId: s.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [
+          { itemId: gross.item.id, qtyInvoicedPurchaseUnit: '12', qtyActualPurchaseUnit: '10' },
+          { itemId: box.item.id, qtyInvoicedPurchaseUnit: '2.5', qtyActualPurchaseUnit: '2.5' },
+        ],
+      })
+    ).body;
+    await http(app).post(`/receipts/${id}/submit`).set(keeper.auth).send({}).expect(200);
+    await http(app).post(`/receipts/${id}/confirm`).set(gamal.auth).send().expect(200);
+
+    const priced = await http(app)
+      .post(`/pricing/receipts/${id}`)
+      .set(owner.auth)
+      .send({
+        lines: [
+          { itemId: gross.item.id, unitPricePurchaseUnit: '288' },
+          { itemId: box.item.id, unitPricePurchaseUnit: '48' },
+        ],
+        landed: { shippingEgp: '300', customsEgp: '0', method: 'BY_VALUE' },
+      })
+      .expect(200);
+    // 2,880 + 120 of goods carry the 300 of shipping: a tenth of the price on every piece.
+    expect(priced.body.lines).toEqual([
+      expect.objectContaining({ qty: '1440.000', qtyPurchaseUnit: '10.000', unitCostEgp: '2.20' }),
+      expect.objectContaining({ qty: '60.000', qtyPurchaseUnit: '2.500', unitCostEgp: '2.20' }),
+    ]);
+
+    const owed = async () =>
+      (await http(app).get(`/accounts/suppliers/${s.id}`).set(owner.auth).expect(200)).body
+        .balances[0].balance;
+    expect(await owed()).toBe('3000.00');
+
+    const report = await http(app)
+      .get(`/reports/shortages?warehouseId=${gross.wh.id}`)
+      .set(owner.auth)
+      .expect(200);
+    expect(report.body.rows).toHaveLength(1);
+    expect(report.body.rows[0]).toMatchObject({ missing: '2.000' });
+
+    const back = (
+      await http(app)
+        .post('/supplier-returns')
+        .set(gamal.auth)
+        .send({
+          factoryId: w.f1.id,
+          warehouseId: gross.wh.id,
+          supplierId: s.id,
+          relatedDocumentId: id,
+          lines: [{ itemId: gross.item.id, qty: '144', reason: 'DEFECT' }],
+        })
+        .expect(201)
+    ).body;
+    await http(app)
+      .post(`/supplier-returns/${back.id}/decide`)
+      .set(owner.auth)
+      .send({ decision: 'APPROVED' })
+      .expect(200);
+    expect(await owed()).toBe('2712.00');
+  });
+
+  it('a customer order counts what the customer sent by quantity', async () => {
+    const f = await customerMaterialFixture();
+    const { item } = await accessoryFixture('144');
+    const order = (
+      await http(app)
+        .post('/customer-fabric-orders')
+        .set(gamal.auth)
+        .send({ factoryId: w.f1.id, customerId: customer.id, lines: [{ itemId: item.id }] })
+        .expect(201)
+    ).body;
+    const { id } = (
+      await createDraft(keeper.auth, {
+        factoryId: w.f1.id,
+        warehouseId: f.wh.id,
+        customerId: customer.id,
+        customerFabricOrderId: order.id,
+        supplierInvoiceNo: randomUUID(),
+        lines: [{ itemId: item.id, qtyInvoicedPurchaseUnit: '2', qtyActualPurchaseUnit: '2' }],
+      })
+    ).body;
+    await http(app).post(`/receipts/${id}/submit`).set(keeper.auth).send({}).expect(200);
+    await http(app).post(`/receipts/${id}/confirm`).set(gamal.auth).send().expect(200);
+    const after = await http(app)
+      .get(`/customer-fabric-orders/${order.id}`)
+      .set(gamal.auth)
+      .expect(200);
+    expect(after.body.lines[0].received).toBe('288.000');
+  });
+
   it('customer material: needs a customer, the rolls carry the owner, stock value excludes it', async () => {
     const f = await customerMaterialFixture();
     const draft = (

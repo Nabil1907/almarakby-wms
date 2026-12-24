@@ -12,6 +12,7 @@ import { NumberingService } from '../documents/numbering/numbering.service';
 import { parseCopies } from '../documents/print-copies';
 import { GoodsNoteRepository } from '../goods-notes/goods-note.repository';
 import { AccessService } from '../rbac/access.service';
+import { deltasOf, issuedSets, type OrderLineDeltas } from '../sales/issued-sets';
 import { OrdersService } from '../sales/orders.service';
 import { buildSets } from '../sales/set-builder';
 import { SettingsService } from '../settings/settings.service';
@@ -230,7 +231,7 @@ export class FinishedIssueService {
 
     // Exactly what each order line gained on this batch, so reverse() can undo it precisely without
     // re-deriving set weights from pieces (which isn't always invertible for a hand-edited batch).
-    const orderLineDeltas: Record<string, { unit: string; sets?: number; pieces?: number }> = {};
+    const orderLineDeltas: OrderLineDeltas = {};
     for (const line of dto.lines) {
       const ol = orderLineById.get(line.salesOrderLineId)!;
       const pieces = Object.values(line.sizes).reduce((s, n) => s + Number(n), 0);
@@ -358,11 +359,7 @@ export class FinishedIssueService {
       const after = await this.documents.setStatus(id, 'REVERSED');
 
       if (doc.salesOrderId && doc.supplierDeliveryNo) {
-        const deltas = JSON.parse(doc.supplierDeliveryNo) as Record<
-          string,
-          { unit: string; sets?: number; pieces?: number }
-        >;
-        for (const [orderLineId, delta] of Object.entries(deltas)) {
+        for (const [orderLineId, delta] of Object.entries(deltasOf(doc))) {
           const ol = await this.orders.findLine(orderLineId);
           if (!ol) continue;
           await this.orders.setIssued(
@@ -401,15 +398,8 @@ export class FinishedIssueService {
     const batchIndex = (await this.finishedIssues.findIdsOfOrder(doc.salesOrderId)).indexOf(id);
     const batch = BATCH_ORDINALS[batchIndex] ?? `الدفعة رقم ${batchIndex + 1}`;
 
-    const deltas = doc.supplierDeliveryNo
-      ? (JSON.parse(doc.supplierDeliveryNo) as Record<
-          string,
-          { unit: string; sets?: number; pieces?: number }
-        >)
-      : {};
-    const thisSets = Object.values(deltas)
-      .filter((d) => d.unit === 'SETS')
-      .reduce((s, d) => s + (d.sets ?? 0), 0);
+    const deltas = deltasOf(doc);
+    const thisSets = issuedSets(deltas);
     const thisPieces = Object.values(deltas)
       .filter((d) => d.unit === 'PIECES')
       .reduce((s, d) => s + (d.pieces ?? 0), 0);
