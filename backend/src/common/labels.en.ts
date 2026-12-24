@@ -181,6 +181,8 @@ export const AUDIT_EVENT_LABELS_EN: Record<string, string> = {
   'users.update': 'User updated',
   'users.activate': 'User activated',
   'users.deactivate': 'User deactivated',
+  'users.photo_set': 'User picture changed',
+  'users.photo_remove': 'User picture removed',
   'users.reset_password': 'Password reset',
   'users.revoke_sessions': 'User sessions ended',
   'users.role_assign': 'Role assigned',

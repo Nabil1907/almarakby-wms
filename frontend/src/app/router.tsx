@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Navigate, RouterProvider, createBrowserRouter, type RouteObject } from 'react-router-dom';
 import { LoginRoute } from '../routes/login';
+import { ProfileRoute } from '../routes/profile';
 import { ChangePasswordRoute } from '../routes/change-password';
 import { AdminUsersEntry } from './admin-entry';
 import { ForbiddenPage, RequireAnyPerm, RequireAuth, RequirePerm } from './guards';
@@ -89,6 +90,7 @@ export const routes: RouteObject[] = [
         element: <OperationsLayout />,
         children: [
           { index: true, element: <DashboardRoute /> },
+          { path: 'profile', element: <ProfileRoute /> },
           {
             path: 'approvals',
             // Everybody has a page for what waits for them: a returned receipt goes back to its storekeeper.

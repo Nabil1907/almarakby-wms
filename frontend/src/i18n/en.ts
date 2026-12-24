@@ -57,6 +57,16 @@ export const en: Dict = {
     submit: 'Sign in',
     lockedHint: 'The account is temporarily locked after too many failed attempts.',
   },
+  profile: {
+    title: 'My account',
+    subtitle: 'Your picture and password. Your name and phone are changed by the system admin',
+    addPhoto: 'Add a picture',
+    changePhoto: 'Change the picture',
+    removePhoto: 'Remove the picture',
+    photoHint: 'JPG, PNG or WebP, up to 5 MB',
+    photoSaved: 'Picture saved',
+    photo: 'Picture',
+  },
   changePassword: {
     link: 'Change password',
     title: 'Change your password',

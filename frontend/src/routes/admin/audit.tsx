@@ -13,6 +13,7 @@ import {
 } from '@mantine/core';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Avatar, type PersonRef } from '../../components/avatar';
 import { Can } from '../../components/can';
 import { usePermissionCatalog } from '../../components/catalog';
 import { PageHeader } from '../../components/ui';
@@ -40,7 +41,7 @@ interface AuditRow {
   hash?: string;
   before?: Record<string, unknown> | null;
   after?: Record<string, unknown> | null;
-  user: (Named & { id: string; username: string }) | null;
+  user: (PersonRef & { username: string }) | null;
 }
 
 const RESULT_COLOR = { SUCCESS: 'green', DENIED: 'orange', FAILED: 'red' } as const;
@@ -261,7 +262,15 @@ export function AuditRoute() {
             {items.map((r) => (
               <Table.Tr key={r.id} onClick={() => setSelected(r.id)} style={{ cursor: 'pointer' }}>
                 <Table.Td>{formatDateTime(r.occurredAt)}</Table.Td>
-                <Table.Td>{name(r.user) || S.common.none}</Table.Td>
+                <Table.Td>
+                  {r.user ? (
+                    <Group gap="xs" wrap="nowrap">
+                      <Avatar person={r.user} size={28} /> {name(r.user)}
+                    </Group>
+                  ) : (
+                    S.common.none
+                  )}
+                </Table.Td>
                 <Table.Td>
                   {label(r.action)}{' '}
                   {r.viaDelegation && (

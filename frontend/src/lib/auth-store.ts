@@ -7,6 +7,8 @@ export interface AuthUser {
   username: string;
   fullNameAr: string;
   fullNameEn: string;
+  phone?: string | null;
+  photoId?: string | null;
   preferredLanguage?: 'ar' | 'en';
   mustChangePassword: boolean;
   isSuperAdmin?: boolean;

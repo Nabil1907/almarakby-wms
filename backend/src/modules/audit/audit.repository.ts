@@ -19,7 +19,7 @@ export interface AuditFilter {
 }
 
 const userSelect = {
-  select: { id: true, username: true, fullNameAr: true, fullNameEn: true },
+  select: { id: true, username: true, fullNameAr: true, fullNameEn: true, photoId: true },
 } as const;
 
 const filterWhere = (f: AuditFilter): Prisma.AuditLogWhereInput => ({

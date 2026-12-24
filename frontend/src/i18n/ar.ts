@@ -55,6 +55,16 @@ export const ar = {
     submit: 'دخول',
     lockedHint: 'الحساب مقفول مؤقتًا بعد محاولات فاشلة كتير.',
   },
+  profile: {
+    title: 'حسابي',
+    subtitle: 'صورتك وكلمة المرور. الاسم ورقم الهاتف بيغيّرهم مدير النظام',
+    addPhoto: 'أضف صورة',
+    changePhoto: 'غيّر الصورة',
+    removePhoto: 'امسح الصورة',
+    photoHint: 'JPG أو PNG أو WebP، لحد 5 ميجابايت',
+    photoSaved: 'الصورة اتحفظت',
+    photo: 'الصورة',
+  },
   changePassword: {
     link: 'تغيير كلمة المرور',
     title: 'غيّر كلمة المرور',
