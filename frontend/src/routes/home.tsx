@@ -1,3 +1,4 @@
+import { IconArrowUpRight, IconBrandWhatsapp, IconPhone } from '@tabler/icons-react';
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { BrandLogo } from '../components/brand-logo';
@@ -7,18 +8,21 @@ import { useAuth } from '../lib/auth-store';
 import { getLang } from '../lib/lang';
 import { loginUrl } from '../lib/site';
 import { HOME } from './home-content';
+import { HomeSuits } from './home-suits';
 import './home.css';
 
 const telHref = (n: string) => `tel:+2${n.replace(/\D/g, '')}`;
+const OUTSIDE = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
 /** The public page about the company. It reads nothing from the warehouse system. */
 export function HomeRoute() {
   const { status } = useAuth();
   const lang = getLang();
   const t = S.publicHome;
-  const { suits, steps, founders, shop, phones, whatsapp, addresses, suitSizes } = HOME;
+  const { photos, founder, shop, phones, whatsapp, addresses, suitSizes } = HOME;
   const signedIn = status === 'authenticated';
   const { pageTitle } = t;
+  const chat = whatsapp && `https://wa.me/${whatsapp}`;
 
   useEffect(() => {
     document.title = pageTitle;
@@ -32,138 +36,168 @@ export function HomeRoute() {
       <a href="#home-main" className="home-skip">
         {t.skip}
       </a>
-      <header className="home-top">
-        <a href="#home-main" className="home-logo" aria-label="ELMARAKBY SUITS">
-          <BrandLogo kind="shield" on="light-bg" height={46} />
-          <span aria-hidden="true" dir="ltr">
-            <b>ELMARAKBY</b> SUITS
-          </span>
-        </a>
-        <nav aria-label={t.menu}>
-          <a href="#about">{t.about.nav}</a>
-          <a href="#founders">{t.founders.nav}</a>
-          <a href="#contact">{t.contact.nav}</a>
-        </nav>
-        <LangSwitch />
-        <Link to={signedIn ? '/' : loginUrl()} className="home-staff">
-          {signedIn ? t.openSystem : t.staffLogin}
-        </Link>
-      </header>
-
-      <main id="home-main">
-        <section className="home-hero">
-          <div className="home-hero-text">
-            <h1>{t.hero.title}</h1>
-            <div>
-              <p>{t.hero.text}</p>
-              <div className="home-actions">
-                <a className="home-btn" href="#contact">
-                  {t.hero.contact}
-                </a>
-                <a
-                  className="home-btn line"
-                  href={shop.facebook}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {t.hero.shop}
-                </a>
-              </div>
-            </div>
+      <div className="home-first">
+        <header className="home-top">
+          <a href="#home-main" className="home-logo" aria-label="ELMARAKBY SUITS">
+            <BrandLogo kind="shield" on="dark-bg" height={48} />
+          </a>
+          <nav aria-label={t.menu}>
+            <a href="#about">{t.about.nav}</a>
+            <a href="#suits">{t.suits.title}</a>
+            <a href="#steps">{t.steps.nav}</a>
+            <a href="#contact">{t.contact.nav}</a>
+          </nav>
+          <LangSwitch />
+          <Link to={signedIn ? '/' : loginUrl()} className="home-staff">
+            {signedIn ? t.openSystem : t.staffLogin}
+          </Link>
+        </header>
+        <div className="home-photo">
+          <img
+            src={photos.hero.large}
+            srcSet={`${photos.hero.small} 900w, ${photos.hero.large} 1366w`}
+            sizes="(max-width: 900px) 100vw, 58vw"
+            alt=""
+            width={1366}
+            height={2048}
+          />
+        </div>
+        <div className="home-hero" id="home-main" tabIndex={-1}>
+          <h1>{t.hero.title}</h1>
+          <p>{t.hero.text}</p>
+          <div className="home-actions">
+            {chat && (
+              <a className="home-btn" href={chat} {...OUTSIDE}>
+                <IconBrandWhatsapp size={22} aria-hidden /> {t.whatsapp}
+              </a>
+            )}
+            <a className="home-btn line" href={shop.facebook} {...OUTSIDE}>
+              {t.hero.shop}
+            </a>
           </div>
-          <div className="home-rack" role="img" aria-label={t.hero.suitsAlt} dir="ltr">
-            {suits.map((src) => (
-              <img key={src} src={src} alt="" width={1000} height={1234} />
-            ))}
-          </div>
-        </section>
+        </div>
+      </div>
 
-        <section className="home-sizes" aria-labelledby="home-sizes">
-          <h2 id="home-sizes">{t.sizes}</h2>
-          <ul dir="ltr">
-            {suitSizes.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ul>
-        </section>
+      <div>
+        <main>
+          <section id="about" className="home-about">
+            <h2>{t.about.title}</h2>
+            <p>{t.about.text}</p>
+          </section>
 
-        <section id="about" className="home-about">
-          <h2>{t.about.title}</h2>
-          <p>{t.about.text}</p>
-          <ul>
-            {(['cloth', 'cutting', 'delivery'] as const).map((k) => (
-              <li key={k}>
-                <img src={steps[k]} alt="" width={920} height={632} loading="lazy" />
-                <h3>{t.about.steps[k].name}</h3>
-                <p>{t.about.steps[k].text}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section id="founders" className="home-founders">
-          <h2>{t.founders.title}</h2>
-          {founders.map((p) => (
-            <div key={p.name.en}>
-              <h3>{p.name[lang]}</h3>
-              <p>{p.role[lang]}</p>
-            </div>
-          ))}
-        </section>
-
-        <section id="contact" className="home-contact">
-          <h2>{t.contact.title}</h2>
-          <div className="home-cols">
-            <div>
-              <h3>{t.contact.phones}</h3>
-              <ul>
-                {phones.map((n) => (
-                  <li key={n}>
-                    <a className="home-tel" href={telHref(n)} dir="ltr">
-                      {n}
-                    </a>
-                  </li>
+          <section id="suits" className="home-looks">
+            <HomeSuits />
+            <div className="home-sizes">
+              <h3 id="home-sizes">{t.about.sizes}</h3>
+              <ul dir="ltr" aria-labelledby="home-sizes">
+                {suitSizes.map((n) => (
+                  <li key={n}>{n}</li>
                 ))}
               </ul>
-              {whatsapp && (
-                <a
-                  className="home-btn"
-                  href={`https://wa.me/${whatsapp}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {t.contact.whatsapp}
+            </div>
+          </section>
+
+          <section className="home-own">
+            <div className="home-photo">
+              <img src={photos.lapel} alt="" width={1000} height={725} loading="lazy" />
+            </div>
+            <div>
+              <h2>{t.ownCloth.title}</h2>
+              <p>{t.ownCloth.text}</p>
+              {chat && (
+                <a className="home-btn" href={chat} {...OUTSIDE}>
+                  <IconBrandWhatsapp size={22} aria-hidden /> {t.ownCloth.action}
                 </a>
               )}
             </div>
-            {addresses.map((a) => (
-              <div key={a.label.en}>
-                <h3>{a.label[lang]}</h3>
-                <address>{a.text[lang]}</address>
-                {a.map && (
-                  <a
-                    className="home-btn line"
-                    href={a.map}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${t.contact.map}: ${a.label[lang]}`}
-                  >
-                    {t.contact.map}
-                  </a>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      </main>
+          </section>
 
-      <footer className="home-foot">
-        <BrandLogo on="light-bg" width={130} />
-        <p>{t.footer}</p>
-        <a href={shop.facebook} target="_blank" rel="noopener noreferrer">
-          <bdi>{shop.name}</bdi> {t.contact.onFacebook}
-        </a>
-      </footer>
+          <section id="steps" className="home-steps">
+            <h2>{t.steps.title}</h2>
+            <ol>
+              {(['cloth', 'cutting', 'delivery'] as const).map((k) => (
+                <li key={k}>
+                  <h3>{t.steps[k].name}</h3>
+                  <p>{t.steps[k].text}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <picture className="home-photo home-wide">
+            <source media="(max-width: 639px)" srcSet={photos.wide.small} />
+            <img src={photos.wide.large} alt="" width={2048} height={1365} loading="lazy" />
+          </picture>
+
+          <section id="contact" className="home-contact">
+            <div>
+              <h2>{t.contact.title}</h2>
+              <p>{t.contact.text}</p>
+              {chat && (
+                <a className="home-btn" href={chat} {...OUTSIDE}>
+                  <IconBrandWhatsapp size={22} aria-hidden /> {t.whatsapp}
+                </a>
+              )}
+            </div>
+            <div className="home-ways">
+              <section>
+                <h3>{t.contact.phones}</h3>
+                <ul>
+                  {phones.map((n) => (
+                    <li key={n}>
+                      <a className="home-tel" href={telHref(n)} dir="ltr">
+                        {n}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+              {addresses.map((a) => (
+                <section key={a.label.en}>
+                  <h3>{a.label[lang]}</h3>
+                  <address>{a.text[lang]}</address>
+                  {a.map && (
+                    <a
+                      className="home-map"
+                      href={a.map}
+                      {...OUTSIDE}
+                      aria-label={`${t.contact.map}: ${a.label[lang]}`}
+                    >
+                      {t.contact.map} <IconArrowUpRight size={18} aria-hidden />
+                    </a>
+                  )}
+                </section>
+              ))}
+            </div>
+          </section>
+
+          <section className="home-founder">
+            <img src={founder.photo} alt="" width={540} height={540} loading="lazy" />
+            <h2>{founder.name[lang]}</h2>
+            <p>{t.about.founder}</p>
+          </section>
+        </main>
+
+        <footer className="home-foot">
+          <BrandLogo on="dark-bg" width={140} />
+          <p>{t.footer}</p>
+          <a href={shop.facebook} {...OUTSIDE}>
+            <bdi>{shop.name}</bdi> {t.onFacebook}
+          </a>
+        </footer>
+
+        {/* on phones, stays in reach once the first screen has scrolled away */}
+        <div className="home-bar">
+          {chat && (
+            <a href={chat} {...OUTSIDE}>
+              <IconBrandWhatsapp size={22} aria-hidden /> {t.whatsapp}
+            </a>
+          )}
+          <a href={telHref(phones[0]!)}>
+            <IconPhone size={20} aria-hidden /> {t.call}
+          </a>
+        </div>
+      </div>
     </div>
   );
 }
