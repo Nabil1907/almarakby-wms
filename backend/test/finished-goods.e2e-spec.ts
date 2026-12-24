@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+import { DocumentPdfService } from '../src/modules/documents/document-pdf.service';
 import { PermissionService } from '../src/modules/rbac/permission.service';
 import { http, login, makeUser } from './helpers';
 import { binary, harness, type Harness } from './stock-helpers';
@@ -316,6 +317,71 @@ describe('finished goods (e2e)', () => {
       expect(reinvoiced.body.docNo).toBe(invoice.body.docNo); // same year/number: the row was reused, not duplicated.
       expect(reinvoiced.body.status).toBe('POSTED');
       expect(reinvoiced.body.totalEgp).toBe('1620.00'); // 18 * 90.00
+    });
+
+    it('the invoice of a part delivery prints the sets of that delivery, not of the whole order', async () => {
+      const sc = await styleColor(['44', '46']);
+      const wh = await finishedWarehouse();
+      const plan = Object.values(sc.children).map((c) => ({ itemId: c.id, plannedQty: 12 }));
+      const series = await openSeries(plan);
+      await postFinishedReceipt(
+        wh.id,
+        series.id,
+        plan.map((p) => ({ itemId: p.itemId, qty: '12' })),
+      );
+      const customer = await raw.customer.create({
+        data: { nameAr: `عميل ${randomUUID().slice(0, 6)}`, type: 'WHOLESALE', searchText: 'test' },
+      });
+      const order = await http(app)
+        .post('/orders')
+        .set(owner.auth)
+        .send({
+          customerId: customer.id,
+          lines: [{ itemId: sc.parent.id, unit: 'SETS', qtySets: 6 }],
+        })
+        .expect(201);
+
+      const render = jest
+        .spyOn(app.get(DocumentPdfService), 'renderInvoice')
+        .mockResolvedValue(Buffer.from('x'));
+      try {
+        for (const [sets, each] of [
+          [4, 8],
+          [2, 4],
+        ]) {
+          const issue = await http(app)
+            .post('/finished/issues')
+            .set(owner.auth)
+            .send({
+              factoryId: f1.id,
+              warehouseId: wh.id,
+              salesOrderId: order.body.id,
+              lines: [
+                {
+                  salesOrderLineId: order.body.lines[0].id,
+                  itemId: sc.parent.id,
+                  sets,
+                  sizes: { '44': each, '46': each },
+                },
+              ],
+            })
+            .expect(201);
+          const invoice = await http(app)
+            .post('/invoices')
+            .set(owner.auth)
+            .send({
+              issueDocumentId: issue.body.id,
+              lines: [{ itemId: sc.parent.id, unitPrice: '10' }],
+            })
+            .expect(201);
+          await http(app).get(`/invoices/${invoice.body.id}/pdf`).set(owner.auth).expect(200);
+          const printed = render.mock.lastCall![0];
+          expect(printed.doc.sets).toBe(String(sets));
+          expect(printed.lines[0].pieces).toBe(each * 2);
+        }
+      } finally {
+        render.mockRestore();
+      }
     });
 
     it('fulfils a PIECES-unit order line only once every size is issued exactly', async () => {

@@ -26,7 +26,7 @@ import type { CancelInvoiceDto, CreateInvoiceDto } from './invoices.dto';
 import { PricesService } from './prices.service';
 import { InvoiceRepository, type InvoiceDetail } from './invoice.repository';
 import { printLine } from './invoice-print';
-import { SalesOrderRepository } from './sales-order.repository';
+import { deltasOf, issuedSets } from './issued-sets';
 import { PartyRepository } from '../parties/party.repository';
 import { UserRepository } from '../users/user.repository';
 
@@ -37,7 +37,6 @@ export class InvoicesService {
   constructor(
     private readonly tx: TransactionManager,
     private readonly invoices: InvoiceRepository,
-    private readonly orders: SalesOrderRepository,
     private readonly parties: PartyRepository,
     private readonly users: UserRepository,
     private readonly ctx: RequestContext,
@@ -281,7 +280,8 @@ export class InvoicesService {
     await this.access.requireAny(['sales.invoice', 'invoices.view']);
     const settings = await this.settings.getAll();
     const printedBy = await this.users.findArabicName(this.ctx.requireUserId());
-    const totalSets = inv.salesOrderId ? await this.orders.sumOrderedSets(inv.salesOrderId) : 0;
+    // Fabric sales have no order, and their issue holds no sets.
+    const sets = inv.salesOrderId ? issuedSets(deltasOf(inv.issueDocument)) : 0;
     return this.documentPdf.renderInvoice({
       company: {
         legalNameAr: settings['company.legalNameAr'],
@@ -298,7 +298,7 @@ export class InvoicesService {
         orderNo: inv.salesOrder
           ? formatGlobalDocNo('O', inv.salesOrder.year, inv.salesOrder.number)
           : null,
-        sets: totalSets > 0 ? String(totalSets) : undefined,
+        sets: sets > 0 ? String(sets) : undefined,
       },
       lines: inv.lines.map(printLine),
     });
