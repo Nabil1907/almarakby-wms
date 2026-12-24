@@ -6,7 +6,12 @@ import { S } from '../i18n';
 import { useLang } from '../lib/lang';
 import { formatDateTime } from '../lib/format';
 import { notificationRoute } from '../lib/open-doc';
-import { markNotificationRead, useMyNotifications, type MyNotification } from '../lib/receipts';
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  useMyNotifications,
+  type MyNotification,
+} from '../lib/receipts';
 
 /** Bell with an unread badge; opens a short list, marks a notification read and navigates to it on click. */
 export function NotificationBell() {
@@ -24,11 +29,28 @@ export function NotificationBell() {
   const items = data ?? [];
   const unread = items.filter((n) => !n.readAt).length;
 
+  // Something new on the bell is usually something new to do: the home and the menu numbers follow it.
+  const newest = items[0]?.id;
+  const seen = useRef(newest);
+  useEffect(() => {
+    if (seen.current && newest && newest !== seen.current)
+      void qc.invalidateQueries({ queryKey: ['me', 'tasks'] });
+    seen.current = newest;
+  }, [newest, qc]);
+
+  const onReadAll = async () => {
+    // Not worth an error message: what could not be marked stays unread.
+    await markAllNotificationsRead().catch(() => undefined);
+    await qc.invalidateQueries({ queryKey: ['me', 'notifications'] });
+  };
+
   const onPick = async (n: MyNotification) => {
     setOpen(false);
     const to = notificationRoute(n.type, n.payload.documentId);
+    // Somebody else just changed it: nothing on that page may come from what was read before.
+    void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
     if (to) navigate(to);
-    await markNotificationRead(n.id);
+    await markNotificationRead(n.id).catch(() => undefined);
     await qc.invalidateQueries({ queryKey: ['me', 'notifications'] });
   };
 
@@ -45,6 +67,11 @@ export function NotificationBell() {
       </button>
       {open && (
         <div className="ds-notif-pop" role="menu">
+          {unread > 0 && (
+            <button type="button" className="ds-notif-all" onClick={() => void onReadAll()}>
+              {S.ds.markAllRead}
+            </button>
+          )}
           {items.length === 0 ? (
             <p className="ds-muted" style={{ padding: 10 }}>
               {S.ds.noNotifications}

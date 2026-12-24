@@ -22,6 +22,13 @@ export class PricingController {
     return this.pricing.get(id);
   }
 
+  /** The currencies and what each was worth on the day the goods came. */
+  @Get(':id/rates')
+  @Authenticated()
+  rates(@Param('id', ParseUUIDPipe) id: string) {
+    return this.pricing.rates(id);
+  }
+
   @Post(':id')
   @HttpCode(200)
   @Authenticated()

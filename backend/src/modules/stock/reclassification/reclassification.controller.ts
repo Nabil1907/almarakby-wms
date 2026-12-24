@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Authenticated, RequirePermission, MaskRawPrices } from '../../../common/decorators';
 import {
@@ -24,6 +34,15 @@ export class ReclassificationController {
   @Authenticated()
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.reclass.get(id);
+  }
+
+  @Get(':id/pdf')
+  @Authenticated()
+  async pdf(@Param('id', ParseUUIDPipe) id: string) {
+    return new StreamableFile(await this.reclass.pdf(id), {
+      type: 'application/pdf',
+      disposition: 'inline; filename="reclassification.pdf"',
+    });
   }
 
   @Post()

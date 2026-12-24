@@ -1,0 +1,27 @@
+{{!-- page: A4 landscape --}}
+{{!-- رجوع من القص، إعادة تصنيف، طلبية قماش عميل. Not part of the approved print pack: one plain layout for all
+     three, with the pack's own header, grid and signatures. Quantities only, never a value. --}}
+{{> header titleAr=doc.titleAr titleEn=doc.titleEn}}
+<section class="meta c4">
+  {{#each doc.facts}}<div class="field"><span class="k">{{label}}</span><span class="v">{{value}}</span></div>{{/each}}
+</section>
+<table class="grid">
+  <thead><tr>
+    <th>م</th>
+    {{#each columns}}<th>{{ar}}<span class="en">{{en}}</span></th>{{/each}}
+  </tr></thead>
+  <tbody>
+    {{#each rows}}
+    <tr>
+      <td class="n">{{inc @index}}</td>
+      {{#each this}}<td>{{text}}{{#if sub}}<span class="subcode">{{sub}}</span>{{/if}}</td>{{/each}}
+    </tr>
+    {{/each}}
+    {{#each (blank rows 8)}}<tr class="empty"><td>.</td>{{#each @root.columns}}<td>.</td>{{/each}}</tr>{{/each}}
+  </tbody>
+</table>
+{{#if doc.notes}}<div class="summary"><div class="note">ملاحظات: {{doc.notes}}</div></div>{{/if}}
+<section class="signs c3">
+  {{#each doc.signs}}<div class="sign"><div class="line"></div><div class="who">{{who}}</div><div class="hint">{{name}}</div></div>{{/each}}
+</section>
+{{> footer}}

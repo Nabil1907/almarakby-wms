@@ -117,7 +117,7 @@ function server(routes: [string, unknown][]) {
       calls.push({ path, ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
       const hit = routes.find(([p]) => path.startsWith(p));
       return new Response(
-        JSON.stringify(hit ? hit[1] : path.startsWith('/series') ? [] : page([])),
+        JSON.stringify(hit ? hit[1] : /^\/(series|files)/.test(path) ? [] : page([])),
         { status: 200 },
       );
     }),
@@ -332,6 +332,7 @@ it('an order shows what arrived, went to cutting, came back and is left, and ope
     createdAt: '2026-12-23T09:00:00Z',
   };
   const line = {
+    id: 'l1',
     itemId: 'i1',
     item: ITEM,
     supplierColorNo: null,

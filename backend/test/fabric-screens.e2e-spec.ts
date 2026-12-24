@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import Decimal from 'decimal.js';
+import { HtmlPdfRenderer } from '../src/modules/documents/html-pdf-renderer';
 import { DocumentPdfService } from '../src/modules/documents/document-pdf.service';
 import { PermissionService } from '../src/modules/rbac/permission.service';
 import { http, login, makeUser } from './helpers';
@@ -189,6 +190,79 @@ describe('fabric screens (e2e)', () => {
         where: { entityId: order.id, action: 'fabric_orders.manage' },
       }),
     ).toBe(2);
+  });
+
+  it('a cutting return, a reclassification and a customer order print in one plain layout, without values', async () => {
+    const customer = await world.customer();
+    const item = await world.item('fabric');
+    const right = await world.item('fabric');
+    const wh = await world.warehouse('FABRIC', LIVE, 'FSP');
+    const r = await roll(item.id, wh.id, '10');
+    const s = await openSeries();
+    await cut(s.id, wh.id, { itemId: item.id, rollId: r.id });
+    const back = (await giveBack(s.id, wh.id, item.id, '4.125').expect(201)).body;
+    const wrong = await roll(item.id, wh.id, '9');
+    const rec = (
+      await post('/reclassifications', {
+        factoryId: world.f1.id,
+        warehouseId: wh.id,
+        lines: [{ fromItemId: item.id, toItemId: right.id, rollId: wrong.id }],
+      }).expect(201)
+    ).body;
+    const order = (
+      await post('/customer-fabric-orders', {
+        factoryId: world.f1.id,
+        customerId: customer.id,
+        lines: [{ itemId: item.id, expectedMeters: '50', supplierColorNo: 'S-77' }],
+      }).expect(201)
+    ).body;
+
+    const renderer = app.get(HtmlPdfRenderer);
+    let html = '';
+    const render = jest.spyOn(renderer, 'renderPdf').mockImplementation((name, data) => {
+      html = renderer.buildHtml(name, data);
+      return Promise.resolve(Buffer.from('x'));
+    });
+    const print = async (path: string) => {
+      await http(app).get(`${path}/pdf`).set(owner.auth).expect(200);
+      expect(html).not.toMatch(/ج\.م|EGP/);
+      return html;
+    };
+    const has = (page: string, texts: string[]) => {
+      for (const text of texts) expect(page).toContain(text);
+    };
+    const made = await h.prisma.stockMovement.findFirstOrThrow({
+      where: { documentId: back.id },
+      include: { roll: true },
+    });
+    has(await print(`/cutting-returns/${back.id}`), [
+      made.roll!.code,
+      back.docNo,
+      s.displayNo,
+      item.code,
+      '4.125 ',
+    ]);
+    has(await print(`/reclassifications/${rec.id}`), [
+      rec.docNo,
+      item.code,
+      right.code,
+      wrong.code,
+      '9 ',
+      'في انتظار الاعتماد',
+    ]);
+    await decide('reclassifications', rec.id);
+    has(await print(`/reclassifications/${rec.id}`), ['9 ', 'مرحّل']);
+    has(await print(`/customer-fabric-orders/${order.id}`), [
+      order.displayNo,
+      customer.nameAr,
+      'S-77',
+      '50 ',
+    ]);
+    // Whoever cannot open the paper cannot print it.
+    const accountant = await login(app, 'acct');
+    for (const path of [`/cutting-returns/${back.id}`, `/customer-fabric-orders/${order.id}`])
+      await http(app).get(`${path}/pdf`).set(accountant.auth).expect(403);
+    render.mockRestore();
   });
 
   it('cutting returns and reclassifications can be listed', async () => {

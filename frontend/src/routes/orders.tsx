@@ -15,6 +15,7 @@ import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
 import { reverseFinishedIssue, useFinishedItems } from '../lib/finished';
+import { useOpenDoc } from '../lib/open-doc';
 import { formatDateTime } from '../lib/format';
 import { useCustomers } from '../lib/master-data';
 import { useItemName, useName } from '../lib/name';
@@ -41,7 +42,7 @@ export function OrdersRoute() {
   const navigate = useNavigate();
   const { data: customers } = useCustomers();
   // `/orders?new=1`: the dashboard's button opens the form right away.
-  const [open, setOpen] = useState<string | null>(f.get('new') ? 'new' : null);
+  const [open, setOpen] = useOpenDoc(f.get('new') ? 'new' : null);
   const page = Number(f.get('page') || 1);
   const { data, isLoading, error } = useOrders({
     customerId: f.get('customerId'),

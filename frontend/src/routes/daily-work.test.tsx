@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyLang } from '../lib/lang';
+import { notificationRoute } from '../lib/open-doc';
 import { PERMISSIONS_QUERY_KEY, SCOPES_QUERY_KEY, type MyPermission } from '../lib/permissions';
 import { FinishedReceiptsRoute } from './finished-receipts';
 import { ApprovalsRoute } from './approvals';
@@ -53,7 +54,8 @@ function server(routes: [string, number, unknown][]) {
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       const path = url.replace(/^https?:\/\/[^/]+/, '');
-      if (init?.method === 'POST') posted.push({ path, body: JSON.parse(String(init.body)) });
+      if (init?.method === 'POST')
+        posted.push({ path, body: JSON.parse(String(init.body ?? 'null')) });
       const hit = routes.find(([p]) => path.startsWith(p));
       if (hit) return json(hit[1], hit[2]);
       return json(
@@ -401,6 +403,50 @@ it('the bell opens the document the notification is about', async () => {
     fireEvent.click(await screen.findByText(title));
     await waitFor(() => expect(screen.getByTestId('at')).toHaveTextContent(page));
   }
+});
+
+it('every kind of notification has its page, and all can be marked read at once', async () => {
+  expect(
+    [
+      'approval.transfer',
+      'result.scrap',
+      'transfer.send',
+      'order.issue',
+      'finished_issue.invoice',
+      'approval.reclassification',
+      'receipt.price',
+      'something.else',
+    ].map((t) => notificationRoute(t, 'd1')),
+  ).toEqual([
+    '/transfers?open=d1',
+    '/scrap?open=d1',
+    '/transfers?open=d1',
+    '/orders?open=d1',
+    '/invoices?tab=waiting&open=new:d1',
+    '/fabric/unclassified?tab=papers&open=d1',
+    '/pricing',
+    null,
+  ]);
+  const posted = server([
+    ['/me/notifications/read-all', 200, { read: 1 }],
+    [
+      '/me/notifications',
+      200,
+      [
+        {
+          id: 'n1',
+          type: 'transfer.send',
+          payload: { documentId: 'd1', titleAr: 'إشعار', titleEn: 'Note' },
+          readAt: null,
+          createdAt: '2026-12-23T10:00:00Z',
+        },
+      ],
+    ],
+  ]);
+  show(<NotificationBell />, []);
+  fireEvent.click(await screen.findByRole('button', { name: 'الإشعارات' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'علّم الكل مقروء' }));
+  await waitFor(() => expect(posted).toHaveLength(1));
 });
 
 it('a link opens the drawer of its document', async () => {

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Attachments } from '../components/attachments';
 import { DataTable, type Col } from '../components/data-table';
 import { Ltr } from '../components/doc-no';
 import { FilterToolbar, useUrlFilters } from '../components/filter-toolbar';
@@ -136,6 +137,12 @@ function ItemDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 : name(b.purchaseUnit),
           },
         ]}
+      />
+      <Attachments
+        owner="items"
+        documentId={item.id}
+        title={S.fab.m.samplePhoto}
+        addKeys={['items.manage', 'fabric_orders.manage', 'receipts.create']}
       />
       <p className="ds-muted">{t.items.qtyPlaceholder}</p>
       <ItemEditorsLocations item={item} />

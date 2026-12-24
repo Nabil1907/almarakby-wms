@@ -56,6 +56,16 @@ export class CuttingReturnRepository extends BaseRepository {
     }));
   }
 
+  /** The rolls this return made: they get their codes when they come in, so the line itself has none. */
+  async findNewRolls(documentId: string) {
+    const rows = await this.db.stockMovement.findMany({
+      where: { documentId, rollId: { not: null } },
+      select: { documentLineId: true, roll: { select: { code: true } } },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map((m) => ({ lineId: m.documentLineId, code: m.roll!.code }));
+  }
+
   findDetail(id: string) {
     return this.db.document.findFirst({
       where: { id, type: 'CUTTING_RETURN' },

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ApprovalTaskProvider } from '../approvals/approval-task.provider';
 import { CostingModule } from '../costing/costing.module';
 import { PricingTaskProvider } from '../costing/pricing-task.provider';
@@ -9,6 +10,7 @@ import { ReceiptsModule } from '../receipts/receipts.module';
 import { ReceiptsTaskProvider } from '../receipts/receipts-task.provider';
 import { TransferTaskProvider } from '../transfers/transfer-task.provider';
 import { TransfersModule } from '../transfers/transfers.module';
+import { TaskNotifier, TaskNotifierInterceptor } from './task-notifier';
 import { TaskService } from './task.service';
 import { TasksController } from './tasks.controller';
 import { TASK_PROVIDERS } from './task.types';
@@ -24,6 +26,8 @@ import { TASK_PROVIDERS } from './task.types';
   controllers: [TasksController],
   providers: [
     TaskService,
+    TaskNotifier,
+    { provide: APP_INTERCEPTOR, useClass: TaskNotifierInterceptor },
     {
       provide: TASK_PROVIDERS,
       useFactory: (

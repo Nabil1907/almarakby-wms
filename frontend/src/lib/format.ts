@@ -6,7 +6,8 @@
 import { getLang } from './lang';
 
 /** Arabic or English month names and separators, always Latin digits (`-u-nu-latn`). */
-export const localeOf = (lang: 'ar' | 'en') => (lang === 'en' ? 'en-GB-u-nu-latn' : 'ar-EG-u-nu-latn');
+export const localeOf = (lang: 'ar' | 'en') =>
+  lang === 'en' ? 'en-GB-u-nu-latn' : 'ar-EG-u-nu-latn';
 const locale = () => localeOf(getLang());
 export const TIME_ZONE = 'Africa/Cairo';
 
@@ -39,6 +40,13 @@ export function formatMoney(value: number | string, currency = 'EGP'): string {
 }
 
 type DateInput = Date | string | number;
+
+/** Pounds as everywhere else; another currency by its code, held left to right so Arabic text cannot reorder it. */
+export function formatAmount(value: number | string, currency: string): string {
+  if (currency === 'EGP') return formatMoney(value);
+  const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  return `\u2066${formatNumber(value, digits)} ${currency}\u2069`;
+}
 
 export function formatDate(value: DateInput): string {
   return latin(

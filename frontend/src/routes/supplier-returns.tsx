@@ -17,6 +17,7 @@ import {
   type SupplierReturn,
 } from '../lib/fabric';
 import { formatNumber } from '../lib/format';
+import { useOpenDoc } from '../lib/open-doc';
 import { useTree } from '../lib/master-data';
 import { useName } from '../lib/name';
 import { notifyOk } from '../lib/notify';
@@ -33,7 +34,7 @@ export function SupplierReturnsRoute() {
   const name = useName();
   const status = useStatusMap();
   const { data: tree } = useTree('true');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useOpenDoc();
   const { data, isLoading, error } = usePapers<SupplierReturn>('supplier-returns', {
     status: f.get('status'),
     factoryId: f.get('factoryId'),

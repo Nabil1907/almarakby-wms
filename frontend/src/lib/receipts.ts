@@ -167,9 +167,13 @@ export function useMyNotifications() {
   return useQuery({
     queryKey: ['me', 'notifications'],
     queryFn: () => api<MyNotification[]>('/me/notifications'),
-    refetchInterval: 60000,
+    // Often enough to feel live, also while the tab is behind another one.
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: 'always',
   });
 }
+export const markAllNotificationsRead = () => api('/me/notifications/read-all', { method: 'POST' });
 export const markNotificationRead = (id: string) =>
   api(`/me/notifications/${id}/read`, { method: 'POST' });
 

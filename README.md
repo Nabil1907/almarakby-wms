@@ -102,6 +102,11 @@ and the test rows in `backend/test/fixtures/` (never the demo seed), and gives e
 file the worker's database is truncated back to the seeded rows (`test/reset-database.ts`). A guard (`assertTestDatabase` in `test/env.ts`) refuses to run when the database name does not end in `_test`;
 the shared helpers call it too, so a single spec started with a hand-written jest config is also stopped.
 
+## Running it for real
+
+[docs/deployment.md](docs/deployment.md): one server with Docker, HTTPS, nightly backups that are restored to prove them, and
+how to update and restore.
+
 ## Structure
 
 ```

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api, API_URL, getAccessToken } from './api';
+import { api } from './api';
 import { qs, type ItemRow, type Paged, type Params } from './master-data';
 import type { Named } from './name';
 import type { RefName } from './stock';
@@ -176,19 +176,6 @@ export const cancelInvoice = (id: string, reason: string) =>
 
 export const markDeliveryNoteSigned = (invoiceId: string) =>
   api(`/invoices/${invoiceId}/delivery-note/sign`, { method: 'POST' });
-
-export async function uploadDeliveryNotePhoto(invoiceId: string, file: File) {
-  const form = new FormData();
-  form.append('file', file);
-  const res = await fetch(`${API_URL}/invoices/${invoiceId}/delivery-note/photo`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { Authorization: `Bearer ${getAccessToken() ?? ''}` },
-    body: form,
-  });
-  if (!res.ok) throw new Error(await res.text());
-  return res.json();
-}
 
 // ───────────────────────────── price list ─────────────────────────────
 

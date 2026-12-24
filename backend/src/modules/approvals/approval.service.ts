@@ -3,9 +3,12 @@ import type { Approval, DocumentType } from '@prisma/client';
 import { badRequest, conflict, notFound } from '../../common/errors';
 import type { PermissionKey } from '../../common/permissions';
 import { RequestContext } from '../../common/request-context';
+import { NotificationService } from '../notifications/notification.service';
 import { AccessService } from '../rbac/access.service';
 import { PermissionService } from '../rbac/permission.service';
+import { docNoOf } from '../stock/stock-view';
 import { ApprovalRepository } from './approval.repository';
+import { docTypeLabel } from './doc-type-labels';
 
 export interface RequestApprovalInput {
   documentId: string;
@@ -18,6 +21,8 @@ export interface DecideApprovalInput {
   approvalId: string;
   decision: 'APPROVED' | 'REJECTED';
   reason?: string | null;
+  /** False when the caller tells the creator itself, in better words. */
+  tellCreator?: boolean;
 }
 
 /**
@@ -42,6 +47,7 @@ export class ApprovalService {
 
     private readonly approvals: ApprovalRepository,
     private readonly perms: PermissionService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /** The document types that wait for an approval under the current rules. */
@@ -103,7 +109,25 @@ export class ApprovalService {
       reason: input.reason ?? null,
     });
     if (!saved) throw alreadyDecided();
+    if (input.tellCreator !== false) await this.tellCreator(approval.document, input);
     return saved;
+  }
+
+  /** The answer goes to whoever asked for it. */
+  private async tellCreator(
+    doc: NonNullable<Awaited<ReturnType<ApprovalRepository['findWithDocument']>>>['document'],
+    { decision, reason }: DecideApprovalInput,
+  ) {
+    const label = docTypeLabel(doc.type);
+    const no = docNoOf(doc) ?? '';
+    const why = reason ? `: ${reason}` : '';
+    const approved = decision === 'APPROVED';
+    await this.notifications.notify([doc.createdById], {
+      type: `result.${doc.type.toLowerCase()}`,
+      documentId: doc.id,
+      titleAr: approved ? `اتوافق على ${label.ar} ${no}` : `اترفض ${label.ar} ${no}${why}`,
+      titleEn: approved ? `${label.en} ${no} was approved` : `${label.en} ${no} was refused${why}`,
+    });
   }
 
   /** Every PENDING approval the user may decide (holds the rule's permission in the document's scope). */

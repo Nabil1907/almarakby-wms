@@ -21,6 +21,9 @@ import {
   IconPackage,
   IconPackageImport,
   IconReceipt,
+  IconReportAnalytics,
+  IconUserDollar,
+  IconWallet,
   IconRuler,
   IconSettings,
   IconShirt,
@@ -48,6 +51,8 @@ export interface NavItem {
   perms?: readonly string[];
   /** Matches by prefix (the dashboard matches only "/"). */
   exact?: boolean;
+  /** Hidden until this part of the system is switched on in the settings. */
+  feature?: 'customerAccounts';
 }
 export type NavEntry = NavItem | 'sep';
 
@@ -245,6 +250,34 @@ export const OPS_NAV: NavEntry[] = [
     perms: ['reports.view', 'stock.view'],
   },
   {
+    key: 'supplierAccounts',
+    get label() {
+      return S.acc.suppliers.title;
+    },
+    to: '/accounts/suppliers',
+    icon: IconWallet,
+    perms: ['supplier_accounts.view'],
+  },
+  {
+    key: 'customerAccounts',
+    get label() {
+      return S.acc.customers.title;
+    },
+    to: '/accounts/customers',
+    icon: IconUserDollar,
+    perms: ['customer_accounts.view'],
+    feature: 'customerAccounts',
+  },
+  {
+    key: 'reports',
+    get label() {
+      return S.rep.title;
+    },
+    to: '/reports',
+    icon: IconReportAnalytics,
+    perms: ['reports.view'],
+  },
+  {
     key: 'counts',
     get label() {
       return S.cyc.nav.counts;
@@ -422,9 +455,13 @@ export const ADMIN_ENTRY_PERMS = [
 export function visibleNav(
   entries: NavEntry[],
   permissions: MyPermission[] | undefined,
+  features: { customerAccounts?: boolean } = {},
 ): NavEntry[] {
   const kept = entries.filter(
-    (e) => e === 'sep' || !e.perms || e.perms.some((p) => allows(permissions, p)),
+    (e) =>
+      e === 'sep' ||
+      ((!e.feature || !!features[e.feature]) &&
+        (!e.perms || e.perms.some((p) => allows(permissions, p)))),
   );
   const out: NavEntry[] = [];
   for (const e of kept) {

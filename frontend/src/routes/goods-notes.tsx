@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Attachments } from '../components/attachments';
 import { Can } from '../components/can';
@@ -11,6 +10,7 @@ import { PageHeader } from '../components/page-header';
 import { Pager } from '../components/pager';
 import { S } from '../i18n';
 import { paperTotal, usePapers, type GoodsNote } from '../lib/fabric';
+import { useOpenDoc } from '../lib/open-doc';
 import { formatEgp } from '../lib/format';
 import { useTree } from '../lib/master-data';
 import { useName } from '../lib/name';
@@ -53,7 +53,7 @@ function GoodsNotes({
   const name = useName();
   const status = useStatusMap();
   const { data: tree } = useTree('true');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useOpenDoc();
   const isReturn = kind.type === 'CUSTOMER_RETURN';
   const { data, isLoading, error } = usePapers<GoodsNote>(kind.path, {
     status: f.get('status'),

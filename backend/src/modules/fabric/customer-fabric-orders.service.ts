@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
+import { cairoDate } from '../../common/cairo-time';
 import { badRequest, notFound } from '../../common/errors';
 import { formatSeriesNo } from '../../common/document-number';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
+import { itemCell, qtyCell, SimplePaperService } from '../documents/simple-paper.service';
 import { AccessService } from '../rbac/access.service';
 import type {
   CreateCustomerFabricOrderDto,
@@ -45,6 +47,7 @@ export class CustomerFabricOrdersService {
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly papers: SimplePaperService,
   ) {}
 
   async list(q: CustomerFabricOrderListQuery) {
@@ -139,6 +142,7 @@ export class CustomerFabricOrdersService {
     const lines = order.lines.map((l) => {
       const of = (m: Map<string, Decimal>) => m.get(l.itemId) ?? new Decimal(0);
       return {
+        id: l.id,
         itemId: l.itemId,
         item: l.item,
         supplierColorNo: l.supplierColorNo,
@@ -155,6 +159,49 @@ export class CustomerFabricOrdersService {
     });
 
     return { ...order, displayNo: formatSeriesNo(order.factory.seriesPrefix, order.number), lines };
+  }
+
+  async pdf(id: string) {
+    const order = await this.get(id);
+    return this.papers.print({
+      audit: { action: 'fabric_orders.print', entityType: 'CustomerFabricOrder', entityId: id },
+      factory: order.factory,
+      doc: {
+        titleAr: 'طلبية قماش عميل',
+        titleEn: 'Customer Fabric Order',
+        number: order.displayNo,
+        facts: [
+          { label: 'التاريخ', value: cairoDate(order.createdAt) },
+          { label: 'العميل', value: order.customer.nameAr },
+          ...(order.model ? [{ label: 'الموديل', value: order.model }] : []),
+          { label: 'الحالة', value: order.status === 'CLOSED' ? 'مقفولة' : 'مفتوحة' },
+        ],
+        signs: [{ who: 'العميل' }, { who: 'أمين المخزن' }, { who: 'اعتماد' }],
+        notes: order.notes,
+      },
+      columns: [
+        { ar: 'الصنف', en: 'Item' },
+        { ar: 'لون المورد', en: 'Supplier colour' },
+        { ar: 'المتوقع', en: 'Expected' },
+        { ar: 'وصل', en: 'Received' },
+        { ar: 'راح القص', en: 'To cutting' },
+        { ar: 'رجع من القص', en: 'Back from cutting' },
+        { ar: 'خرج بطريقة تانية', en: 'Left otherwise' },
+        { ar: 'الباقي', en: 'Remaining' },
+      ],
+      rows: order.lines.map((l) => [
+        itemCell(l.item),
+        { text: l.supplierColorNo ?? '' },
+        ...[
+          l.expectedMeters ?? 0,
+          l.received,
+          l.issuedToCutting,
+          l.returnedFromCutting,
+          l.issuedOtherwise,
+          l.remaining,
+        ].map((qty) => qtyCell(qty, l.item.base.stockUnit.nameAr)),
+      ]),
+    });
   }
 
   async close(id: string) {

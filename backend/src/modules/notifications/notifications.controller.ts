@@ -15,6 +15,13 @@ export class NotificationsController {
     return this.notifications.list(req.user!.id, unread === 'true');
   }
 
+  @Post('read-all')
+  @HttpCode(200)
+  @Authenticated()
+  readAll(@Req() req: AppRequest) {
+    return this.notifications.markAllRead(req.user!.id);
+  }
+
   @Post(':id/read')
   @HttpCode(200)
   @Authenticated()

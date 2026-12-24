@@ -23,9 +23,31 @@ export function useOpenDoc(initial: string | null = null) {
   return [open, useCallback((id: string | null) => setOpen(id), [])] as const;
 }
 
+const PAGES: Record<string, string> = {
+  receipt: '/receipts',
+  transfer: '/transfers',
+  count: '/counts',
+  order: '/orders',
+  finished_receipt: '/finished/receipts',
+  fabric_issue: '/fabric/issues',
+  supplier_return: '/fabric/supplier-returns',
+  reclassification: '/fabric/unclassified?tab=papers',
+  customer_return: '/customer-returns',
+  scrap: '/scrap',
+};
+
 /** The page of a document a notification is about. Null when its kind has no page. */
 export function notificationRoute(type: string, documentId: string | null): string | null {
-  const page = { receipt: '/receipts', count: '/counts' }[type.split('.')[0]];
+  const [kind, what] = type.split('.');
+  // `result.transfer` and `approval.transfer` are about a transfer, like `transfer.send`.
+  const about = kind === 'result' || kind === 'approval' ? what : kind;
+  if (type === 'finished_issue.invoice')
+    return documentId
+      ? `/invoices?tab=waiting&${PARAM}=new:${documentId}`
+      : '/invoices?tab=waiting';
+  if (type === 'receipt.price') return '/pricing';
+  const page = PAGES[about];
   if (!page) return null;
-  return documentId ? `${page}?${PARAM}=${documentId}` : page;
+  if (!documentId) return page;
+  return `${page}${page.includes('?') ? '&' : '?'}${PARAM}=${documentId}`;
 }

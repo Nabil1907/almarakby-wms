@@ -33,6 +33,27 @@ export class CurrencyRepository extends BaseRepository {
     });
   }
 
+  /** Every active currency with the rate that held at that moment (the newest change up to it). */
+  async findRatesAt(at: Date) {
+    const rows = await this.db.currency.findMany({
+      where: { isActive: true },
+      orderBy: { code: 'asc' },
+      include: {
+        rateHistory: {
+          where: { effectiveFrom: { lte: at } },
+          orderBy: { effectiveFrom: 'desc' },
+          take: 1,
+        },
+      },
+    });
+    return rows.map(({ rateHistory, ...c }) => ({
+      code: c.code,
+      nameAr: c.nameAr,
+      nameEn: c.nameEn,
+      exchangeRate: (rateHistory[0]?.rate ?? c.defaultRate).toString(),
+    }));
+  }
+
   addRate(currencyCode: string, rate: string, createdById: string | undefined) {
     return this.db.currencyRateHistory.create({ data: { currencyCode, rate, createdById } });
   }

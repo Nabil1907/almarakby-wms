@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Decimal from 'decimal.js';
 import { useState } from 'react';
+import { Attachments } from '../components/attachments';
 import { ConfirmDialog } from '../components/confirm-dialog';
 import { DataTable, type Col } from '../components/data-table';
 import { Ltr } from '../components/doc-no';
@@ -14,6 +15,7 @@ import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
 import { formatDateTime, formatEgp, formatQty } from '../lib/format';
+import { useOpenDoc } from '../lib/open-doc';
 import { useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
 import { useAnyPermission, usePermission } from '../lib/permissions';
@@ -21,7 +23,6 @@ import {
   cancelInvoice,
   createInvoice,
   markDeliveryNoteSigned,
-  uploadDeliveryNotePhoto,
   useInvoice,
   useInvoiceDraft,
   useInvoices,
@@ -38,7 +39,7 @@ export function InvoicesRoute() {
   const f = useUrlFilters();
   const name = useName();
   const tab = f.get('tab') || 'all';
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useOpenDoc();
   const page = Number(f.get('page') || 1);
   const { data, isLoading, error } = useInvoices({
     status: tab === 'all' ? undefined : 'POSTED',
@@ -216,24 +217,6 @@ function InvoiceDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     >
                       {m().markSigned}
                     </button>
-                    <label className="ds-btn ghost" style={{ cursor: 'pointer' }}>
-                      {m().uploadPhoto}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        style={{ display: 'none' }}
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          try {
-                            await uploadDeliveryNotePhoto(inv.id, file);
-                            notifyOk(m().uploadPhoto);
-                          } catch (err) {
-                            notifyError(err);
-                          }
-                        }}
-                      />
-                    </label>
                   </>
                 )}
               </>
@@ -280,6 +263,12 @@ function InvoiceDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             </tbody>
           </table>
         </div>
+        <Attachments
+          owner="invoices"
+          documentId={inv.id}
+          title={m().signedNotePhoto}
+          addKeys={['delivery_note.print']}
+        />
       </SideDrawer>
       <ConfirmDialog
         open={cancelling}

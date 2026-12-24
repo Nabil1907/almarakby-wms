@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/coverage
+**/.env*
+**/*.log
+.git
+.github
+backups
+deploy/private
+docs
+backend/uploads
+backend/prisma/seed
+backend/assets/print/.tmp-*

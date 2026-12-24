@@ -8,6 +8,7 @@ const include = {
   warehouse: true,
   supplier: true,
   receiptPrice: { include: { lines: true } },
+  landedCost: true,
   lines: {
     orderBy: { lineNo: 'asc' },
     include: {
@@ -66,22 +67,42 @@ export class ReceiptPriceRepository extends BaseRepository {
     return this.db.document.findFirst({ where: { ...priceable, id }, include });
   }
 
-  /** Writes the price of each item in EGP; pricing again corrects the earlier figures. */
+  /** Writes the price of each item in the invoice currency; pricing again corrects the earlier figures. */
   async save(
     documentId: string,
-    lines: { itemId: string; unitPricePurchaseUnit: string }[],
+    p: {
+      currencyCode: string;
+      exchangeRate: string;
+      lines: { itemId: string; unitPricePurchaseUnit: string }[];
+    },
     createdById: string,
   ): Promise<void> {
+    const { currencyCode, exchangeRate } = p;
     const { id: receiptPriceId } = await this.db.receiptPrice.upsert({
       where: { documentId },
-      create: { documentId, currencyCode: 'EGP', createdById },
-      update: { currencyCode: 'EGP' },
+      create: { documentId, currencyCode, exchangeRate, createdById },
+      update: { currencyCode, exchangeRate },
     });
-    for (const { itemId, unitPricePurchaseUnit } of lines)
+    for (const { itemId, unitPricePurchaseUnit } of p.lines)
       await this.db.receiptPriceLine.upsert({
         where: { receiptPriceId_itemId: { receiptPriceId, itemId } },
         create: { receiptPriceId, itemId, unitPricePurchaseUnit },
         update: { unitPricePurchaseUnit },
       });
+  }
+
+  async saveLanded(
+    documentId: string,
+    cost: Pick<
+      Prisma.LandedCostUncheckedCreateInput,
+      'totalEgp' | 'shippingEgp' | 'customsEgp' | 'method'
+    >,
+    createdById: string,
+  ): Promise<void> {
+    await this.db.landedCost.upsert({
+      where: { documentId },
+      create: { documentId, ...cost, createdById },
+      update: cost,
+    });
   }
 }

@@ -60,4 +60,5 @@ export class UpdateSettingsDto {
   @IsOptional() @IsString() @MaxLength(2000) 'print.copies.FINISHED_RECEIPT'?: string;
   @IsOptional() @IsString() @MaxLength(2000) 'print.copies.TRANSFER'?: string;
   @IsOptional() @IsBoolean() 'pilot.requirePaperSerial'?: boolean;
+  @IsOptional() @IsBoolean() 'customerAccounts.enabled'?: boolean;
 }

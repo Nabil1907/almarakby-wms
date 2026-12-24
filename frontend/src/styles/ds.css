@@ -1188,7 +1188,57 @@
     width: 100vw;
   }
 }
+/* reports */
+.ds-report-tabs {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.ds-printonly {
+  display: none;
+}
+
 @media print {
+  .ds-printonly {
+    display: block;
+    margin: 0 0 8px;
+    font-size: 0.8rem;
+  }
+  /* Black on white, whatever theme the screen has. */
+  html:has(.ds-report),
+  html:has(.ds-report) body,
+  .ds-app:has(.ds-report),
+  .ds-app:has(.ds-report) main {
+    background: #fff !important;
+  }
+  .ds-report,
+  .ds-report :is(h1, h2, p, small) {
+    color: #000 !important;
+  }
+  .ds-report .ds-tbl table {
+    border-bottom: 1px solid #999;
+  }
+  .ds-report .ds-tbl {
+    background: #fff;
+    overflow: visible;
+    max-height: none;
+    border: 0;
+  }
+  .ds-report .ds-tbl table {
+    font-size: 9pt;
+    color: #000;
+  }
+  .ds-report .ds-tbl th,
+  .ds-report .ds-tbl td {
+    position: static;
+    padding: 3px 5px;
+    background: #fff !important;
+    color: #000 !important;
+    border: 1px solid #999;
+  }
+  .ds-report .ds-tbl tr {
+    break-inside: avoid;
+  }
   .ds-side,
   .ds-topbar,
   .ds-fbar,
@@ -1263,7 +1313,7 @@
   position: absolute;
   inset-inline-end: 0;
   top: calc(100% + 6px);
-  width: 320px;
+  width: min(380px, calc(100vw - 24px));
   max-height: 420px;
   overflow: auto;
   background: var(--surface);
@@ -1285,6 +1335,19 @@
   cursor: pointer;
   font: inherit;
   color: var(--ink);
+}
+.ds-notif-all {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  text-align: end;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
 }
 .ds-notif-row:hover {
   background: var(--hover);

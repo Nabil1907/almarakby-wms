@@ -23,6 +23,35 @@ export class NotificationRepository extends BaseRepository {
     });
   }
 
+  /** Announces waiting tasks; one that was announced before is skipped. */
+  async createForTasks(
+    rows: { userId: string; type: string; dedupeKey: string; payload: Prisma.InputJsonObject }[],
+  ): Promise<number> {
+    if (rows.length === 0) return 0;
+    const { count } = await this.db.notification.createMany({
+      data: rows.map((r) => ({ ...r, channel: 'IN_APP' as const, sentAt: new Date() })),
+      skipDuplicates: true,
+    });
+    return count;
+  }
+
+  /** Which of these tasks the user was already told about. */
+  async findAnnounced(dedupeKeys: string[]): Promise<Set<string>> {
+    const rows = await this.db.notification.findMany({
+      where: { dedupeKey: { in: dedupeKeys } },
+      select: { userId: true, dedupeKey: true },
+    });
+    return new Set(rows.map((r) => `${r.userId}|${r.dedupeKey}`));
+  }
+
+  async markAllRead(userId: string): Promise<number> {
+    const { count } = await this.db.notification.updateMany({
+      where: { userId, channel: 'IN_APP', readAt: null },
+      data: { readAt: new Date() },
+    });
+    return count;
+  }
+
   findInAppOfUser(userId: string, unreadOnly: boolean) {
     return this.db.notification.findMany({
       where: { userId, channel: 'IN_APP', ...(unreadOnly ? { readAt: null } : {}) },

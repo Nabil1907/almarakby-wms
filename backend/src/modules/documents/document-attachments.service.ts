@@ -12,6 +12,7 @@ import { AuditService } from '../audit/audit.service';
 import { AccessService } from '../rbac/access.service';
 import { AttachmentRepository } from './attachment.repository';
 import { DocumentRepository } from './document.repository';
+import type { PhotoKind } from './photo-kinds';
 
 export interface UploadedDocumentFile {
   originalname: string;
@@ -44,7 +45,36 @@ const KEYS: Partial<
   },
 };
 
-/** Photos and scans attached to a stock document. */
+interface Place {
+  entityType: string;
+  folder: string;
+  add: PermissionKey[];
+  read: PermissionKey[];
+}
+/** عينة القماش on an item or a customer's order line, and the signed delivery note on its invoice. */
+const PHOTOS: Record<PhotoKind, Place> = {
+  items: {
+    entityType: 'Item',
+    folder: 'items',
+    add: ['items.manage', 'fabric_orders.manage', 'receipts.create'],
+    read: ['items.manage', 'fabric_orders.manage', 'receipts.create', 'stock.view'],
+  },
+  'fabric-order-lines': {
+    entityType: 'CustomerFabricOrderLine',
+    folder: 'fabric-orders',
+    add: ['fabric_orders.manage'],
+    read: ['fabric_orders.manage', 'receipts.create', 'fabric.issue'],
+  },
+  invoices: {
+    entityType: 'SalesInvoice',
+    folder: 'delivery-notes',
+    add: ['delivery_note.print'],
+    read: ['delivery_note.print', 'sales.invoice', 'invoices.view'],
+  },
+};
+export type AttachmentOwner = PhotoKind | 'documents';
+
+/** Photos and scans attached to a stock document, an item, an order line or an invoice. */
 @Injectable()
 export class DocumentAttachmentsService {
   constructor(
@@ -56,20 +86,29 @@ export class DocumentAttachmentsService {
     private readonly ctx: RequestContext,
   ) {}
 
-  private async open(documentId: string, what: 'add' | 'read') {
-    const doc = await this.documents.findById(documentId);
+  private async open(kind: AttachmentOwner, id: string, what: 'add' | 'read') {
+    if (kind !== 'documents') {
+      const place = await this.attachments.findPlace(kind, id);
+      if (!place) throw notFound('السجل غير موجود', 'Record not found');
+      const { entityType, folder, ...keys } = PHOTOS[kind];
+      const { factoryId } = place;
+      await this.access.requireAny(keys[what], factoryId ? { factoryId } : undefined);
+      return { entityType, factoryId, dir: uploadsDir(folder) };
+    }
+    const doc = await this.documents.findById(id);
     const keys = doc && KEYS[doc.type];
     if (!doc || !keys) throw notFound('المستند غير موجود', 'Document not found');
+    const { factoryId } = doc;
     await this.access.requireAny(keys[what], {
-      factoryId: doc.factoryId,
+      factoryId,
       warehouseId: doc.warehouseId ?? undefined,
     });
-    return { doc, dir: uploadsDir(keys.folder) };
+    return { entityType: 'Document', factoryId, dir: uploadsDir(keys.folder) };
   }
 
-  async add(documentId: string, file: UploadedDocumentFile) {
+  async add(kind: AttachmentOwner, id: string, file: UploadedDocumentFile) {
     const userId = this.ctx.requireUserId();
-    const { doc, dir } = await this.open(documentId, 'add');
+    const { entityType, factoryId, dir } = await this.open(kind, id, 'add');
     if (!ALLOWED_TYPES.includes(file.mimetype))
       throw badRequest(
         'INVALID_FILE_TYPE',
@@ -89,8 +128,8 @@ export class DocumentAttachmentsService {
     await writeFile(join(dir, key), file.buffer);
     return this.tx.run(async () => {
       const attachment = await this.attachments.create({
-        entityType: 'Document',
-        entityId: documentId,
+        entityType,
+        entityId: id,
         storageKey: key,
         // Multer reads the name as latin1; browsers send it in UTF-8.
         fileName: Buffer.from(file.originalname, 'latin1').toString('utf8'),
@@ -100,9 +139,9 @@ export class DocumentAttachmentsService {
       });
       await this.audit.record({
         action: 'documents.attach',
-        entityType: 'Document',
-        entityId: documentId,
-        factoryId: doc.factoryId,
+        entityType,
+        entityId: id,
+        factoryId,
         before: null,
         after: { attachmentId: attachment.id, fileName: attachment.fileName },
       });
@@ -110,19 +149,19 @@ export class DocumentAttachmentsService {
     });
   }
 
-  async list(documentId: string) {
-    await this.open(documentId, 'read');
-    return this.attachments.findOfEntity('Document', documentId);
+  async list(kind: AttachmentOwner, id: string) {
+    const { entityType } = await this.open(kind, id, 'read');
+    return this.attachments.findOfEntity(entityType, id);
   }
 
   count(documentId: string) {
     return this.attachments.countOfEntity('Document', documentId);
   }
 
-  async read(documentId: string, attachmentId: string) {
-    const { dir } = await this.open(documentId, 'read');
+  async read(kind: AttachmentOwner, id: string, attachmentId: string) {
+    const { entityType, dir } = await this.open(kind, id, 'read');
     const a = await this.attachments.findById(attachmentId);
-    if (!a || a.entityType !== 'Document' || a.entityId !== documentId)
+    if (!a || a.entityType !== entityType || a.entityId !== id)
       throw notFound('الملف غير موجود', 'File not found');
     return { mimeType: a.mimeType, content: await readFile(join(dir, a.storageKey)) };
   }

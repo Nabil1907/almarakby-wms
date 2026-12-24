@@ -12,6 +12,7 @@ export const PERMISSION_MODULE_LABELS: Record<PermissionModule, string> = {
   counts: 'الجرد',
   outwork: 'التشغيل الخارجي',
   master_data: 'البيانات الأساسية',
+  accounts: 'الحسابات',
   reports: 'التقارير',
   admin: 'الإدارة',
 };
@@ -197,6 +198,9 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   'auth.refresh_grace': 'تجديد جلسة متأخر',
   'receipts.create': 'إنشاء إذن استلام',
   'receipts.print': 'طباعة إذن استلام',
+  'cutting_returns.print': 'طباعة إذن رجوع من القص',
+  'reclassifications.print': 'طباعة إذن إعادة تصنيف',
+  'fabric_orders.print': 'طباعة طلبية قماش',
   'fabric.issue.print': 'طباعة إذن صرف قماش',
   'supplier_returns.print': 'طباعة مرتجع مورد',
   'receipts.submit': 'تقديم إذن استلام',

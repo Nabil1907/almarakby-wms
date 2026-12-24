@@ -21,6 +21,7 @@ import {
   type FabricIssueKind,
 } from '../lib/fabric';
 import { useSeriesList } from '../lib/finished';
+import { useOpenDoc } from '../lib/open-doc';
 import { formatNumber } from '../lib/format';
 import { useCustomers, useTree } from '../lib/master-data';
 import { useName, type Named } from '../lib/name';
@@ -50,7 +51,7 @@ export function FabricIssuesRoute() {
   const name = useName();
   const { data: tree } = useTree('true');
   const status = useStatusMap();
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useOpenDoc();
   // The invoicing role sees sold fabric only: the other kinds are not offered.
   const all = useAnyPermission(['fabric.issue']);
   const { data, isLoading, error } = usePapers<FabricIssue>('fabric-issues', {

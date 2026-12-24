@@ -8,6 +8,7 @@ import {
   attachmentPath,
   useAttachments,
   type Attachment,
+  type AttachmentOwner,
 } from '../lib/attachments';
 import { formatNumber } from '../lib/format';
 import { notifyOk } from '../lib/notify';
@@ -19,18 +20,23 @@ const t = S.cyc.files;
 /** Photos and scans of a document, with a button to add one for whoever writes that document. */
 export function Attachments({
   documentId,
+  owner = 'documents',
+  title = t.title,
   addKeys,
   scope,
 }: {
+  /** The id of the document, or of the `owner` record. */
   documentId: string;
+  owner?: AttachmentOwner;
+  title?: string;
   addKeys: string[];
-  scope: NeededScope;
+  scope?: NeededScope;
 }) {
   const qc = useQueryClient();
   const mayAdd = useAnyPermission(addKeys, scope);
-  const { data } = useAttachments(documentId);
+  const { data } = useAttachments(documentId, owner);
   const add = useMutation({
-    mutationFn: (file: File) => addAttachment(documentId, file),
+    mutationFn: (file: File) => addAttachment(documentId, file, owner),
     onSuccess: async () => {
       notifyOk(t.added);
       await qc.invalidateQueries({ queryKey: ['attachments', documentId] });
@@ -38,11 +44,11 @@ export function Attachments({
   });
   return (
     <section style={{ marginTop: 16 }}>
-      <h3>{t.title}</h3>
+      <h3>{title}</h3>
       {data?.length === 0 && <p className="ds-muted">{t.none}</p>}
       <div className="ds-row" style={{ flexWrap: 'wrap', gap: 10 }}>
         {(data ?? []).map((a) => (
-          <AttachmentTile key={a.id} documentId={documentId} file={a} />
+          <AttachmentTile key={a.id} documentId={documentId} owner={owner} file={a} />
         ))}
       </div>
       {mayAdd && (
@@ -65,9 +71,17 @@ export function Attachments({
   );
 }
 
-function AttachmentTile({ documentId, file }: { documentId: string; file: Attachment }) {
+function AttachmentTile({
+  documentId,
+  owner,
+  file,
+}: {
+  documentId: string;
+  owner: AttachmentOwner;
+  file: Attachment;
+}) {
   const image = file.mimeType.startsWith('image/');
-  const path = attachmentPath(documentId, file);
+  const path = attachmentPath(documentId, file, owner);
   const { data: blob } = useQuery({
     queryKey: ['attachments', documentId, file.id],
     queryFn: () => fetchBlob(path),

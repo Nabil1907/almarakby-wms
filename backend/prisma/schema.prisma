@@ -253,6 +253,8 @@ model User {
   salesInvoicesSigned         SalesInvoice[]           @relation("SalesInvoiceSignedBy")
   priceListEntriesCreated     PriceListEntry[]         @relation("PriceListEntryCreatedBy")
   customerFabricOrdersCreated CustomerFabricOrder[]    @relation("CustomerFabricOrderCreatedBy")
+  accountPaymentsCreated      AccountPayment[]         @relation("AccountPaymentCreatedBy")
+  accountPaymentsCancelled    AccountPayment[]         @relation("AccountPaymentCancelledBy")
 
   @@map("users")
 }
@@ -500,6 +502,7 @@ model Factory {
   approvalRules        ApprovalRule[]
   series               Series[]
   customerFabricOrders CustomerFabricOrder[]
+  accountPayments      AccountPayment[]
 
   @@index([createdById])
   @@map("factories")
@@ -799,7 +802,8 @@ model Customer {
   series         Series[]
   fabricOrders   CustomerFabricOrder[]
 
-  countLines DocumentLine[]
+  countLines      DocumentLine[]
+  accountPayments AccountPayment[]
 
   @@index([type])
   @@index([nameAr])
@@ -823,10 +827,11 @@ model Supplier {
   createdById  String?  @map("created_by_id") @db.Uuid
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  currency  Currency?  @relation(fields: [currencyCode], references: [code])
-  createdBy User?      @relation("SupplierCreatedBy", fields: [createdById], references: [id])
-  documents Document[]
-  designs   Design[]
+  currency        Currency?        @relation(fields: [currencyCode], references: [code])
+  createdBy       User?            @relation("SupplierCreatedBy", fields: [createdById], references: [id])
+  documents       Document[]
+  designs         Design[]
+  accountPayments AccountPayment[]
 
   @@index([currencyCode])
   @@index([nameAr])
@@ -1322,9 +1327,10 @@ model Currency {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  suppliers     Supplier[]
-  receiptPrices ReceiptPrice[]
-  rateHistory   CurrencyRateHistory[]
+  suppliers       Supplier[]
+  receiptPrices   ReceiptPrice[]
+  rateHistory     CurrencyRateHistory[]
+  accountPayments AccountPayment[]
 
   @@map("currencies")
 }
@@ -1334,6 +1340,8 @@ model ReceiptPrice {
   /// A RECEIPT document.
   documentId   String   @unique @map("document_id") @db.Uuid
   currencyCode String   @map("currency_code")
+  /// EGP for one unit of the currency, on the day the goods came.
+  exchangeRate Decimal  @default(1) @map("exchange_rate") @db.Decimal(14, 6)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   createdById  String?  @map("created_by_id") @db.Uuid
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1384,11 +1392,57 @@ model Payment {
   @@map("payments")
 }
 
+/// Money paid to a supplier or received from a customer. Never changed, only cancelled with a reason.
+/// The database also checks: exactly one party, and an amount and rate above zero.
+model AccountPayment {
+  /// Made by the screen, so sending twice records it once.
+  id            String    @id @db.Uuid
+  supplierId    String?   @map("supplier_id") @db.Uuid
+  customerId    String?   @map("customer_id") @db.Uuid
+  /// Whose money it is; an accountant sees the accounts of their own factory.
+  factoryId     String    @map("factory_id") @db.Uuid
+  /// PAYMENT | REFUND
+  kind          String
+  /// CASH | BANK | CHEQUE
+  method        String
+  /// The currency of the balance it settles.
+  currencyCode  String    @map("currency_code")
+  amount        Decimal   @db.Decimal(14, 2)
+  /// EGP for one unit of the currency, on the day of the payment.
+  exchangeRate  Decimal   @default(1) @map("exchange_rate") @db.Decimal(14, 6)
+  paidOn        DateTime  @map("paid_on") @db.Date
+  reference     String?
+  note          String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById   String    @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledById String?   @map("cancelled_by_id") @db.Uuid
+  cancelReason  String?   @map("cancel_reason")
+
+  supplier    Supplier? @relation(fields: [supplierId], references: [id])
+  customer    Customer? @relation(fields: [customerId], references: [id])
+  factory     Factory   @relation(fields: [factoryId], references: [id])
+  currency    Currency  @relation(fields: [currencyCode], references: [code])
+  createdBy   User      @relation("AccountPaymentCreatedBy", fields: [createdById], references: [id])
+  cancelledBy User?     @relation("AccountPaymentCancelledBy", fields: [cancelledById], references: [id])
+
+  @@index([supplierId, paidOn])
+  @@index([customerId, paidOn])
+  @@index([factoryId])
+  @@index([currencyCode])
+  @@index([createdById])
+  @@index([cancelledById])
+  @@map("account_payments")
+}
+
 model LandedCost {
   id               String           @id @default(uuid()) @db.Uuid
   /// A RECEIPT document.
   documentId       String           @unique @map("document_id") @db.Uuid
+  /// shipping + customs: what is spread over the goods.
   totalEgp         Decimal          @map("total_egp") @db.Decimal(14, 2)
+  shippingEgp      Decimal          @default(0) @map("shipping_egp") @db.Decimal(14, 2)
+  customsEgp       Decimal          @default(0) @map("customs_egp") @db.Decimal(14, 2)
   method           LandedCostMethod
   /// item id → EGP amount.
   manualAllocation Json?            @map("manual_allocation")
@@ -1426,9 +1480,12 @@ model Notification {
   sentAt    DateTime?           @map("sent_at") @db.Timestamptz(6)
   readAt    DateTime?           @map("read_at") @db.Timestamptz(6)
   createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Set for a waiting task, so the same one is never announced twice.
+  dedupeKey String?             @map("dedupe_key")
 
   user User @relation(fields: [userId], references: [id])
 
+  @@unique([userId, dedupeKey])
   @@index([userId, readAt])
   @@index([channel, sentAt])
   @@map("notifications")

@@ -5,7 +5,7 @@ import { amountWords } from '../../common/amount-words';
  *  rendered PDFs match the approved templates exactly. Don't "improve" these; if a template needs
  *  different behaviour, change the .hbs file and say why, not this file. The one addition is in
  *  invoiceTotal: a line that brings its recorded `lineTotal` counts with that, not with pieces × price. */
-const fmtNum = (n: unknown, d = 2) =>
+export const fmtNum = (n: unknown, d = 2) =>
   Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: d });
 const asArray = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v : []);
 const asBySize = (v: unknown): Record<string, unknown> =>

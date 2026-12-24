@@ -1,0 +1,32 @@
+# A public name gets its HTTPS certificate by itself. For an address inside the factory's network only, set
+# TLS_MODE="tls internal" (see docs/deployment.md).
+{$SITE_ADDRESS} {
+	{$TLS_MODE}
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		-Server
+	}
+
+	handle_path /api/* {
+		# The API's own documentation is for developers.
+		@docs path /docs /docs/* /docs-json /docs-yaml
+		respond @docs 404
+		reverse_proxy api:3000 {
+			# The login cookie belongs to /auth, which the browser sees as /api/auth.
+			header_down Set-Cookie "Path=/auth" "Path=/api/auth"
+		}
+	}
+
+	handle {
+		root * /srv
+		@built path /assets/*
+		header @built Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/*
+		header @page Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}

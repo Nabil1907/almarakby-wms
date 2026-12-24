@@ -45,6 +45,7 @@
     --muted: #9aa5b8;
     --navy: #a9c0f0;
     --on-navy: #0e131c;
+    --on-solid: #0e131c;
     --side: #0b1019;
     --side-ink: #aeb9cc;
     --tape: #e6be55;
@@ -67,6 +68,7 @@
   --muted: #9aa5b8;
   --navy: #a9c0f0;
   --on-navy: #0e131c;
+  --on-solid: #0e131c;
   --side: #0b1019;
   --side-ink: #aeb9cc;
   --tape: #e6be55;
@@ -89,6 +91,7 @@
   --muted: #5d6779;
   --navy: #1f2a44;
   --on-navy: #ffffff;
+  --on-solid: #ffffff;
   --side: #1b2438;
   --side-ink: #c9d2e3;
   --tape: #c9961f;

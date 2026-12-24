@@ -12,6 +12,7 @@ export const PERMISSION_MODULE_LABELS_EN: Record<PermissionModule, string> = {
   counts: 'Counts',
   outwork: 'Outwork',
   master_data: 'Master data',
+  accounts: 'Accounts',
   reports: 'Reports',
   admin: 'Administration',
 };
@@ -201,6 +202,9 @@ export const AUDIT_EVENT_LABELS_EN: Record<string, string> = {
   'auth.refresh_grace': 'Late session refresh',
   'receipts.create': 'Receipt created',
   'receipts.print': 'Receipt printed',
+  'cutting_returns.print': 'Cutting return printed',
+  'reclassifications.print': 'Reclassification printed',
+  'fabric_orders.print': 'Fabric order printed',
   'fabric.issue.print': 'Fabric issue printed',
   'supplier_returns.print': 'Supplier return printed',
   'receipts.submit': 'Receipt submitted',

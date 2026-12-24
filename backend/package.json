@@ -27,6 +27,7 @@
     "seed": "tsx prisma/bootstrap/index.ts"
   },
   "jest": {
+    "workerIdleMemoryLimit": "800MB",
     "projects": [
       {
         "moduleFileExtensions": [
