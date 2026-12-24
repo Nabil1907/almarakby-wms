@@ -289,6 +289,7 @@ function InvoiceDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           />
         }
         confirmLabel={m().cancelInvoice}
+        ready={reason.trim().length >= 3}
         onConfirm={async () => {
           try {
             await cancelInvoice(inv.id, reason);

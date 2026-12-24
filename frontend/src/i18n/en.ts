@@ -365,6 +365,7 @@ export const en: Dict = {
     rc: {
       reverse: 'Reverse the document',
       reverseReasonPrompt: 'Give a reason for reversing this document:',
+      claimPrompt: 'The supplier will be asked for the difference. Add a note if you like:',
       returnReasonPrompt: 'Give a reason for returning this receipt to the storekeeper:',
       shortageAcceptPrompt:
         'The document will close and the quantity actually received will be recorded as final.',
@@ -737,7 +738,6 @@ export const en: Dict = {
       noLocations: 'No locations recorded',
       all: 'All categories',
       conversion: (unit: string, factor: string, stock: string) => `1 ${unit} = ${factor} ${stock}`,
-      qtyPlaceholder: 'The balance will appear here once stock movements are added',
       editLocations: 'Edit locations',
     },
     units: {
@@ -814,7 +814,7 @@ export const en: Dict = {
       pickWarehouse: 'Choose the warehouse',
     },
     opItems: {
-      subtitle: 'Search by name or code. Balances will appear here soon.',
+      subtitle: 'Search by name or code',
       yourLocations: 'Its locations in your warehouses',
     },
   },
@@ -1128,6 +1128,8 @@ export const en: Dict = {
       effectiveFrom: 'Effective from',
       closeOrder: 'Close the order',
       cancelOrder: 'Cancel the order',
+      cancelOrderWhy:
+        'The order is cancelled and nothing can be issued for it. This cannot be undone.',
       seriesOpen: 'Open',
       seriesClosed: 'Closed',
     },

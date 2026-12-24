@@ -33,7 +33,7 @@ export const ENUM_LABELS: { [E in EnumName]: Record<string, string> } = {
     SHOWROOM: 'معرض البيع',
     CUSTOMER_MATERIAL: 'مخزن خامات العملاء',
   },
-  TrackingMode: { ROLL: 'بالرول', QUANTITY: 'بالكمية' },
+  TrackingMode: { ROLL: 'بالتوب', QUANTITY: 'بالكمية' },
   CustomerType: { WHOLESALE: 'جملة', RETAIL: 'قطاعي', CORPORATE: 'شركات', BRANCH: 'فرع' },
   RollStatus: {
     AVAILABLE: 'متاح',

@@ -28,7 +28,7 @@ export function ConfirmDialog({
       {message && <p style={{ marginTop: 0 }}>{message}</p>}
       <div className="ds-row" style={{ justifyContent: 'flex-end' }}>
         <button type="button" className="ds-btn ghost" onClick={onClose}>
-          {S.ds.cancel}
+          {S.common.back}
         </button>
         <button
           type="button"

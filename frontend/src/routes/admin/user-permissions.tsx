@@ -158,7 +158,7 @@ function EffectiveTab({ data }: { data: Effective }) {
               ? 'violet'
               : s.kind === 'superadmin'
                 ? 'grape'
-                : 'blue'
+                : 'gray'
         }
       >
         {text}

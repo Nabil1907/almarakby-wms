@@ -114,6 +114,27 @@ body {
   background: var(--surface);
   border-color: var(--line);
 }
+/* The same header as our own drawers. */
+.mantine-Drawer-header {
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.mantine-Drawer-body {
+  padding: 18px 22px;
+}
+.mantine-Drawer-title {
+  font-size: 1.1rem;
+}
+.mantine-Drawer-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.mantine-Drawer-close svg {
+  width: 18px !important;
+  height: 18px !important;
+}
 .mantine-Modal-title,
 .mantine-Drawer-title {
   font-weight: 600;

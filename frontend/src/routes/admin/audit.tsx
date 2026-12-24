@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { Avatar, type PersonRef } from '../../components/avatar';
 import { Can } from '../../components/can';
 import { usePermissionCatalog } from '../../components/catalog';
+import { Ltr } from '../../components/doc-no';
 import { PageHeader } from '../../components/ui';
 import { S } from '../../i18n';
 import { api, apiBlob } from '../../lib/api';
@@ -345,16 +346,16 @@ function AuditDetails({ id, label }: { id: string; label: (a: string) => string 
         {formatDateTime(r.occurredAt)} · {name(r.user) || S.common.none}
         {r.viaDelegation ? ` · ${S.audit.delegation}` : ''}
       </Text>
-      <Text size="sm" c="dimmed" dir="ltr" ta="right">
-        {entityLabel(r.entityType)} {r.entityId}
+      <Text size="sm" c="dimmed">
+        {entityLabel(r.entityType)} <Ltr>{r.entityId}</Ltr>
       </Text>
       {r.reason && (
         <Text size="sm">
           {S.audit.reasonLabel}: {r.reason}
         </Text>
       )}
-      <Text size="xs" c="dimmed" dir="ltr" ta="right">
-        {S.audit.ip}: {r.ip ?? '-'} · {S.audit.request}: {r.requestId ?? '-'}
+      <Text size="xs" c="dimmed">
+        {S.audit.ip}: <Ltr>{r.ip ?? '-'}</Ltr> · {S.audit.request}: <Ltr>{r.requestId ?? '-'}</Ltr>
       </Text>
       <DiffView before={r.before} after={r.after} />
     </Stack>

@@ -362,6 +362,7 @@ export const ar = {
     rc: {
       reverse: 'عكس المستند',
       reverseReasonPrompt: 'اكتب سبب عكس المستند:',
+      claimPrompt: 'هيتسجّل إن المورد مطالب بالفرق. اكتب ملاحظة لو حابب:',
       returnReasonPrompt: 'اكتب سبب إرجاع الاستلام للأمين:',
       shortageAcceptPrompt: 'هيتقفل المستند وتتسجل الكمية المستلمة فعليًا كنهائية.',
       shortageDecided: 'تم تسجيل القرار',
@@ -716,7 +717,6 @@ export const ar = {
       noLocations: 'مفيش أماكن متسجلة',
       all: 'كل الأنواع',
       conversion: (unit: string, factor: string, stock: string) => `1 ${unit} = ${factor} ${stock}`,
-      qtyPlaceholder: 'الرصيد هيظهر هنا بعد ما نضيف حركة المخزون',
       editLocations: 'عدّل الأماكن',
     },
     units: {
@@ -793,7 +793,7 @@ export const ar = {
       pickWarehouse: 'اختار المخزن',
     },
     opItems: {
-      subtitle: 'ابحث بالاسم أو الكود. الأرصدة هتظهر هنا قريب.',
+      subtitle: 'ابحث بالاسم أو الكود',
       yourLocations: 'أماكنه في مخازنك',
     },
   },
@@ -1092,6 +1092,7 @@ export const ar = {
       effectiveFrom: 'تاريخ بدء السريان',
       closeOrder: 'قفل الأوردر',
       cancelOrder: 'إلغاء الأوردر',
+      cancelOrderWhy: 'الأوردر هيتلغي ومش هينفع يتصرف عليه. الإلغاء مالوش رجوع.',
       seriesOpen: 'مفتوح',
       seriesClosed: 'مقفول',
     },

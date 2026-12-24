@@ -269,79 +269,83 @@ function ItemDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       }
     >
       <h3>{t().drawer.balances}</h3>
-      <table className="ds-tbl">
-        <thead>
-          <tr>
-            <th>{t().cols.warehouse}</th>
-            <th className="num">{t().cols.balance}</th>
-            <th className="num">{t().cols.rolls}</th>
-            {showValue && <th className="num">{t().cols.value}</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {data.balances.map((b) => (
-            <tr key={`${b.warehouseId}-${b.ownerCustomer ? 'c' : 'o'}`}>
-              <td>
-                {name(b.warehouse)}
-                {b.ownerCustomer && (
-                  <small className="ds-muted">
-                    <br />
-                    {t().drawer.customerMaterial}: {name(b.ownerCustomer)}
-                  </small>
-                )}
-              </td>
-              <td className="num">
-                <b>{formatQty(b.qty)}</b> <small>{unit}</small>
-              </td>
-              <td className="num">{formatNumber(b.rollCount)}</td>
-              {showValue && (
-                <td className="num">
-                  {hasValue(b.value) ? stockValue(b.value, b.valueComplete) : ''}
-                </td>
-              )}
+      <div className="ds-tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>{t().cols.warehouse}</th>
+              <th className="num">{t().cols.balance}</th>
+              <th className="num">{t().cols.rolls}</th>
+              {showValue && <th className="num">{t().cols.value}</th>}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.balances.map((b) => (
+              <tr key={`${b.warehouseId}-${b.ownerCustomer ? 'c' : 'o'}`}>
+                <td>
+                  {name(b.warehouse)}
+                  {b.ownerCustomer && (
+                    <small className="ds-muted">
+                      <br />
+                      {t().drawer.customerMaterial}: {name(b.ownerCustomer)}
+                    </small>
+                  )}
+                </td>
+                <td className="num">
+                  <b>{formatQty(b.qty)}</b> <small>{unit}</small>
+                </td>
+                <td className="num">{formatNumber(b.rollCount)}</td>
+                {showValue && (
+                  <td className="num">
+                    {hasValue(b.value) ? stockValue(b.value, b.valueComplete) : ''}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {detail && <ItemEditorsLocations item={detail} />}
       <h3>{t().drawer.openRolls}</h3>
       {data.openRolls.length === 0 ? (
         <p className="ds-muted">{t().drawer.noRolls}</p>
       ) : (
-        <table className="ds-tbl">
-          <thead>
-            <tr>
-              <th>{t().cols.roll}</th>
-              <th>{t().cols.lot}</th>
-              <th>{t().cols.warehouse}</th>
-              <th className="num">{t().cols.remaining}</th>
-              <th>{t().cols.status}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.openRolls.map((r) => (
-              <tr
-                key={r.id}
-                tabIndex={0}
-                style={{ cursor: 'pointer' }}
-                onClick={() => openRoll(r.id)}
-                onKeyDown={(e) => e.key === 'Enter' && openRoll(r.id)}
-              >
-                <td>
-                  <b>
-                    <Ltr>{r.code}</Ltr>
-                  </b>
-                </td>
-                <td>{r.lot ? <Ltr>{r.lot}</Ltr> : ''}</td>
-                <td>{name(r.warehouse)}</td>
-                <td className="num">{formatQty(r.remainingLength)}</td>
-                <td>
-                  <RollChips roll={r} />
-                </td>
+        <div className="ds-tbl">
+          <table>
+            <thead>
+              <tr>
+                <th>{t().cols.roll}</th>
+                <th>{t().cols.lot}</th>
+                <th>{t().cols.warehouse}</th>
+                <th className="num">{t().cols.remaining}</th>
+                <th>{t().cols.status}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.openRolls.map((r) => (
+                <tr
+                  key={r.id}
+                  tabIndex={0}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => openRoll(r.id)}
+                  onKeyDown={(e) => e.key === 'Enter' && openRoll(r.id)}
+                >
+                  <td>
+                    <b>
+                      <Ltr>{r.code}</Ltr>
+                    </b>
+                  </td>
+                  <td>{r.lot ? <Ltr>{r.lot}</Ltr> : ''}</td>
+                  <td>{name(r.warehouse)}</td>
+                  <td className="num">{formatQty(r.remainingLength)}</td>
+                  <td>
+                    <RollChips roll={r} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <h3>{t().drawer.lastMoves}</h3>
       <MovesList moves={data.movements} />
@@ -353,37 +357,39 @@ export function MovesList({ moves }: { moves: MoveRow[] }) {
   const name = useName();
   if (moves.length === 0) return <p className="ds-muted">{t().drawer.noMoves}</p>;
   return (
-    <table className="ds-tbl">
-      <thead>
-        <tr>
-          <th>{t().cols.date}</th>
-          <th>{t().cols.type}</th>
-          <th>{t().cols.doc}</th>
-          <th>{t().cols.warehouse}</th>
-          <th className="num">{t().cols.qty}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {moves.map((m) => (
-          <tr key={m.id}>
-            <td>{formatDateTime(m.occurredAt)}</td>
-            <td>{moveTypeLabel(m.type)}</td>
-            <td>
-              <Ltr>{m.document.docNo ?? ''}</Ltr>
-            </td>
-            <td>{name(m.warehouse)}</td>
-            <td className="num">
-              <b className={Number(m.qty) < 0 ? 'ds-neg' : 'ds-pos'}>
-                <Ltr>
-                  {Number(m.qty) > 0 ? '+' : ''}
-                  {formatQty(m.qty)}
-                </Ltr>
-              </b>
-            </td>
+    <div className="ds-tbl">
+      <table>
+        <thead>
+          <tr>
+            <th>{t().cols.date}</th>
+            <th>{t().cols.type}</th>
+            <th>{t().cols.doc}</th>
+            <th>{t().cols.warehouse}</th>
+            <th className="num">{t().cols.qty}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {moves.map((m) => (
+            <tr key={m.id}>
+              <td>{formatDateTime(m.occurredAt)}</td>
+              <td>{moveTypeLabel(m.type)}</td>
+              <td>
+                <Ltr>{m.document.docNo ?? ''}</Ltr>
+              </td>
+              <td>{name(m.warehouse)}</td>
+              <td className="num">
+                <b className={Number(m.qty) < 0 ? 'ds-neg' : 'ds-pos'}>
+                  <Ltr>
+                    {Number(m.qty) > 0 ? '+' : ''}
+                    {formatQty(m.qty)}
+                  </Ltr>
+                </b>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -436,49 +442,51 @@ function BaseDrawer({ row, onClose }: { row: StockRow; onClose: () => void }) {
           ]}
         />
         <h3>{t().drawer.colors}</h3>
-        <table className="ds-tbl">
-          <thead>
-            <tr>
-              <th>{t().cols.code}</th>
-              <th>{t().cols.variants}</th>
-              <th className="num">{t().cols.balance}</th>
-              <th className="num">{t().cols.rolls}</th>
-              {showValue && <th className="num">{t().cols.value}</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {colors.map((r) => (
-              <tr
-                key={r.code}
-                tabIndex={0}
-                style={{ cursor: 'pointer' }}
-                onClick={() => setItem(r.itemId ?? null)}
-                onKeyDown={(e) => e.key === 'Enter' && setItem(r.itemId ?? null)}
-              >
-                <td>
-                  <b>
-                    <Ltr>{r.code}</Ltr>
-                  </b>
-                </td>
-                <td>
-                  <span className="ds-cell">
-                    <Swatch hex={r.colorHex ?? '#8a93a3'} kind={itemKind(r.category.code)} />
-                    {refName(r)}
-                  </span>
-                </td>
-                <td className="num">
-                  <b>{formatQty(r.balance)}</b>
-                </td>
-                <td className="num">{formatNumber(r.rollCount)}</td>
-                {showValue && (
-                  <td className="num">
-                    {hasValue(r.value) ? stockValue(r.value, r.valueComplete) : ''}
-                  </td>
-                )}
+        <div className="ds-tbl">
+          <table>
+            <thead>
+              <tr>
+                <th>{t().cols.code}</th>
+                <th>{t().cols.variants}</th>
+                <th className="num">{t().cols.balance}</th>
+                <th className="num">{t().cols.rolls}</th>
+                {showValue && <th className="num">{t().cols.value}</th>}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {colors.map((r) => (
+                <tr
+                  key={r.code}
+                  tabIndex={0}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => setItem(r.itemId ?? null)}
+                  onKeyDown={(e) => e.key === 'Enter' && setItem(r.itemId ?? null)}
+                >
+                  <td>
+                    <b>
+                      <Ltr>{r.code}</Ltr>
+                    </b>
+                  </td>
+                  <td>
+                    <span className="ds-cell">
+                      <Swatch hex={r.colorHex ?? '#8a93a3'} kind={itemKind(r.category.code)} />
+                      {refName(r)}
+                    </span>
+                  </td>
+                  <td className="num">
+                    <b>{formatQty(r.balance)}</b>
+                  </td>
+                  <td className="num">{formatNumber(r.rollCount)}</td>
+                  {showValue && (
+                    <td className="num">
+                      {hasValue(r.value) ? stockValue(r.value, r.valueComplete) : ''}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </SideDrawer>
       {item && <ItemDrawer id={item} onClose={() => setItem(null)} />}
     </>

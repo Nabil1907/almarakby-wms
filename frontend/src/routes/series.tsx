@@ -219,51 +219,53 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           }}
         />
       )}
-      <div className="ds-tbl short" style={{ marginTop: 10 }}>
-        <table>
-          <thead>
-            <tr>
-              <th>{S.ds.m.item}</th>
-              <th className="num">{m().planned}</th>
-              <th className="num">{m().received}</th>
-              <th className="num">{m().unexplained}</th>
-              {canReconcile && !s.isClosed && <th />}
-            </tr>
-          </thead>
-          <tbody>
-            {s.reconciliation.map((r) => (
-              <tr key={r.itemId}>
-                <td>
-                  {r.item
-                    ? `${itemName(r.item)}${r.item.size ? ` · ${m().size} ${r.item.size}` : ''}`
-                    : '—'}
-                </td>
-                <td className="num">{r.planned}</td>
-                <td className="num">{r.received}</td>
-                <td className={`num${r.unexplained !== 0 ? ' ds-neg' : ''}`}>
-                  <Ltr>{r.unexplained}</Ltr>
-                </td>
-                {canReconcile && !s.isClosed && (
-                  <td>
-                    {r.unexplained !== 0 && (
-                      <button
-                        type="button"
-                        className="ds-btn ghost sm"
-                        onClick={() => {
-                          setRecording(r.itemId);
-                          setReason('OTHER');
-                        }}
-                      >
-                        {m().recordVariance}
-                      </button>
-                    )}
-                  </td>
-                )}
+      {s.reconciliation.length > 0 && (
+        <div className="ds-tbl short fit" style={{ marginTop: 10 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>{S.ds.m.item}</th>
+                <th className="num">{m().planned}</th>
+                <th className="num">{m().received}</th>
+                <th className="num">{m().unexplained}</th>
+                {canReconcile && !s.isClosed && <th />}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {s.reconciliation.map((r) => (
+                <tr key={r.itemId}>
+                  <td>
+                    {r.item
+                      ? `${itemName(r.item)}${r.item.size ? ` · ${m().size} ${r.item.size}` : ''}`
+                      : '—'}
+                  </td>
+                  <td className="num">{r.planned}</td>
+                  <td className="num">{r.received}</td>
+                  <td className={`num${r.unexplained !== 0 ? ' ds-neg' : ''}`}>
+                    <Ltr>{r.unexplained}</Ltr>
+                  </td>
+                  {canReconcile && !s.isClosed && (
+                    <td>
+                      {r.unexplained !== 0 && (
+                        <button
+                          type="button"
+                          className="ds-btn ghost sm"
+                          onClick={() => {
+                            setRecording(r.itemId);
+                            setReason('OTHER');
+                          }}
+                        >
+                          {m().recordVariance}
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <FabricAtCutting series={s} canWriteOff={canReconcile} onSaved={refresh} />
       {recording && (
         <div className="ds-form" style={{ marginTop: 12 }}>
@@ -382,7 +384,7 @@ function PlanEditor({
       </label>
       {styleId && sizes.length === 0 && <p className="ds-muted ds-small">{m().noSizes}</p>}
       {sizes.length > 0 && (
-        <div className="ds-tbl short" style={{ marginTop: 10 }}>
+        <div className="ds-tbl short fit" style={{ marginTop: 10 }}>
           <table>
             <thead>
               <tr>
@@ -494,7 +496,7 @@ function FabricAtCutting({
       {s.fabric.length === 0 ? (
         <p className="ds-muted ds-small">{t.floorEmpty}</p>
       ) : (
-        <div className="ds-tbl short" style={{ marginTop: 8 }}>
+        <div className="ds-tbl short fit" style={{ marginTop: 8 }}>
           <table>
             <thead>
               <tr>

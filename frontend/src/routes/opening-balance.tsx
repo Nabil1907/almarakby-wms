@@ -394,38 +394,40 @@ export function OpeningBalanceRoute() {
                       <summary>
                         {refName(l.item)} · {S.stk.cols.rolls} {formatNumber(l.rollCount ?? 0)}
                       </summary>
-                      <table className="ds-tbl">
-                        <thead>
-                          <tr>
-                            <th>{t().lot}</th>
-                            <th className="num">{S.stk.cols.remaining}</th>
-                            <th>{S.stk.cols.location}</th>
-                            <th />
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(l.rolls ?? []).map((r) => (
-                            <tr key={r.id}>
-                              <td>{r.lot ? <Ltr>{r.lot}</Ltr> : ''}</td>
-                              <td className="num">
-                                {r.actualLength
-                                  ? formatQty(r.actualLength)
-                                  : `${formatQty(r.weightKg ?? 0)} ${S.cyc.kg.kg} · ${S.cyc.kg.pending}`}
-                              </td>
-                              <td>{r.location ? name(r.location as Named) : ''}</td>
-                              <td>
-                                <button
-                                  type="button"
-                                  className="ds-btn sm ghost"
-                                  onClick={() => setRemoval({ line: l.id, roll: r.id })}
-                                >
-                                  {t().removeRoll}
-                                </button>
-                              </td>
+                      <div className="ds-tbl">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>{t().lot}</th>
+                              <th className="num">{S.stk.cols.remaining}</th>
+                              <th>{S.stk.cols.location}</th>
+                              <th />
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody>
+                            {(l.rolls ?? []).map((r) => (
+                              <tr key={r.id}>
+                                <td>{r.lot ? <Ltr>{r.lot}</Ltr> : ''}</td>
+                                <td className="num">
+                                  {r.actualLength
+                                    ? formatQty(r.actualLength)
+                                    : `${formatQty(r.weightKg ?? 0)} ${S.cyc.kg.kg} · ${S.cyc.kg.pending}`}
+                                </td>
+                                <td>{r.location ? name(r.location as Named) : ''}</td>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="ds-btn sm ghost"
+                                    onClick={() => setRemoval({ line: l.id, roll: r.id })}
+                                  >
+                                    {t().removeRoll}
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </details>
                   ))}
             </>

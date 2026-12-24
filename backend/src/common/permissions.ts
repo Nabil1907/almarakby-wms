@@ -32,10 +32,10 @@ export interface PermissionDef {
 export const PERMISSIONS = {
   // stock
   'stock.view': { module: 'stock', nameAr: 'عرض المخزون', nameEn: 'View stock' },
-  'rolls.view': { module: 'stock', nameAr: 'عرض الرولات', nameEn: 'View rolls' },
+  'rolls.view': { module: 'stock', nameAr: 'عرض الأتواب', nameEn: 'View rolls' },
   'rolls.mark_remnant': {
     module: 'stock',
-    nameAr: 'تحديد الرول كبواقي',
+    nameAr: 'تحويل توب لفضلة',
     nameEn: 'Mark a roll as remnant',
   },
   'prices.view': { module: 'stock', nameAr: 'عرض الأسعار', nameEn: 'View prices' },

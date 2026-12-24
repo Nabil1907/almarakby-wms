@@ -497,6 +497,10 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
 .ds-tbl.short {
   max-height: 300px;
 }
+/* Many short columns in a drawer: their titles take two lines, so none hides behind a scroll. */
+.ds-tbl.fit thead th {
+  white-space: normal;
+}
 .ds-tbl table {
   width: 100%;
   border-collapse: collapse;
@@ -729,6 +733,10 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   padding: 14px 22px;
   border-top: 1px solid var(--line);
   background: var(--surface2);
+}
+/* Nothing this person can do here. */
+.ds-df:empty {
+  display: none;
 }
 .ds-x {
   border: 0;
@@ -1520,5 +1528,15 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   .ds-content table.ds-tbl {
     display: block;
     max-width: 100%;
+  }
+}
+/* A long item name in a phone's drawer takes two lines and leaves the room to the numbers. */
+@media (max-width: 600px) {
+  .ds-drawer .ds-tbl td:first-child {
+    white-space: normal;
+  }
+  .ds-drawer .ds-tbl th,
+  .ds-drawer .ds-tbl td {
+    padding-inline: 8px;
   }
 }

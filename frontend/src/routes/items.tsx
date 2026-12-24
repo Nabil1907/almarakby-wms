@@ -144,7 +144,6 @@ function ItemDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         title={S.fab.m.samplePhoto}
         addKeys={['items.manage', 'fabric_orders.manage', 'receipts.create']}
       />
-      <p className="ds-muted">{t.items.qtyPlaceholder}</p>
       <ItemEditorsLocations item={item} />
       {canMin && <MinLevelsEditor item={item} />}
     </SideDrawer>
