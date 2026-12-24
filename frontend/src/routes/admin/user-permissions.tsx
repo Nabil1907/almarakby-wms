@@ -87,9 +87,7 @@ export function UserPermissionsRoute() {
   const user = useQuery({
     queryKey: ['users', 'one', id],
     queryFn: () =>
-      api<Named & { id: string; isSuperAdmin: boolean; userRoles: UserRoleRow[] }>(
-        `/users/${id}`,
-      ),
+      api<Named & { id: string; isSuperAdmin: boolean; userRoles: UserRoleRow[] }>(`/users/${id}`),
     enabled: canManageRoles,
   });
   const effective = useQuery({
@@ -143,7 +141,9 @@ function EffectiveTab({ data }: { data: Effective }) {
       s.kind === 'role'
         ? S.perms.sourceRole(pick({ nameAr: s.roleNameAr, nameEn: s.roleNameEn }))
         : s.kind === 'delegation'
-          ? S.perms.sourceDelegation(pick({ fullNameAr: s.fromUserName, fullNameEn: s.fromUserNameEn }))
+          ? S.perms.sourceDelegation(
+              pick({ fullNameAr: s.fromUserName, fullNameEn: s.fromUserNameEn }),
+            )
           : s.kind === 'override'
             ? S.perms.sourceOverride(s.validTo ? formatDateTime(s.validTo) : null)
             : S.perms.sourceSuper;
@@ -271,11 +271,7 @@ function OverridesTab({ userId, locked }: { userId: string; locked: boolean }) {
   return (
     <Stack>
       {!locked && (
-        <Stack
-          gap="xs"
-          p="md"
-          style={{ border: '1px solid var(--mantine-color-gray-3)', borderRadius: 8 }}
-        >
+        <Stack gap="xs" p="md" className="ds-panel">
           <Group grow align="flex-start">
             <Select
               label={S.perms.permission}

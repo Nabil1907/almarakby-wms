@@ -4,8 +4,7 @@ import { S } from '../i18n';
 import { ApiError } from '../lib/api';
 import { authStore, useAuth } from '../lib/auth-store';
 import { getLang } from '../lib/lang';
-import { BrandLogo } from '../components/brand-logo';
-import { LangSwitch } from '../components/lang-switch';
+import { AuthShell } from '../components/auth-shell';
 
 export function LoginRoute() {
   const { status, user } = useAuth();
@@ -35,38 +34,32 @@ export function LoginRoute() {
   };
 
   return (
-    <div className="ds-login">
-      <div className="ds-lshell">
-        <aside className="ds-lbrand">
-          <div className="ds-lbrand-top">
-            <BrandLogo width={150} on="dark-bg" />
-            <h2 style={{ margin: '26px 0 8px', fontSize: '1.3rem', color: 'var(--side-strong)' }}>{S.login.heroTitle}</h2>
-            <p style={{ margin: 0, lineHeight: 1.7 }}>{S.login.heroSubtitle}</p>
-          </div>
-          <div className="ds-lbrand-foot">{S.ds.brand}</div>
-        </aside>
-        <form className="ds-lform" onSubmit={submit}>
-          <div style={{ display: 'flex' }}><LangSwitch /></div>
-          <h1>{S.login.title}</h1>
-          <p className="ds-muted">{S.ds.brand}</p>
-          {error && (
-            <div role="alert" className="ds-chip warn" style={{ display: 'block', padding: 10, marginBottom: 12, whiteSpace: 'normal' }}>
-              {error}
-            </div>
-          )}
-          <label className="ds-lbl">
-            {S.login.username}
-            <input className="ds-input" autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.currentTarget.value)} required />
-          </label>
-          <label className="ds-lbl">
-            {S.login.password}
-            <input className="ds-input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} required />
-          </label>
-          <button type="submit" className="ds-btn primary" style={{ width: '100%', justifyContent: 'center', marginTop: 22 }} disabled={busy}>
-            {S.login.submit}
-          </button>
-        </form>
-      </div>
-    </div>
+    <AuthShell title={S.login.title} error={error} onSubmit={submit}>
+      <label className="ds-lbl">
+        {S.login.username}
+        <input
+          className="ds-input"
+          autoFocus
+          autoComplete="username"
+          value={username}
+          onChange={(e) => setUsername(e.currentTarget.value)}
+          required
+        />
+      </label>
+      <label className="ds-lbl">
+        {S.login.password}
+        <input
+          className="ds-input"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.currentTarget.value)}
+          required
+        />
+      </label>
+      <button type="submit" className="ds-btn primary ds-lsubmit" disabled={busy}>
+        {S.login.submit}
+      </button>
+    </AuthShell>
   );
 }

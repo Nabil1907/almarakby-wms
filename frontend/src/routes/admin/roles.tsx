@@ -169,7 +169,7 @@ export function RolesRoute() {
           <Table.Tbody>
             {modules.map((m) => (
               <Fragment key={m.key}>
-                <Table.Tr bg="var(--mantine-color-gray-0)">
+                <Table.Tr bg="var(--surface2)">
                   <Table.Td colSpan={roles.length + 1} fw={600}>
                     {name(m)}
                   </Table.Td>
@@ -184,7 +184,7 @@ export function RolesRoute() {
                         <Table.Td
                           key={r.id}
                           ta="center"
-                          bg={changed ? 'var(--mantine-color-yellow-1)' : undefined}
+                          bg={changed ? 'var(--tape-soft)' : undefined}
                         >
                           <Checkbox
                             checked={checked}

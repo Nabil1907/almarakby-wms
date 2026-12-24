@@ -49,8 +49,7 @@ export function DelegationsRoute() {
   const { data: mine } = usePermissions();
   const candidates = useQuery({
     queryKey: ['delegation-candidates'],
-    queryFn: () =>
-      api<(Named & { id: string; username: string })[]>('/delegations/candidates'),
+    queryFn: () => api<(Named & { id: string; username: string })[]>('/delegations/candidates'),
   });
   const list = useQuery({
     queryKey: ['delegations'],
@@ -114,12 +113,7 @@ export function DelegationsRoute() {
   return (
     <>
       <PageHeader title={S.delegations.title} />
-      <Stack
-        gap="xs"
-        p="md"
-        mb="lg"
-        style={{ border: '1px solid var(--mantine-color-gray-3)', borderRadius: 8 }}
-      >
+      <Stack gap="xs" p="md" mb="lg" className="ds-panel">
         <Select
           label={S.delegations.person}
           searchable

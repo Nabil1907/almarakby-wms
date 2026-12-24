@@ -382,7 +382,7 @@ export function DiffView({
                 {k}
               </Table.Td>
               <Table.Td
-                bg={changed && k in (before ?? {}) ? 'var(--mantine-color-red-0)' : undefined}
+                bg={changed && k in (before ?? {}) ? 'var(--warn-soft)' : undefined}
                 dir="ltr"
                 ta="right"
               >
@@ -391,7 +391,7 @@ export function DiffView({
                 </Text>
               </Table.Td>
               <Table.Td
-                bg={changed && k in (after ?? {}) ? 'var(--mantine-color-green-0)' : undefined}
+                bg={changed && k in (after ?? {}) ? 'var(--ok-soft)' : undefined}
                 dir="ltr"
                 ta="right"
               >

@@ -1067,6 +1067,75 @@
   margin: 0 0 22px;
   font-size: 0.95rem;
 }
+.ds-forbid {
+  min-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+}
+.ds-forbid > * {
+  margin: 0;
+}
+.ds-forbid h2 {
+  font-size: 1.2rem;
+}
+.ds-forbid .ds-btn {
+  margin-top: 12px;
+}
+.ds-lnote {
+  display: block;
+  padding: 10px;
+  margin-bottom: 12px;
+  border-radius: var(--r-input);
+  white-space: normal;
+}
+.ds-lsubmit {
+  width: 100%;
+  justify-content: center;
+  margin-top: 22px;
+}
+.ds-llinks {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  margin-top: 10px;
+}
+.ds-llinks > * {
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--navy);
+  background: none;
+  border: 0;
+  padding: 10px 6px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ds-pass {
+  position: relative;
+}
+.ds-pass .ds-input {
+  padding-inline-end: 48px;
+}
+.ds-pass button {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: var(--r-input);
+  cursor: pointer;
+}
+.ds-pass button:hover {
+  color: var(--ink);
+}
 .ds-lfoot {
   margin-top: 22px;
   text-align: center;
@@ -1382,4 +1451,20 @@
 .ds-btn:focus-within {
   outline: 2.5px solid var(--tape);
   outline-offset: 1px;
+}
+
+/* phones: a row of fields or buttons wraps, and a bare table scrolls by itself instead of the whole page */
+@media (max-width: 600px) {
+  .ds-content .ds-row {
+    flex-wrap: wrap;
+  }
+  .ds-content .ds-row > *,
+  .ds-content .ds-lbl {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .ds-content table.ds-tbl {
+    display: block;
+    max-width: 100%;
+  }
 }
