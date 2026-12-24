@@ -10,8 +10,10 @@ COPY frontend/package.json frontend/
 FROM base AS web-build
 RUN pnpm install --frozen-lockfile --filter frontend
 COPY frontend frontend
+# The public page's own address, if it has one, and the system's (see frontend/src/lib/site.ts).
+ARG VITE_PUBLIC_ADDRESS= VITE_SYSTEM_ADDRESS=
 # Same address as the screens: Caddy passes /api on to the server.
-RUN VITE_API_URL=/api pnpm --filter frontend build
+RUN VITE_API_URL=/api VITE_PUBLIC_ADDRESS="$VITE_PUBLIC_ADDRESS" VITE_SYSTEM_ADDRESS="$VITE_SYSTEM_ADDRESS" pnpm --filter frontend build
 
 FROM caddy:2-alpine AS web
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
