@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { PRINT_SAMPLES } from '../../../test/fixtures/print-samples';
 import { HtmlPdfRenderer } from './html-pdf-renderer';
 
-const SAMPLES_DIR = join(__dirname, '..', '..', '..', '..', 'docs', 'print-templates', 'samples');
 const DOCS = [
   'fabric-receipt',
   'fabric-issue',
@@ -15,9 +13,7 @@ const DOCS = [
 ];
 const NO_PRICE_DOCS = DOCS.filter((d) => d !== 'invoice' && d !== 'delivery-note');
 
-function sample(name: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(SAMPLES_DIR, `${name}.json`), 'utf8'));
-}
+const sample = (name: string) => PRINT_SAMPLES[name];
 
 describe('HtmlPdfRenderer', () => {
   const renderer = new HtmlPdfRenderer();
