@@ -8,6 +8,7 @@ import { useAuth } from '../lib/auth-store';
 import { getLang } from '../lib/lang';
 import { loginUrl } from '../lib/site';
 import { HOME } from './home-content';
+import { WithName } from './home-name';
 import { HomeSuits } from './home-suits';
 import './home.css';
 
@@ -63,7 +64,9 @@ export function HomeRoute() {
           />
         </div>
         <div className="home-hero" id="home-main" tabIndex={-1}>
-          <h1>{t.hero.title}</h1>
+          <h1>
+            <WithName>{t.hero.title}</WithName>
+          </h1>
           <p>{t.hero.text}</p>
           <div className="home-actions">
             {chat && (
@@ -173,14 +176,18 @@ export function HomeRoute() {
 
           <section className="home-founder">
             <img src={founder.photo} alt="" width={540} height={540} loading="lazy" />
-            <h2>{founder.name[lang]}</h2>
+            <h2>
+              <WithName>{founder.name[lang]}</WithName>
+            </h2>
             <p>{t.about.founder}</p>
           </section>
         </main>
 
         <footer className="home-foot">
           <BrandLogo on="dark-bg" width={140} />
-          <p>{t.footer}</p>
+          <p>
+            <WithName>{t.footer}</WithName>
+          </p>
           <a href={shop.facebook} {...OUTSIDE}>
             <bdi>{shop.name}</bdi> {t.onFacebook}
           </a>

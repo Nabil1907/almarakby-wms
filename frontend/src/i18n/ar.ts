@@ -19,8 +19,7 @@ export const ar = {
     whatsapp: 'واتساب',
     call: 'اتصل بنا',
     hero: {
-      // \u200D keeps the ب and the final ي apart; the page's font merges them otherwise.
-      title: 'المراكب\u200Dي للبدل الرجالية',
+      title: 'المراكبي للبدل الرجالية',
       text: 'بدل رسمية وأطقم توكسيدو من إنتاج مصنعينا في الوراق وشبرا الخيمة.',
       shop: 'صفحة المتجر',
     },
@@ -57,7 +56,7 @@ export const ar = {
       phones: 'الهاتف',
       map: 'عرض على الخريطة',
     },
-    footer: 'المراكب\u200Dي للبدل الرجالية. الوراق وشبرا الخيمة، مصر.',
+    footer: 'المراكبي للبدل الرجالية. الوراق وشبرا الخيمة، مصر.',
     onFacebook: 'على فيسبوك',
   },
   validation: {

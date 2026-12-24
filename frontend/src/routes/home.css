@@ -1,3 +1,14 @@
+/* Eight letters of IBM Plex Sans Arabic without merged shapes, for the name (home-name.tsx). */
+@font-face {
+  font-family: 'Almarakby Name';
+  font-weight: 400;
+  src: url('../assets/home/name/name-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Almarakby Name';
+  font-weight: 600;
+  src: url('../assets/home/name/name-600.woff2') format('woff2');
+}
 /* The public home page, designed for the phone first. One look in light and dark mode. */
 .home {
   --h-ink: #191716;
@@ -45,6 +56,9 @@
   font-size: 1.1rem;
   font-weight: 600;
   line-height: 1.5;
+}
+.home-name {
+  font-family: 'Almarakby Name', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
 }
 .home-hero {
   outline: none;
