@@ -128,33 +128,35 @@ export class ReportRepository extends BaseRepository {
     const at = Prisma.sql`m.occurred_at`;
     const inside = Prisma.sql`(TRUE ${this.from(at, s)})`;
     return Prisma.sql`
-      SELECT ${ITEM}, ${WAREHOUSE}, ${OWNER}, ${STOCK_UNIT},
+      SELECT ${ITEM}, f.name_ar AS "factoryAr", f.name_en AS "factoryEn", ${WAREHOUSE}, ${OWNER}, ${STOCK_UNIT},
              COALESCE(SUM(m.qty) FILTER (WHERE NOT ${inside}), 0) AS "opening",
              COALESCE(SUM(m.qty) FILTER (WHERE m.qty > 0 AND ${inside}), 0) AS "in",
              COALESCE(-SUM(m.qty) FILTER (WHERE m.qty < 0 AND ${inside}), 0) AS "out",
              SUM(m.qty) AS "closing"
         FROM stock_movements m
         JOIN items i ON i.id = m.item_id ${ITEM_JOINS}
-        JOIN warehouses w ON w.id = m.warehouse_id
+        JOIN warehouses w ON w.id = m.warehouse_id JOIN factories f ON f.id = w.factory_id
         LEFT JOIN customers c ON c.id = m.owner_customer_id
        WHERE m.warehouse_id IN ${w} ${this.to(at, s)} ${this.matches(s, this.orCustomer(s))}
-       GROUP BY i.id, b.id, u.id, w.id, c.id
+       GROUP BY i.id, b.id, u.id, w.id, f.id, c.id
       HAVING SUM(m.qty) <> 0 OR COUNT(*) FILTER (WHERE ${inside}) > 0
-       ORDER BY i.code, w.name_ar, c.name_ar NULLS FIRST`;
+       ORDER BY i.code, f.code, w.name_ar, c.name_ar NULLS FIRST`;
   }
 
   /** A reversal counts where the movement it undoes was counted. */
   private customerFabric(s: ReportScope, w: Prisma.Sql) {
     return Prisma.sql`
       SELECT * FROM (SELECT c.name_ar AS "customerAr", COALESCE(c.name_en, c.name_ar) AS "customerEn", ${ITEM}, ${WAREHOUSE}, ${STOCK_UNIT},
-             COALESCE(SUM(m.qty) FILTER (WHERE k.t IN ('RECEIPT', 'OPENING_BALANCE', 'RECLASSIFY_IN', 'RECLASSIFY_OUT')), 0) AS "received",
+             COALESCE(SUM(m.qty) FILTER (WHERE k.t IN ('RECEIPT', 'OPENING_BALANCE', 'RECLASSIFY_IN', 'RECLASSIFY_OUT') AND NOT k.cut), 0) AS "received",
              COALESCE(-SUM(m.qty) FILTER (WHERE k.t IN ('ISSUE_TO_WIP', 'SALE', 'RETURN_OUT')), 0) AS "issued",
-             COALESCE(SUM(m.qty) FILTER (WHERE k.t = 'RETURN_IN'), 0) AS "back",
+             COALESCE(SUM(m.qty) FILTER (WHERE k.t = 'RETURN_IN' OR k.cut), 0) AS "back",
              COALESCE(SUM(m.qty) FILTER (WHERE k.t IN ('TRANSFER_IN', 'TRANSFER_OUT', 'COUNT_ADJUSTMENT', 'SCRAP', 'REVERSAL')), 0) AS "other",
              SUM(m.qty) AS "remaining"
         FROM stock_movements m
         LEFT JOIN stock_movements o ON o.id = m.reverses_movement_id
-        CROSS JOIN LATERAL (SELECT COALESCE(o.movement_type, m.movement_type)::text AS t) k
+        JOIN documents d ON d.id = COALESCE(o.document_id, m.document_id)
+        -- Fabric back from cutting enters stock like a receipt, but the customer gave it to us only once.
+        CROSS JOIN LATERAL (SELECT COALESCE(o.movement_type, m.movement_type)::text AS t, d.type = 'CUTTING_RETURN' AS cut) k
         JOIN customers c ON c.id = m.owner_customer_id
         JOIN items i ON i.id = m.item_id ${ITEM_JOINS}
         JOIN warehouses w ON w.id = m.warehouse_id
@@ -192,16 +194,22 @@ export class ReportRepository extends BaseRepository {
       SELECT f.code AS "docFactory", d.type::text AS "docType", d.year AS "docYear", d.number AS "docNumber", d.status AS "docStatus",
              ${at} AS "date", ${ITEM}, w.id AS "warehouseId",
              COALESCE(sp.name_ar, c.name_ar, '—') AS "partyAr", COALESCE(sp.name_en, sp.name_ar, c.name_en, c.name_ar, '—') AS "partyEn",
-             pu.name_ar AS "unitAr", pu.name_en AS "unitEn",
-             l.qty_invoiced_purchase_unit AS "expected", l.qty_actual_purchase_unit AS "actual",
-             l.qty_invoiced_purchase_unit - l.qty_actual_purchase_unit AS "missing", sd.decision::text AS "decisionCode"
+             CASE WHEN r.missing IS NULL THEN pu.name_ar ELSE u.name_ar END AS "unitAr",
+             CASE WHEN r.missing IS NULL THEN pu.name_en ELSE u.name_en END AS "unitEn",
+             COALESCE(r.expected, l.qty_invoiced_purchase_unit) AS "expected", COALESCE(r.actual, l.qty_actual_purchase_unit) AS "actual",
+             COALESCE(r.missing, l.qty_invoiced_purchase_unit - l.qty_actual_purchase_unit) AS "missing", sd.decision::text AS "decisionCode"
         FROM document_lines l JOIN documents d ON d.id = l.document_id JOIN factories f ON f.id = d.factory_id
         JOIN items i ON i.id = l.item_id ${ITEM_JOINS} JOIN units pu ON pu.id = b.purchase_unit_id
         JOIN warehouses w ON w.id = d.warehouse_id
         LEFT JOIN suppliers sp ON sp.id = d.supplier_id LEFT JOIN customers c ON c.id = d.customer_id
         LEFT JOIN shortage_decisions sd ON sd.document_id = d.id
+        -- Fabric is short roll by roll, in stock units: only its short rolls are counted, as the receipt itself does.
+        LEFT JOIN LATERAL (
+          SELECT SUM(x.supplier_length) AS expected, SUM(x.actual_length) AS actual, SUM(x.supplier_length - x.actual_length) AS missing
+            FROM document_line_rolls x WHERE x.line_id = l.id AND x.actual_length < x.supplier_length
+        ) r ON TRUE
        WHERE d.type = 'RECEIPT' AND d.status IN ('POSTED', 'SHORTAGE_PENDING', 'CLOSED') AND d.warehouse_id IN ${w}
-         AND l.qty_actual_purchase_unit < l.qty_invoiced_purchase_unit
+         AND (r.missing > 0 OR l.qty_actual_purchase_unit < l.qty_invoiced_purchase_unit)
          ${this.from(at, s)} ${this.to(at, s)} ${this.matches(s, this.orCustomer(s))}
        ORDER BY ${at} DESC, d.id, l.line_no`;
   }

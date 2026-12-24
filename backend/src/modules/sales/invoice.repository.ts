@@ -17,7 +17,12 @@ const detailInclude = {
 const deliveryNoteInclude = {
   customer: true,
   salesOrder: true,
-  issueDocument: { include: { factory: true } },
+  issueDocument: {
+    include: {
+      factory: true,
+      lines: { orderBy: { lineNo: 'asc' as const }, include: { item: true } },
+    },
+  },
   signedBy: { select: { id: true, fullNameAr: true, fullNameEn: true } },
   lines: {
     orderBy: { lineNo: 'asc' as const },

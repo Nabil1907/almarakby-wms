@@ -107,7 +107,11 @@ describe('supplier accounts (e2e)', () => {
     expect(paid.balances).toEqual([
       { currencyCode: 'USD', charged: '200.00', paid: '150.00', balance: '50.00' },
     ]);
-    expect(paid.lines.at(-1)).toMatchObject({ balance: '50.00' });
+    // Paid on the day of the receipt: the goods come first, so the balance never dips below nothing owed.
+    expect(paid.lines.map((l: { kind: string; balance: string }) => [l.kind, l.balance])).toEqual([
+      ['RECEIPT', '200.00'],
+      ['PAYMENT', '50.00'],
+    ]);
 
     await post('acct', `/accounts/suppliers/payments/${p.id}/cancel`, { reason: '' }).expect(400);
     const cancel = { reason: 'اتسجلت غلط' };
