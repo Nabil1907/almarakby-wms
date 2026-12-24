@@ -34,3 +34,92 @@ body {
 .mantine-Button-root[data-size='sm'] {
   min-height: 36px;
 }
+
+/* The admin pages are built from Mantine parts: give them the look of ds-input, ds-lbl, ds-btn, ds-tbl and ds-chip. */
+.mantine-Input-input {
+  --input-bg: var(--surface);
+  --input-bd: var(--line);
+  --input-color: var(--ink);
+  border-width: 1.5px;
+}
+.mantine-Input-input:disabled {
+  --input-disabled-bg: var(--surface);
+  --input-disabled-color: var(--ink);
+  opacity: 0.5;
+}
+.mantine-InputWrapper-label {
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 400;
+}
+.mantine-Button-root {
+  border-width: 1.5px;
+  font-weight: 500;
+}
+.mantine-Button-root[data-variant='filled'],
+.mantine-Badge-root[data-variant='filled'] {
+  color: var(--on-solid);
+}
+/* A disabled button keeps its colours and fades, it does not turn into plain text. */
+.mantine-Button-root[data-disabled],
+.mantine-Button-root:disabled:not([data-loading]) {
+  background: var(--button-bg, var(--navy));
+  color: var(--button-color, var(--ink));
+  border: 1.5px solid var(--line);
+  opacity: 0.55;
+}
+.mantine-Button-root[data-variant='filled']:disabled:not([data-loading]),
+.mantine-Checkbox-input:disabled:checked + .mantine-Checkbox-icon {
+  color: var(--on-solid);
+}
+.mantine-Badge-root {
+  text-transform: none;
+  font-weight: 500;
+}
+.mantine-Table-table {
+  --table-border-color: var(--line);
+  background: var(--surface);
+}
+.mantine-Table-thead {
+  --table-sticky-header-offset: 0;
+  background: var(--surface2);
+}
+.mantine-Table-th {
+  color: var(--muted);
+  font-size: 0.83rem;
+  font-weight: 500;
+}
+.mantine-Checkbox-input {
+  --checkbox-color: var(--navy);
+  --checkbox-icon-color: var(--on-navy);
+  background: var(--surface);
+  border-color: var(--line);
+}
+.mantine-Checkbox-input:checked {
+  background: var(--navy);
+  border-color: var(--navy);
+}
+.mantine-Checkbox-input:disabled:not(:checked) + .mantine-Checkbox-icon {
+  opacity: 0;
+}
+.mantine-Checkbox-input:disabled {
+  opacity: 0.5;
+}
+.mantine-Modal-content,
+.mantine-Modal-header,
+.mantine-Drawer-content,
+.mantine-Drawer-header,
+.mantine-Popover-dropdown,
+.mantine-Menu-dropdown {
+  background: var(--surface);
+  border-color: var(--line);
+}
+.mantine-Modal-title,
+.mantine-Drawer-title {
+  font-weight: 600;
+}
+.mantine-Combobox-option:hover,
+.mantine-Combobox-option[data-combobox-selected] {
+  background: var(--hover);
+  color: var(--ink);
+}

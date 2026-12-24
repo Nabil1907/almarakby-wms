@@ -1,4 +1,11 @@
-import { IconDeviceDesktop, IconLogout, IconMenu2, IconMoon, IconSun } from '@tabler/icons-react';
+import {
+  IconDeviceDesktop,
+  IconKey,
+  IconLogout,
+  IconMenu2,
+  IconMoon,
+  IconSun,
+} from '@tabler/icons-react';
 import { useMantineColorScheme } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -135,6 +142,9 @@ export function Shell({
             >
               <ThemeIcon size={16} />
             </button>
+            <Link to="/change-password" className="ds-btn ghost sm inv">
+              <IconKey size={16} aria-hidden /> {S.changePassword.link}
+            </Link>
             <button type="button" className="ds-btn ghost sm inv" onClick={logout}>
               <IconLogout size={16} aria-hidden /> {S.ds.exit}
             </button>

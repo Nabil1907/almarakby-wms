@@ -1,4 +1,5 @@
 import { getLang } from './lang';
+import { notificationRoute } from './open-doc';
 import type { MyTask } from './receipts';
 
 /** Where "review" sends you for each task type — the real screen that can decide it. */
@@ -24,6 +25,8 @@ const ROUTE_FOR_TYPE: Record<string, string> = {
   'approval.scrap': '/scrap?status=PENDING_APPROVAL',
 };
 export const taskRoute = (type: string) => ROUTE_FOR_TYPE[type] ?? '/approvals';
+/** The document itself, opened on its page; the page alone when that kind cannot be opened by a link. */
+export const taskLink = (t: MyTask) => notificationRoute(t.type, t.documentId) ?? taskRoute(t.type);
 export const taskKey = (t: MyTask) => `${t.type}:${t.documentId}`;
 export const taskTitle = (t: MyTask, lang = getLang()) => (lang === 'en' ? t.titleEn : t.titleAr);
 

@@ -91,6 +91,7 @@ export const REPORTS: readonly ReportDefinition[] = [
     columns: [
       CODE,
       ITEM,
+      FACTORY,
       WAREHOUSE,
       OWNER,
       qty('opening', 'أول المدة', 'Opening'),

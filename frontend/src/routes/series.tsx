@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Ltr } from '../components/doc-no';
 import { Can } from '../components/can';
@@ -19,6 +19,8 @@ import {
   closeSeries,
   openSeries,
   recordSeriesVariance,
+  setSeriesPlan,
+  useFinishedItems,
   useSeries,
   useSeriesList,
   type SeriesDetail,
@@ -116,7 +118,15 @@ export function SeriesRoute() {
         onOpen={(r) => setOpen(r.id)}
       />
       {open && <SeriesDrawer id={open} onClose={() => setOpen(null)} />}
-      {creating && <NewSeries onClose={() => setCreating(false)} />}
+      {creating && (
+        <NewSeries
+          onClose={(openedId) => {
+            setCreating(false);
+            // The next thing a new series needs is its plan.
+            if (openedId) setOpen(openedId);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -130,6 +140,8 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     'series.reconcile',
     s ? { factoryId: s.factoryId } : undefined,
   );
+  const canPlan = usePermission('series.manage', s ? { factoryId: s.factoryId } : undefined);
+  const [planning, setPlanning] = useState(false);
   const [recording, setRecording] = useState<string | null>(null);
   const [reason, setReason] = useState<VarianceReason>('OTHER');
   const [qty, setQty] = useState('');
@@ -187,6 +199,26 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           ...(s.customer ? [{ label: m().customer, value: name(s.customer) }] : []),
         ]}
       />
+      {canPlan && !s.isClosed && !planning && (
+        <button
+          type="button"
+          className="ds-btn sm"
+          style={{ marginTop: 10 }}
+          onClick={() => setPlanning(true)}
+        >
+          {m().planSet}
+        </button>
+      )}
+      {planning && (
+        <PlanEditor
+          series={s}
+          onClose={() => setPlanning(false)}
+          onSaved={async () => {
+            await refresh();
+            setPlanning(false);
+          }}
+        />
+      )}
       <div className="ds-tbl short" style={{ marginTop: 10 }}>
         <table>
           <thead>
@@ -283,6 +315,119 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
       )}
     </SideDrawer>
+  );
+}
+
+/** What is wanted of each size, one style at a time. Saving sends the whole plan, so other styles stay as they were. */
+function PlanEditor({
+  series: s,
+  onClose,
+  onSaved,
+}: {
+  series: SeriesDetail;
+  onClose: () => void;
+  onSaved: () => Promise<unknown>;
+}) {
+  const itemName = useItemName();
+  const { data: items } = useFinishedItems();
+  const all = useMemo(() => items?.items ?? [], [items]);
+  const [plan, setPlan] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      s.reconciliation.filter((r) => r.planned > 0).map((r) => [r.itemId, String(r.planned)]),
+    ),
+  );
+  const [picked, setPicked] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  // Opens on the style the series already has.
+  const known = all.find((i) => i.parentItemId && s.reconciliation.some((r) => r.itemId === i.id));
+  const styleId = picked ?? known?.parentItemId ?? '';
+  const sizes = all.filter((i) => i.parentItemId === styleId);
+  const valid = Object.values(plan).every((q) => q === '' || /^\d{1,6}$/.test(q));
+  const total = Object.values(plan).reduce((sum, q) => sum + (Number(q) || 0), 0);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await setSeriesPlan(
+        s.id,
+        Object.entries(plan)
+          .filter(([, q]) => Number(q) > 0)
+          .map(([itemId, q]) => ({ itemId, plannedQty: Number(q) })),
+      );
+      notifyOk(m().savePlan);
+      await onSaved();
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="ds-form" style={{ marginTop: 12 }} aria-label={m().planTitle}>
+      <b>{m().planTitle}</b>
+      <p className="ds-muted ds-small">{m().planHint}</p>
+      <label className="ds-fsel">
+        <span>{m().styleColor}</span>
+        <select className="ds-input" value={styleId} onChange={(e) => setPicked(e.target.value)}>
+          <option value="">—</option>
+          {all
+            .filter((i) => !i.parentItemId)
+            .map((i) => (
+              <option key={i.id} value={i.id}>
+                {itemName(i)} ({i.code})
+              </option>
+            ))}
+        </select>
+      </label>
+      {styleId && sizes.length === 0 && <p className="ds-muted ds-small">{m().noSizes}</p>}
+      {sizes.length > 0 && (
+        <div className="ds-tbl short" style={{ marginTop: 10 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>{m().size}</th>
+                <th className="num">{m().planned}</th>
+                <th className="num">{m().received}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sizes.map((i) => (
+                <tr key={i.id}>
+                  <td>{i.size}</td>
+                  <td className="num">
+                    <input
+                      className="ds-input"
+                      style={{ width: 90 }}
+                      inputMode="numeric"
+                      aria-label={`${m().planned} ${i.size}`}
+                      value={plan[i.id] ?? ''}
+                      onChange={(e) => setPlan((p) => ({ ...p, [i.id]: e.target.value.trim() }))}
+                    />
+                  </td>
+                  <td className="num">
+                    {s.reconciliation.find((r) => r.itemId === i.id)?.received ?? 0}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="ds-row" style={{ marginTop: 10 }}>
+        <button
+          type="button"
+          className="ds-btn primary"
+          disabled={saving || !valid}
+          onClick={() => void save()}
+        >
+          {m().savePlan} ({total})
+        </button>
+        <button type="button" className="ds-btn ghost" onClick={onClose}>
+          {S.common.cancel}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -417,7 +562,7 @@ function FabricAtCutting({
   );
 }
 
-function NewSeries({ onClose }: { onClose: () => void }) {
+function NewSeries({ onClose }: { onClose: (openedId?: string) => void }) {
   const qc = useQueryClient();
   const name = useName();
   const { data: tree } = useTree('true');
@@ -435,14 +580,14 @@ function NewSeries({ onClose }: { onClose: () => void }) {
     if (!factoryId) return;
     setSaving(true);
     try {
-      await openSeries({
+      const opened = await openSeries({
         factoryId,
         customerId: customerId || null,
         customerFabricOrderId: orderId || null,
       });
       notifyOk(m().openSeries);
       await qc.invalidateQueries({ queryKey: ['series'] });
-      onClose();
+      onClose(opened.id);
     } catch (e) {
       notifyError(e);
     } finally {
@@ -452,7 +597,7 @@ function NewSeries({ onClose }: { onClose: () => void }) {
   return (
     <SideDrawer
       open
-      onClose={onClose}
+      onClose={() => onClose()}
       title={m().openSeries}
       footer={
         <button

@@ -1,4 +1,3 @@
-import { Button, Center, Stack, Text, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { BrandLogo } from '../components/brand-logo';
@@ -21,17 +20,15 @@ export function RequireAuth({ allowPasswordChange = false }: { allowPasswordChan
 
 export function ForbiddenPage() {
   return (
-    <Center h="60vh">
-      <Stack align="center" gap="xs">
-        <BrandLogo kind="shield" height={64} />
-        <Title order={1}>403</Title>
-        <Title order={3}>{S.forbidden.title}</Title>
-        <Text c="dimmed">{S.forbidden.text}</Text>
-        <Button component={Link} to="/" variant="light" mt="sm">
-          {S.forbidden.back}
-        </Button>
-      </Stack>
-    </Center>
+    <div className="ds-forbid">
+      <BrandLogo kind="shield" height={64} />
+      <h1>403</h1>
+      <h2>{S.forbidden.title}</h2>
+      <p className="ds-muted">{S.forbidden.text}</p>
+      <Link to="/" className="ds-btn primary">
+        {S.forbidden.back}
+      </Link>
+    </div>
   );
 }
 

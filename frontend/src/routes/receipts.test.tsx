@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { S } from '../i18n';
 import { setAccessToken } from '../lib/api';
 import { authStore } from '../lib/auth-store';
 import { applyLang } from '../lib/lang';
@@ -187,6 +188,27 @@ describe('receipt form: live unit conversion', () => {
     expect(await screen.findByText('OF-C1')).toBeInTheDocument();
     expect(screen.queryByText('OF-C2')).toBeNull();
     expect(await screen.findByRole('option', { name: 'S9 · M-1' })).toBeInTheDocument();
+  });
+
+  it('asks for the customer’s note number by its own name, before anything is saved', async () => {
+    stub();
+    await authStore.restore();
+    render(wrap(<ReceiptFormRoute />, perm('receipts.create')));
+    const store = (await screen.findByText('مخزن الأقمشة · المصنع الأول')).closest('select')!;
+    fireEvent.change(store, { target: { value: 'w1' } });
+    expect(screen.getByLabelText(/رقم فاتورة المورد/)).toBeRequired();
+    fireEvent.change(store, { target: { value: 'w3' } });
+    expect(screen.getByLabelText(/رقم الإذن/)).toBeRequired();
+    const customer = (await screen.findByText('عميل بخامته')).closest('select')!;
+    fireEvent.change(customer, { target: { value: 'c1' } });
+    await screen.findByText('OF-C1');
+    fireEvent.click(screen.getAllByText('+ ضيف')[0]);
+    fireEvent.click(screen.getByRole('button', { name: S.ds.m.saveReceipt }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('لسه ناقص: رقم الإذن / المرجع');
+    const saved = vi
+      .mocked(fetch)
+      .mock.calls.filter(([u, i]) => String(u).endsWith('/receipts') && i?.method === 'POST');
+    expect(saved).toEqual([]);
   });
 });
 

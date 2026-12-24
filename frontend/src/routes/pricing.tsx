@@ -12,6 +12,7 @@ import { S } from '../i18n';
 import { ownerLabel } from '../lib/item-owner';
 import { formatDateTime, formatNumber, formatQty } from '../lib/format';
 import { useName } from '../lib/name';
+import { useOpenDoc } from '../lib/open-doc';
 import { notifyError, notifyOk } from '../lib/notify';
 import {
   previewCosts,
@@ -36,8 +37,9 @@ const BASE = 'EGP';
 export function PricingRoute() {
   const name = useName();
   const [state, setState] = useState<'waiting' | 'priced'>('waiting');
-  const [open, setOpen] = useState<PricingReceipt | null>(null);
   const { data, isLoading, error } = usePricingReceipts({ state });
+  const [openId, setOpenId] = useOpenDoc();
+  const open = data?.items.find((r) => r.id === openId);
   const cols: Col<PricingReceipt>[] = [
     {
       id: 'no',
@@ -82,9 +84,9 @@ export function PricingRoute() {
         rowKey={(r) => r.id}
         loading={isLoading}
         error={error}
-        onOpen={setOpen}
+        onOpen={(r) => setOpenId(r.id)}
       />
-      {open && <PricingDrawer key={open.id} receipt={open} onClose={() => setOpen(null)} />}
+      {open && <PricingDrawer key={open.id} receipt={open} onClose={() => setOpenId(null)} />}
     </>
   );
 }

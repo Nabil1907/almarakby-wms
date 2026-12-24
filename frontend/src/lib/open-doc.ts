@@ -45,7 +45,7 @@ export function notificationRoute(type: string, documentId: string | null): stri
     return documentId
       ? `/invoices?tab=waiting&${PARAM}=new:${documentId}`
       : '/invoices?tab=waiting';
-  if (type === 'receipt.price') return '/pricing';
+  if (type === 'receipt.price') return documentId ? `/pricing?${PARAM}=${documentId}` : '/pricing';
   const page = PAGES[about];
   if (!page) return null;
   if (!documentId) return page;

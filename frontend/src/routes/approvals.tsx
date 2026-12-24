@@ -7,7 +7,7 @@ import { formatDateTime, formatEgp } from '../lib/format';
 import { useName } from '../lib/name';
 import { useScopes } from '../lib/permissions';
 import { useApprovalRules, useMyTasks, type MyTask } from '../lib/receipts';
-import { taskKey, taskRoute, taskTitle } from '../lib/tasks';
+import { taskKey, taskLink, taskTitle } from '../lib/tasks';
 import { joinList } from '../lib/lang';
 
 const t = S.ds;
@@ -72,7 +72,7 @@ export function ApprovalsRoute() {
         rowKey={taskKey}
         loading={isLoading}
         error={error}
-        onOpen={(x) => navigate(taskRoute(x.type))}
+        onOpen={(x) => navigate(taskLink(x))}
       />
     </>
   );

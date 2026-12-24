@@ -144,9 +144,7 @@ export function UsersRoute() {
                     {u.isActive ? S.users.active : S.users.inactive}
                   </Badge>
                 </Table.Td>
-                <Table.Td>
-                  {u.lastLoginAt ? formatDateTime(u.lastLoginAt) : S.users.never}
-                </Table.Td>
+                <Table.Td>{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : S.users.never}</Table.Td>
               </Table.Tr>
             ))}
             {query.data?.items.length === 0 && (
@@ -191,7 +189,11 @@ function UserDetails({ user }: { user: UserRow; onGone: () => void }) {
     void qc.invalidateQueries({ queryKey: ['users'] });
   };
   const save = useMutation({
-    mutationFn: () => api(`/users/${user.id}`, { method: 'PATCH', json: { ...nameBody(names, 'fullName'), phone } }),
+    mutationFn: () =>
+      api(`/users/${user.id}`, {
+        method: 'PATCH',
+        json: { ...nameBody(names, 'fullName'), phone },
+      }),
     onSuccess: done,
   });
   const toggle = useMutation({
@@ -225,6 +227,8 @@ function UserDetails({ user }: { user: UserRow; onGone: () => void }) {
       <NameFields value={names} onChange={setNames} disabled={!canManage} />
       <TextInput
         label={S.users.phone}
+        type="tel"
+        autoComplete="off"
         value={phone}
         onChange={(e) => setPhone(e.currentTarget.value)}
         disabled={!canManage}
@@ -233,7 +237,12 @@ function UserDetails({ user }: { user: UserRow; onGone: () => void }) {
         <Button
           onClick={() => save.mutate()}
           loading={save.isPending}
-          disabled={!canManage || !namesOk(names) || (JSON.stringify(names) === JSON.stringify(initNames(user)) && phone === (user.phone ?? ''))}
+          disabled={
+            !canManage ||
+            !namesOk(names) ||
+            (JSON.stringify(names) === JSON.stringify(initNames(user)) &&
+              phone === (user.phone ?? ''))
+          }
         >
           {S.common.save}
         </Button>
@@ -336,7 +345,10 @@ function CreateUserModal({ opened, onClose }: { opened: boolean; onClose: () => 
   const [asActive] = useState(true);
   const create = useMutation({
     mutationFn: () =>
-      api('/users', { method: 'POST', json: { ...form, ...nameBody(names, 'fullName'), phone: form.phone || undefined } }),
+      api('/users', {
+        method: 'POST',
+        json: { ...form, ...nameBody(names, 'fullName'), phone: form.phone || undefined },
+      }),
     onSuccess: () => {
       notifyOk(S.users.saved);
       setForm({ username: '', phone: '', temporaryPassword: '' });
@@ -347,8 +359,7 @@ function CreateUserModal({ opened, onClose }: { opened: boolean; onClose: () => 
   });
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [k]: e.currentTarget.value });
-  const valid =
-    form.username.length >= 3 && namesOk(names) && form.temporaryPassword.length >= 8;
+  const valid = form.username.length >= 3 && namesOk(names) && form.temporaryPassword.length >= 8;
   return (
     <Modal opened={opened} onClose={onClose} title={S.users.create} centered>
       <Stack>
@@ -357,11 +368,20 @@ function CreateUserModal({ opened, onClose }: { opened: boolean; onClose: () => 
           value={form.username}
           onChange={set('username')}
           dir="ltr"
+          autoComplete="off"
         />
         <NameFields value={names} onChange={setNames} />
-        <TextInput label={S.users.phone} value={form.phone} onChange={set('phone')} />
+        {/* Chrome puts the signed-in user's own name in the field above a password unless told this is a new account. */}
+        <TextInput
+          label={S.users.phone}
+          type="tel"
+          autoComplete="off"
+          value={form.phone}
+          onChange={set('phone')}
+        />
         <PasswordInput
           label={S.users.tempPassword}
+          autoComplete="new-password"
           value={form.temporaryPassword}
           onChange={set('temporaryPassword')}
         />

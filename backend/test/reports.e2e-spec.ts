@@ -92,7 +92,12 @@ describe('reports (e2e)', () => {
     const item = await w.item('accessory');
     await receiveQty(item.id, wh.id, 8, 1);
     const inside = await run(owner, 'item-movement', { warehouseId: wh.id, from: today() });
-    expect(inside.rows[0]).toMatchObject({ opening: '0.000', in: '8.000', closing: '8.000' });
+    expect(inside.rows[0]).toMatchObject({
+      factoryAr: w.f1.nameAr,
+      opening: '0.000',
+      in: '8.000',
+      closing: '8.000',
+    });
     const after = await run(owner, 'item-movement', { warehouseId: wh.id, from: '2999-01-01' });
     expect(after.rows[0]).toMatchObject({ opening: '8.000', in: '0.000', closing: '8.000' });
     const before = await run(owner, 'item-movement', { warehouseId: wh.id, to: '2020-01-01' });
@@ -140,6 +145,59 @@ describe('reports (e2e)', () => {
     expect(r.rows).toHaveLength(1);
     expect(r.rows[0]).toMatchObject({ missing: '12.000', decisionEn: 'Awaiting a decision' });
     expect(r.rows[0].docNo).toMatch(/^F1-R-/);
+  });
+
+  it('fabric short on its rolls is a shortage too, in stock units', async () => {
+    const wh = await w.warehouse('FABRIC', undefined, 'HR');
+    const item = await w.item('fabric');
+    const doc = await w.doc('RECEIPT', new Date());
+    await h.prisma.document.update({
+      where: { id: doc.id },
+      data: {
+        warehouseId: wh.id,
+        status: 'CLOSED',
+        lines: {
+          create: {
+            lineNo: 1,
+            itemId: item.id,
+            rolls: {
+              create: [
+                { supplierLength: 50, actualLength: 48 },
+                { supplierLength: 50, actualLength: 50 },
+              ],
+            },
+          },
+        },
+      },
+    });
+    const r = await run(owner, 'shortages', { warehouseId: wh.id });
+    expect(r.rows).toHaveLength(1);
+    expect(r.rows[0]).toMatchObject({ expected: '50.000', actual: '48.000', missing: '2.000' });
+  });
+
+  it('fabric back from cutting came back; the customer did not give it twice', async () => {
+    const wh = await w.warehouse('CUSTOMER_MATERIAL', undefined, 'CR');
+    const item = await w.item('fabric');
+    const customer = await w.customer();
+    for (const [type, actualLength] of [
+      ['RECEIPT', '70'],
+      ['CUTTING_RETURN', '6'],
+    ] as const) {
+      const doc = await w.doc(type, new Date());
+      await h.tx(async () =>
+        h.engine.receiveRolls({
+          documentId: doc.id,
+          itemId: item.id,
+          warehouseId: wh.id,
+          ownerCustomerId: customer.id,
+          rolls: [{ actualLength }],
+          userId: w.userId,
+        }),
+      );
+    }
+    const r = await run(owner, 'customer-fabric', { warehouseId: wh.id });
+    expect(r.rows).toHaveLength(1);
+    expect(r.rows[0]).toMatchObject({ received: '70.000', back: '6.000', remaining: '76.000' });
   });
 
   it('every report answers in both forms, and Excel keeps numbers as numbers', async () => {

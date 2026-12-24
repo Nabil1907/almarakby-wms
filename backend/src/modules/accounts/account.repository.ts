@@ -30,7 +30,10 @@ const FACTORY = Prisma.sql`f.id AS "factoryId", f.code AS "factoryCode", f.name_
 /** What is owed on each side: the company to its suppliers, the customers to the company. */
 @Injectable()
 export class AccountRepository extends BaseRepository {
-  /** Every line of these factories, of one party or of all, oldest first. */
+  /**
+   * Every line of these factories, of one party or of all, oldest first. A payment has a day and no hour, so
+   * within a day the goods come first and the money after them.
+   */
   findEntries(
     side: AccountSide,
     factoryIds: 'ALL' | string[],
@@ -43,7 +46,7 @@ export class AccountRepository extends BaseRepository {
        WHERE TRUE
          ${partyId ? Prisma.sql`AND e."partyId" = ${partyId}::uuid` : Prisma.empty}
          ${factoryIds === 'ALL' ? Prisma.empty : Prisma.sql`AND e."factoryId"::text IN (${Prisma.join(factoryIds)})`}
-       ORDER BY e."at", e."kind", e."id"`;
+       ORDER BY (e."at" AT TIME ZONE 'Africa/Cairo')::date, e."kind" IN ('PAYMENT', 'REFUND'), e."at", e."kind", e."id"`;
   }
 
   private payments(side: AccountSide) {
