@@ -21,8 +21,28 @@ interface AuthState {
 
 let state: AuthState = { status: 'loading', user: null };
 const listeners = new Set<() => void>();
+
+/** Only remembers that this browser was signed in, so visitors don't wait for a session check. */
+const HINT_KEY = 'wms.signedIn';
+const rememberSession = (signedIn: boolean) => {
+  try {
+    if (signedIn) localStorage.setItem(HINT_KEY, '1');
+    else localStorage.removeItem(HINT_KEY);
+  } catch {
+    /* no storage */
+  }
+};
+export const mayHaveSession = (): boolean => {
+  try {
+    return localStorage.getItem(HINT_KEY) === '1';
+  } catch {
+    return true;
+  }
+};
+
 const set = (next: AuthState) => {
   state = next;
+  if (next.status !== 'loading') rememberSession(next.status === 'authenticated');
   listeners.forEach((l) => l());
 };
 

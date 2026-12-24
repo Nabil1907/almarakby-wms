@@ -10,6 +10,51 @@ export const en: Dict = {
     unknownError: 'Something went wrong',
     listSep: ',',
   },
+  systemTitle: 'Almarakby Warehouse System',
+  publicHome: {
+    pageTitle: "Elmarakby | Men's suits",
+    skip: 'Skip to content',
+    menu: 'Page sections',
+    staffLogin: 'Staff login',
+    openSystem: 'Open the system',
+    hero: {
+      title: "Men's suits from the Elmarakby factory",
+      text: 'We make each suit from the roll of cloth to the finished piece, in two factories: Warraq and Shubra.',
+      contact: 'Contact us',
+      suitsAlt: 'Three suits: charcoal, navy pinstripe and tan',
+      shop: 'See the shop page',
+    },
+    sizes: 'Suit sizes',
+    about: {
+      nav: 'The factory',
+      title: 'From cloth to suit',
+      text: "Elmarakby is a men's formal wear factory in Egypt. Every suit goes through the same steps before it reaches the customer.",
+      steps: {
+        cloth: {
+          name: 'Cloth',
+          text: "Egyptian and imported fabrics. We can also work with the customer's own cloth.",
+        },
+        cutting: {
+          name: 'Cutting',
+          text: 'Every cut has a number, and the pieces per size are set before we start.',
+        },
+        delivery: {
+          name: 'Delivery',
+          text: 'Finished pieces are checked size by size, then go out to the customer.',
+        },
+      },
+    },
+    founders: { nav: 'Founders', title: 'Founders' },
+    contact: {
+      nav: 'Contact',
+      title: 'Contact us',
+      whatsapp: 'WhatsApp',
+      phones: 'Phone',
+      map: 'Open the map',
+      onFacebook: 'on Facebook',
+    },
+    footer: "Elmarakby, men's suits. Warraq and Shubra, Egypt.",
+  },
   validation: {
     required: 'This field is required',
     arabicRequired: 'The Arabic name must contain Arabic letters',

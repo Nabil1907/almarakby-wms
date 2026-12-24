@@ -3,13 +3,19 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { BrandLogo } from '../components/brand-logo';
 import { PageLoader } from '../components/ui';
 import { S } from '../i18n';
-import { useAuth } from '../lib/auth-store';
+import { mayHaveSession, useAuth } from '../lib/auth-store';
 import { usePermissions, useAnyPermission } from '../lib/permissions';
+import { HomeRoute } from '../routes/home';
 
-/** Everything behind the login: loads the session, forces the password change first. */
+/**
+ * Everything behind the login: loads the session, forces the password change first.
+ * A visitor at `/` gets the public home page; every other address asks for the login.
+ */
 export function RequireAuth({ allowPasswordChange = false }: { allowPasswordChange?: boolean }) {
   const { status, user } = useAuth();
   const location = useLocation();
+  const visitor = status === 'anonymous' || (status === 'loading' && !mayHaveSession());
+  if (visitor && location.pathname === '/') return <HomeRoute />;
   if (status === 'loading') return <PageLoader />;
   if (status === 'anonymous')
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;

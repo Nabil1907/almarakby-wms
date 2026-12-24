@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Navigate, RouterProvider, createBrowserRouter, type RouteObject } from 'react-router-dom';
+import { HomeRoute } from '../routes/home';
 import { LoginRoute } from '../routes/login';
 import { ProfileRoute } from '../routes/profile';
 import { ChangePasswordRoute } from '../routes/change-password';
@@ -78,6 +79,8 @@ export const routes: RouteObject[] = [
       ]
     : []),
   { path: '/login', element: <LoginRoute /> },
+  // The public page is also what a visitor sees at `/` (see RequireAuth); here it opens for signed-in staff too.
+  { path: '/home', element: <HomeRoute /> },
   {
     element: <RequireAuth allowPasswordChange />,
     children: [{ path: '/change-password', element: <ChangePasswordRoute /> }],
