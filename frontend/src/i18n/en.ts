@@ -58,6 +58,7 @@ export const en: Dict = {
     lockedHint: 'The account is temporarily locked after too many failed attempts.',
   },
   changePassword: {
+    link: 'Change password',
     title: 'Change your password',
     note: 'You must change the temporary password before you continue.',
     current: 'Current password',
