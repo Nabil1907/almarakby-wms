@@ -1,7 +1,6 @@
 # A public name gets its HTTPS certificate by itself. For an address inside the factory's network only, set
 # TLS_MODE="tls internal" (see docs/deployment.md).
-{$SITE_ADDRESS} {
-	{$TLS_MODE}
+(headers) {
 	encode zstd gzip
 	header {
 		X-Content-Type-Options nosniff
@@ -9,6 +8,24 @@
 		Referrer-Policy same-origin
 		-Server
 	}
+}
+
+(screens) {
+	handle {
+		root * /srv
+		@built path /assets/*
+		header @built Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/*
+		header @page Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# The system.
+{$SITE_ADDRESS} {
+	{$TLS_MODE}
+	import headers
 
 	handle_path /api/* {
 		# The API's own documentation is for developers.
@@ -20,13 +37,20 @@
 		}
 	}
 
-	handle {
-		root * /srv
-		@built path /assets/*
-		header @built Cache-Control "public, max-age=31536000, immutable"
-		@page not path /assets/*
-		header @page Cache-Control no-cache
-		try_files {path} /index.html
-		file_server
+	import screens
+}
+
+# The public home page (PUBLIC_ADDRESS). Of the server it reaches the logo and nothing else.
+{$PUBLIC_ADDRESS} {
+	import headers
+
+	handle /api/brand/logo {
+		uri strip_prefix /api
+		reverse_proxy api:3000
 	}
+	handle /api/* {
+		respond 404
+	}
+
+	import screens
 }

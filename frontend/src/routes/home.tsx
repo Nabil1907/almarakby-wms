@@ -5,6 +5,7 @@ import { LangSwitch } from '../components/lang-switch';
 import { S } from '../i18n';
 import { useAuth } from '../lib/auth-store';
 import { getLang } from '../lib/lang';
+import { loginUrl } from '../lib/site';
 import { HOME } from './home-content';
 import './home.css';
 
@@ -44,7 +45,7 @@ export function HomeRoute() {
           <a href="#contact">{t.contact.nav}</a>
         </nav>
         <LangSwitch />
-        <Link to={signedIn ? '/' : '/login'} className="home-staff">
+        <Link to={signedIn ? '/' : loginUrl()} className="home-staff">
           {signedIn ? t.openSystem : t.staffLogin}
         </Link>
       </header>

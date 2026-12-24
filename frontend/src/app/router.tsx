@@ -8,6 +8,7 @@ import { AdminUsersEntry } from './admin-entry';
 import { ForbiddenPage, RequireAnyPerm, RequireAuth, RequirePerm } from './guards';
 import { AdminLayout, OperationsLayout } from './layouts';
 import { authStore } from '../lib/auth-store';
+import { SITE } from '../lib/site';
 import { UsersRoute } from '../routes/admin/users';
 import { UserPermissionsRoute } from '../routes/admin/user-permissions';
 import { RolesRoute } from '../routes/admin/roles';
@@ -536,14 +537,20 @@ export const routes: RouteObject[] = [
   { path: '*', element: <Navigate to="/" replace /> },
 ];
 
-const router = createBrowserRouter(routes);
+/** On the public address there is only the home page. */
+const publicRoutes: RouteObject[] = [
+  { path: '/', element: <HomeRoute /> },
+  { path: '*', element: <Navigate to="/" replace /> },
+];
+
+const router = createBrowserRouter(SITE === 'public' ? publicRoutes : routes);
 
 let restoreStarted = false;
 
 export function AppRouter() {
   // Once per page load: a language switch remounts this component and must not refresh the session again.
   useEffect(() => {
-    if (restoreStarted) return;
+    if (restoreStarted || SITE === 'public') return;
     restoreStarted = true;
     void authStore.restore();
   }, []);

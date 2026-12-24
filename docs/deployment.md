@@ -21,6 +21,9 @@ alias wms='docker compose --env-file .env.production -f docker-compose.prod.yml'
    POSTGRES_PASSWORD=
    JWT_ACCESS_SECRET=
    JWT_REFRESH_SECRET=
+   # Optional: the public home page on its own name, with SITE_ADDRESS for staff only. Several names: separate with commas.
+   # Each must already point at this server. Run `wms up -d --build --wait` after changing it.
+   # PUBLIC_ADDRESS=example.com, www.example.com
    # Optional
    BACKUP_DIR=./backups
    BACKUP_AT=02:30
