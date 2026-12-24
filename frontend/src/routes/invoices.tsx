@@ -52,6 +52,11 @@ export function InvoicesRoute() {
     error: waitingError,
   } = useIssuesToInvoice(canInvoice && tab === 'waiting');
 
+  // `of:<issue>` asks for the invoice of an issue.
+  const openInvoice = open?.startsWith('of:')
+    ? data?.items.find((r) => r.issueDocumentId === open.slice(3))?.id
+    : open;
+
   const cols: Col<InvoiceRow>[] = [
     {
       id: 'no',
@@ -147,8 +152,8 @@ export function InvoicesRoute() {
       {open?.startsWith('new:') && (
         <NewInvoice issueDocumentId={open.slice(4)} onClose={() => setOpen(null)} />
       )}
-      {open && !open.startsWith('new:') && (
-        <InvoiceDrawer id={open} onClose={() => setOpen(null)} />
+      {openInvoice && !openInvoice.startsWith('new:') && (
+        <InvoiceDrawer id={openInvoice} onClose={() => setOpen(null)} />
       )}
     </>
   );
@@ -284,6 +289,7 @@ function InvoiceDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           />
         }
         confirmLabel={m().cancelInvoice}
+        ready={reason.trim().length >= 3}
         onConfirm={async () => {
           try {
             await cancelInvoice(inv.id, reason);

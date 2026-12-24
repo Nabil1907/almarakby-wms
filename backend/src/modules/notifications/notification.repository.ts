@@ -44,6 +44,35 @@ export class NotificationRepository extends BaseRepository {
     return new Set(rows.map((r) => `${r.userId}|${r.dedupeKey}`));
   }
 
+  /** Notifications of these kinds whose task has not been finished yet, read or not. */
+  findOpenTasks(where: { types: string[]; prefix: string }) {
+    return this.db.notification.findMany({
+      where: {
+        channel: 'IN_APP',
+        doneAt: null,
+        OR: [{ type: { in: where.types } }, { type: { startsWith: where.prefix } }],
+      },
+      select: { id: true, userId: true, type: true, dedupeKey: true, payload: true },
+    });
+  }
+
+  /**
+   * The task is finished: nothing is left to look at, so it counts as read. The key is given up, so that the
+   * same task is announced again if it ever comes back.
+   */
+  async markDone(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const now = new Date();
+    await this.db.notification.updateMany({
+      where: { id: { in: ids }, readAt: null },
+      data: { readAt: now },
+    });
+    await this.db.notification.updateMany({
+      where: { id: { in: ids } },
+      data: { doneAt: now, dedupeKey: null },
+    });
+  }
+
   async markAllRead(userId: string): Promise<number> {
     const { count } = await this.db.notification.updateMany({
       where: { userId, channel: 'IN_APP', readAt: null },

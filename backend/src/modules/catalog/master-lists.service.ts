@@ -105,7 +105,7 @@ export class MasterListsService {
       const before = await this.category(id);
       if (dto.trackingMode && dto.trackingMode !== before.trackingMode) {
         if (await this.usage.isUsed('category', id))
-          throw fieldLocked(['trackingMode'], 'طريقة التتبع (رولات أو كميات)', 'The tracking mode');
+          throw fieldLocked(['trackingMode'], 'طريقة التتبع (أتواب أو كميات)', 'The tracking mode');
       }
       const after = await this.categories.update(id, dto);
       await this.audit.record({

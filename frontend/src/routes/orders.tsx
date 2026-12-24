@@ -139,6 +139,7 @@ function OrderDrawer({
   const name = useName();
   const itemName = useItemName();
   const { data: o, error } = useOrder(id);
+  const [cancelling, setCancelling] = useState(false);
   const [closing, setClosing] = useState(false);
   const [reason, setReason] = useState('');
   const canClose = usePermission('orders.close');
@@ -172,20 +173,7 @@ function OrderDrawer({
               </button>
             )}
             {canClose && o.status === 'OPEN' && (
-              <button
-                type="button"
-                className="ds-btn danger"
-                onClick={async () => {
-                  try {
-                    await cancelOrder(o.id);
-                    notifyOk(m().cancelOrder);
-                    await refresh();
-                    onClose();
-                  } catch (e) {
-                    notifyError(e);
-                  }
-                }}
-              >
+              <button type="button" className="ds-btn danger" onClick={() => setCancelling(true)}>
                 {m().cancelOrder}
               </button>
             )}
@@ -295,6 +283,7 @@ function OrderDrawer({
           />
         }
         confirmLabel={S.ds.rc.reverse}
+        ready={!!reason.trim()}
         onConfirm={async () => {
           try {
             await reverseFinishedIssue(reversing!, reason);
@@ -306,6 +295,23 @@ function OrderDrawer({
                 qc.invalidateQueries({ queryKey: [k] }),
               ),
             );
+          } catch (e) {
+            notifyError(e);
+          }
+        }}
+      />
+      <ConfirmDialog
+        open={cancelling}
+        onClose={() => setCancelling(false)}
+        title={m().cancelOrder}
+        message={m().cancelOrderWhy}
+        confirmLabel={m().cancelOrder}
+        onConfirm={async () => {
+          try {
+            await cancelOrder(o.id);
+            notifyOk(m().cancelOrder);
+            await refresh();
+            onClose();
           } catch (e) {
             notifyError(e);
           }

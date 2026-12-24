@@ -252,11 +252,21 @@
 .ds-me small {
   font-size: 0.75rem;
 }
-/* The name takes the rest of its row; the buttons go under it. */
-.ds-me > div {
-  flex: 1 1 calc(100% - 52px);
+/* The person takes a row of their own; the buttons go under it. */
+.ds-mylink {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
+  padding: 4px;
+  border-radius: var(--r-input);
+  color: inherit;
+  text-decoration: none;
   overflow-wrap: anywhere;
+}
+.ds-mylink:hover {
+  background: var(--side-hover);
 }
 .ds-ava {
   display: inline-grid;
@@ -267,6 +277,18 @@
   background: var(--side-hover);
   flex: none;
   color: var(--side-strong);
+  overflow: hidden;
+}
+.ds-ava img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* On a page, not on the dark menu. */
+.ds-content .ds-ava,
+.mantine-Drawer-root .ds-ava {
+  background: var(--line);
+  color: var(--ink);
 }
 .ds-main {
   min-width: 0;
@@ -474,6 +496,10 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
 }
 .ds-tbl.short {
   max-height: 300px;
+}
+/* Many short columns in a drawer: their titles take two lines, so none hides behind a scroll. */
+.ds-tbl.fit thead th {
+  white-space: normal;
 }
 .ds-tbl table {
   width: 100%;
@@ -707,6 +733,10 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   padding: 14px 22px;
   border-top: 1px solid var(--line);
   background: var(--surface2);
+}
+/* Nothing this person can do here. */
+.ds-df:empty {
+  display: none;
 }
 .ds-x {
   border: 0;
@@ -1403,6 +1433,15 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.15));
   z-index: 100;
 }
+/* The bell is not at the edge of a phone: the list takes the width of the screen, not of the bell. */
+@media (max-width: 600px) {
+  .ds-notif-pop {
+    position: fixed;
+    inset-inline: 12px;
+    top: 64px;
+    width: auto;
+  }
+}
 .ds-notif-row {
   display: flex;
   flex-direction: column;
@@ -1434,10 +1473,21 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   background: var(--hover);
 }
 .ds-notif-row.unread {
-  background: var(--side-on);
+  background: var(--hover);
 }
 .ds-notif-row small {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
   color: var(--muted);
+}
+.ds-notif-row.done b {
+  color: var(--muted);
+  font-weight: 400;
+}
+.ds-notif-done {
+  color: var(--ok);
+  font-weight: 500;
 }
 
 /* Printed names: Arabic, with the English in smaller type underneath. */
@@ -1478,5 +1528,15 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   .ds-content table.ds-tbl {
     display: block;
     max-width: 100%;
+  }
+}
+/* A long item name in a phone's drawer takes two lines and leaves the room to the numbers. */
+@media (max-width: 600px) {
+  .ds-drawer .ds-tbl td:first-child {
+    white-space: normal;
+  }
+  .ds-drawer .ds-tbl th,
+  .ds-drawer .ds-tbl td {
+    padding-inline: 8px;
   }
 }

@@ -210,26 +210,28 @@ function History({ code, onClose }: { code: string; onClose: () => void }) {
   });
   return (
     <SideDrawer open onClose={onClose} title={`${tc.history} ${code}`}>
-      <table className="ds-tbl">
-        <thead>
-          <tr>
-            <th>{tc.when}</th>
-            <th>{tc.rate}</th>
-            <th>{tc.by}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(data ?? []).map((h) => (
-            <tr key={h.id}>
-              <td>{formatDateTime(h.effectiveFrom)}</td>
-              <td>
-                <Ltr>{Number(h.rate)}</Ltr>
-              </td>
-              <td>{name(h.createdBy)}</td>
+      <div className="ds-tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>{tc.when}</th>
+              <th>{tc.rate}</th>
+              <th>{tc.by}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {(data ?? []).map((h) => (
+              <tr key={h.id}>
+                <td>{formatDateTime(h.effectiveFrom)}</td>
+                <td>
+                  <Ltr>{Number(h.rate)}</Ltr>
+                </td>
+                <td>{name(h.createdBy)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </SideDrawer>
   );
 }

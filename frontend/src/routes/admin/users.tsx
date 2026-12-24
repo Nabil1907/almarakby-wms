@@ -16,6 +16,7 @@ import { useDebouncedValue, useDisclosure } from '@mantine/hooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Avatar, PhotoEditor } from '../../components/avatar';
 import { Can } from '../../components/can';
 import { useRoleOptions } from '../../components/catalog';
 import { useScopeLabel } from '../../components/scope-picker';
@@ -36,6 +37,7 @@ interface UserRow {
   fullNameAr: string;
   fullNameEn: string;
   phone: string | null;
+  photoId: string | null;
   isActive: boolean;
   isSuperAdmin: boolean;
   mustChangePassword: boolean;
@@ -126,7 +128,11 @@ export function UsersRoute() {
           <Table.Tbody>
             {(query.data?.items ?? []).map((u) => (
               <Table.Tr key={u.id} onClick={() => setSelected(u.id)} style={{ cursor: 'pointer' }}>
-                <Table.Td>{name(u)}</Table.Td>
+                <Table.Td>
+                  <Group gap="xs" wrap="nowrap">
+                    <Avatar person={u} size={32} /> {name(u)}
+                  </Group>
+                </Table.Td>
                 <Table.Td>
                   <Ltr>{u.username}</Ltr>
                 </Table.Td>
@@ -223,6 +229,8 @@ function UserDetails({ user }: { user: UserRow; onGone: () => void }) {
       <Text c="dimmed" size="sm">
         <Ltr>{user.username}</Ltr>
       </Text>
+
+      {canManage ? <PhotoEditor person={user} /> : <Avatar person={user} size={96} />}
 
       <NameFields value={names} onChange={setNames} disabled={!canManage} />
       <TextInput

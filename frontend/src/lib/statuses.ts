@@ -39,6 +39,9 @@ export const ORDER_TONE: Record<string, Tone> = {
   CANCELLED: 'muted',
 };
 
+/** A receipt sent back waits for its storekeeper; outside work that came back is finished. */
+const TONE_BY_TYPE: Record<string, Tone> = { 'RECEIPT:RETURNED': 'warn' };
+
 /** Used until /meta/enums answers (and on the gallery). Mirrors backend DOCUMENT_STATUS_LABELS. */
 export const FALLBACK_LABELS: Record<string, string> = {
   DRAFT: 'مسودة',
@@ -111,7 +114,7 @@ export function buildStatusMap(meta?: EnumsMeta, lang: Lang = 'ar'): StatusMap {
       (type && labels.get(`${type}:${status}`)) ||
       (lang === 'en' ? FALLBACK_LABELS_EN : FALLBACK_LABELS)[status] ||
       status,
-    tone: STATUS_TONE[status] ?? 'muted',
+    tone: TONE_BY_TYPE[`${type}:${status}`] ?? STATUS_TONE[status] ?? 'muted',
   });
 }
 

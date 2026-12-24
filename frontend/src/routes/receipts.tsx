@@ -387,6 +387,7 @@ function ReceiptDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           </>
         }
         confirmLabel={m().returnToKeeper}
+        ready={!!reason.trim()}
         onConfirm={() => {
           void run(() => returnReceipt(doc.id, reason), m().returnToKeeper);
           setReason('');
@@ -404,6 +405,7 @@ function ReceiptDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         }
         confirmLabel={S.ds.rc.reverse}
         danger
+        ready={!!reason.trim()}
         onConfirm={() => {
           void run(() => reverseReceipt(doc.id, reason), S.ds.rc.reverse);
           setReason('');
@@ -416,7 +418,7 @@ function ReceiptDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         message={
           deciding === 'CLAIM_SUPPLIER' ? (
             <>
-              {S.ds.rc.returnReasonPrompt}
+              {S.ds.rc.claimPrompt}
               {reasonBox(m().reason)}
             </>
           ) : (

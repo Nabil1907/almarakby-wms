@@ -33,7 +33,7 @@ export const ENUM_LABELS: { [E in EnumName]: Record<string, string> } = {
     SHOWROOM: 'معرض البيع',
     CUSTOMER_MATERIAL: 'مخزن خامات العملاء',
   },
-  TrackingMode: { ROLL: 'بالرول', QUANTITY: 'بالكمية' },
+  TrackingMode: { ROLL: 'بالتوب', QUANTITY: 'بالكمية' },
   CustomerType: { WHOLESALE: 'جملة', RETAIL: 'قطاعي', CORPORATE: 'شركات', BRANCH: 'فرع' },
   RollStatus: {
     AVAILABLE: 'متاح',
@@ -177,6 +177,8 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   'users.update': 'تعديل مستخدم',
   'users.activate': 'تفعيل مستخدم',
   'users.deactivate': 'إيقاف مستخدم',
+  'users.photo_set': 'تغيير صورة مستخدم',
+  'users.photo_remove': 'مسح صورة مستخدم',
   'users.reset_password': 'إعادة تعيين كلمة المرور',
   'users.revoke_sessions': 'إنهاء جلسات المستخدم',
   'users.role_assign': 'إسناد دور',

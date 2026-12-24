@@ -9,6 +9,7 @@ const userView = {
   fullNameEn: true,
   preferredLanguage: true,
   phone: true,
+  photoId: true,
   isActive: true,
   isSuperAdmin: true,
   mustChangePassword: true,
@@ -49,6 +50,7 @@ const profileView = {
   fullNameEn: true,
   preferredLanguage: true,
   phone: true,
+  photoId: true,
   isSuperAdmin: true,
   mustChangePassword: true,
 } satisfies Prisma.UserSelect;
@@ -187,6 +189,22 @@ export class UserRepository extends BaseRepository {
     data: { fullNameAr?: string; fullNameEn?: string; phone?: string | null },
   ): Promise<void> {
     await this.db.user.update({ where: { id }, data });
+  }
+
+  /** The person's picture now, held until the caller's transaction ends: of two changes at once none is lost. */
+  async lockPhoto(id: string): Promise<{ photoId: string | null } | undefined> {
+    const rows = await this.db.$queryRaw<
+      { photoId: string | null }[]
+    >`SELECT photo_id AS "photoId" FROM users WHERE id = ${id}::uuid FOR UPDATE`;
+    return rows[0];
+  }
+
+  async setPhoto(id: string, photoId: string | null): Promise<void> {
+    await this.db.user.update({ where: { id }, data: { photoId } });
+  }
+
+  async isPhotoInUse(photoId: string): Promise<boolean> {
+    return (await this.db.user.count({ where: { photoId } })) > 0;
   }
 
   setLanguage(id: string, preferredLanguage: User['preferredLanguage'] | undefined) {

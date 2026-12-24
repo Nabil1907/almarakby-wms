@@ -1,6 +1,6 @@
 import { IconX } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Attachments } from '../components/attachments';
 import { ConfirmDialog } from '../components/confirm-dialog';
@@ -241,7 +241,7 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             ))}
           </div>
         )}
-        <div className="ds-tbl short" style={{ marginTop: 10 }}>
+        <div className="ds-tbl fit" style={{ marginTop: 10 }}>
           <table>
             <thead>
               <tr>
@@ -256,46 +256,52 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             </thead>
             <tbody>
               {o.lines.map((l) => (
-                <tr key={l.itemId}>
-                  <td>
-                    <ItemCell
-                      name={itemName(l.item)}
-                      code={l.item.code}
-                      hex={l.item.colorHex ?? '#8a93a3'}
-                      kind={itemKind(l.item.base.category.code)}
-                    />
-                    {l.supplierColorNo && (
-                      <small className="ds-muted">
-                        {m.supplierColor}: <Ltr>{l.supplierColorNo}</Ltr>
-                      </small>
-                    )}
-                    <Attachments
-                      owner="fabric-order-lines"
-                      documentId={l.id}
-                      title={m.samplePhoto}
-                      addKeys={['fabric_orders.manage']}
-                      scope={{ factoryId: o.factoryId }}
-                    />
-                    <div className="ds-small">
-                      {l.remainingRolls.length > 0
-                        ? `${m.remainingRolls}: `
-                        : Number(l.received) > 0 && m.noRollsLeft}
-                      {l.remainingRolls.map((r) => (
-                        <span key={r.id} style={{ marginInlineEnd: 8 }}>
-                          <Ltr>{r.code}</Ltr> ({formatQty(r.remainingLength)})
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="num">{l.expectedMeters ? formatQty(l.expectedMeters) : '—'}</td>
-                  <td className="num">{formatQty(l.received)}</td>
-                  <td className="num">{formatQty(l.issuedToCutting)}</td>
-                  <td className="num">{formatQty(l.returnedFromCutting)}</td>
-                  <td className="num">{formatQty(l.issuedOtherwise)}</td>
-                  <td className="num">
-                    <b>{formatQty(l.remaining)}</b>
-                  </td>
-                </tr>
+                <Fragment key={l.itemId}>
+                  <tr>
+                    <td>
+                      <ItemCell
+                        name={itemName(l.item)}
+                        code={l.item.code}
+                        hex={l.item.colorHex ?? '#8a93a3'}
+                        kind={itemKind(l.item.base.category.code)}
+                      />
+                      {l.supplierColorNo && (
+                        <small className="ds-muted">
+                          {m.supplierColor}: <Ltr>{l.supplierColorNo}</Ltr>
+                        </small>
+                      )}
+                    </td>
+                    <td className="num">{l.expectedMeters ? formatQty(l.expectedMeters) : '—'}</td>
+                    <td className="num">{formatQty(l.received)}</td>
+                    <td className="num">{formatQty(l.issuedToCutting)}</td>
+                    <td className="num">{formatQty(l.returnedFromCutting)}</td>
+                    <td className="num">{formatQty(l.issuedOtherwise)}</td>
+                    <td className="num">
+                      <b>{formatQty(l.remaining)}</b>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td colSpan={7}>
+                      <Attachments
+                        owner="fabric-order-lines"
+                        documentId={l.id}
+                        title={m.samplePhoto}
+                        addKeys={['fabric_orders.manage']}
+                        scope={{ factoryId: o.factoryId }}
+                      />
+                      <div className="ds-small">
+                        {l.remainingRolls.length > 0
+                          ? `${m.remainingRolls}: `
+                          : Number(l.received) > 0 && m.noRollsLeft}
+                        {l.remainingRolls.map((r) => (
+                          <span key={r.id} style={{ marginInlineEnd: 8 }}>
+                            <Ltr>{r.code}</Ltr> ({formatQty(r.remainingLength)})
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                </Fragment>
               ))}
             </tbody>
           </table>

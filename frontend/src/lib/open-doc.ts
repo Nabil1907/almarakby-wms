@@ -36,16 +36,26 @@ const PAGES: Record<string, string> = {
   scrap: '/scrap',
 };
 
-/** The page of a document a notification is about. Null when its kind has no page. */
-export function notificationRoute(type: string, documentId: string | null): string | null {
+/**
+ * The page of a document a notification is about. Null when its kind has no page. Once its task is `done`, an
+ * issue leads to its invoice and a receipt to its price, not to the lists they have left.
+ */
+export function notificationRoute(
+  type: string,
+  documentId: string | null,
+  done = false,
+): string | null {
   const [kind, what] = type.split('.');
   // `result.transfer` and `approval.transfer` are about a transfer, like `transfer.send`.
   const about = kind === 'result' || kind === 'approval' ? what : kind;
+  if (type === 'finished_issue.invoice' && done)
+    return documentId ? `/invoices?${PARAM}=of:${documentId}` : '/invoices';
   if (type === 'finished_issue.invoice')
     return documentId
       ? `/invoices?tab=waiting&${PARAM}=new:${documentId}`
       : '/invoices?tab=waiting';
-  if (type === 'receipt.price') return documentId ? `/pricing?${PARAM}=${documentId}` : '/pricing';
+  if (type === 'receipt.price')
+    return documentId ? `/pricing?${done ? 'tab=priced&' : ''}${PARAM}=${documentId}` : '/pricing';
   const page = PAGES[about];
   if (!page) return null;
   if (!documentId) return page;

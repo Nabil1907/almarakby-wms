@@ -14,6 +14,7 @@ import { authStore, useAuth } from '../lib/auth-store';
 import { formatDate } from '../lib/format';
 import { BrandLogo } from '../components/brand-logo';
 import { LangSwitch } from '../components/lang-switch';
+import { Avatar } from '../components/avatar';
 import { NotificationBell } from '../components/notification-bell';
 import { RollScanProvider, ScanBox } from '../components/roll-scan';
 import { useName } from '../lib/name';
@@ -126,13 +127,13 @@ export function Shell({
             )}
           </nav>
           <div className="ds-me">
-            <span className="ds-ava" aria-hidden>
-              {name(user)[0]}
-            </span>
-            <div>
-              <b>{name(user)}</b>
-              <small>{user?.username}</small>
-            </div>
+            <Link to="/profile" className="ds-mylink" title={S.profile.title}>
+              <Avatar person={user} />
+              <span>
+                <b>{name(user)}</b>
+                <small>{user?.username}</small>
+              </span>
+            </Link>
             <button
               type="button"
               className="ds-btn ghost sm inv"

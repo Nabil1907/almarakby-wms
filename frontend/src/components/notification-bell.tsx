@@ -30,7 +30,8 @@ export function NotificationBell() {
   const unread = items.filter((n) => !n.readAt).length;
 
   // Something new on the bell is usually something new to do: the home and the menu numbers follow it.
-  const newest = items[0]?.id;
+  // The same goes for something somebody else has just finished.
+  const newest = items[0] && `${items[0].id}:${items.filter((n) => n.doneAt).length}`;
   const seen = useRef(newest);
   useEffect(() => {
     if (seen.current && newest && newest !== seen.current)
@@ -46,10 +47,11 @@ export function NotificationBell() {
 
   const onPick = async (n: MyNotification) => {
     setOpen(false);
-    const to = notificationRoute(n.type, n.payload.documentId);
+    const to = notificationRoute(n.type, n.payload.documentId, !!n.doneAt);
     // Somebody else just changed it: nothing on that page may come from what was read before.
     void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
     if (to) navigate(to);
+    if (n.readAt) return;
     await markNotificationRead(n.id).catch(() => undefined);
     await qc.invalidateQueries({ queryKey: ['me', 'notifications'] });
   };
@@ -81,11 +83,14 @@ export function NotificationBell() {
               <button
                 type="button"
                 key={n.id}
-                className={`ds-notif-row${n.readAt ? '' : ' unread'}`}
+                className={`ds-notif-row${n.readAt ? '' : ' unread'}${n.doneAt ? ' done' : ''}`}
                 onClick={() => void onPick(n)}
               >
                 <b>{lang === 'en' ? n.payload.titleEn : n.payload.titleAr}</b>
-                <small>{formatDateTime(n.createdAt)}</small>
+                <small>
+                  {formatDateTime(n.createdAt)}
+                  {n.doneAt && <span className="ds-notif-done">✓ {S.ds.taskDone}</span>}
+                </small>
               </button>
             ))
           )}

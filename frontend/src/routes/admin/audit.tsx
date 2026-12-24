@@ -13,8 +13,10 @@ import {
 } from '@mantine/core';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Avatar, type PersonRef } from '../../components/avatar';
 import { Can } from '../../components/can';
 import { usePermissionCatalog } from '../../components/catalog';
+import { Ltr } from '../../components/doc-no';
 import { PageHeader } from '../../components/ui';
 import { S } from '../../i18n';
 import { api, apiBlob } from '../../lib/api';
@@ -40,7 +42,7 @@ interface AuditRow {
   hash?: string;
   before?: Record<string, unknown> | null;
   after?: Record<string, unknown> | null;
-  user: (Named & { id: string; username: string }) | null;
+  user: (PersonRef & { username: string }) | null;
 }
 
 const RESULT_COLOR = { SUCCESS: 'green', DENIED: 'orange', FAILED: 'red' } as const;
@@ -261,7 +263,15 @@ export function AuditRoute() {
             {items.map((r) => (
               <Table.Tr key={r.id} onClick={() => setSelected(r.id)} style={{ cursor: 'pointer' }}>
                 <Table.Td>{formatDateTime(r.occurredAt)}</Table.Td>
-                <Table.Td>{name(r.user) || S.common.none}</Table.Td>
+                <Table.Td>
+                  {r.user ? (
+                    <Group gap="xs" wrap="nowrap">
+                      <Avatar person={r.user} size={28} /> {name(r.user)}
+                    </Group>
+                  ) : (
+                    S.common.none
+                  )}
+                </Table.Td>
                 <Table.Td>
                   {label(r.action)}{' '}
                   {r.viaDelegation && (
@@ -336,16 +346,16 @@ function AuditDetails({ id, label }: { id: string; label: (a: string) => string 
         {formatDateTime(r.occurredAt)} · {name(r.user) || S.common.none}
         {r.viaDelegation ? ` · ${S.audit.delegation}` : ''}
       </Text>
-      <Text size="sm" c="dimmed" dir="ltr" ta="right">
-        {entityLabel(r.entityType)} {r.entityId}
+      <Text size="sm" c="dimmed">
+        {entityLabel(r.entityType)} <Ltr>{r.entityId}</Ltr>
       </Text>
       {r.reason && (
         <Text size="sm">
           {S.audit.reasonLabel}: {r.reason}
         </Text>
       )}
-      <Text size="xs" c="dimmed" dir="ltr" ta="right">
-        {S.audit.ip}: {r.ip ?? '-'} · {S.audit.request}: {r.requestId ?? '-'}
+      <Text size="xs" c="dimmed">
+        {S.audit.ip}: <Ltr>{r.ip ?? '-'}</Ltr> · {S.audit.request}: <Ltr>{r.requestId ?? '-'}</Ltr>
       </Text>
       <DiffView before={r.before} after={r.after} />
     </Stack>
