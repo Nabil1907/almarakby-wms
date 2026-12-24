@@ -350,6 +350,7 @@ export const en: Dict = {
     perms: 'Permission',
     notifications: 'Notifications',
     noNotifications: 'No notifications',
+    taskDone: 'Done',
     markAllRead: 'Mark all as read',
     rc: {
       reverse: 'Reverse the document',

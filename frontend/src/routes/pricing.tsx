@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ConfirmDialog } from '../components/confirm-dialog';
 import { DataTable, type Col } from '../components/data-table';
 import { Ltr } from '../components/doc-no';
+import { useUrlFilters } from '../components/filter-toolbar';
 import { InfoGrid } from '../components/info-grid';
 import { ItemCell } from '../components/item-cell';
 import { PageHeader } from '../components/page-header';
@@ -36,7 +37,8 @@ const BASE = 'EGP';
 /** تسعير الاستلامات: receipts whose goods have no cost yet, and the ones already priced. */
 export function PricingRoute() {
   const name = useName();
-  const [state, setState] = useState<'waiting' | 'priced'>('waiting');
+  const f = useUrlFilters();
+  const state = f.get('tab') === 'priced' ? 'priced' : 'waiting';
   const { data, isLoading, error } = usePricingReceipts({ state });
   const [openId, setOpenId] = useOpenDoc();
   const open = data?.items.find((r) => r.id === openId);
@@ -72,7 +74,7 @@ export function PricingRoute() {
             role="tab"
             aria-selected={state === x}
             className={state === x ? 'on' : ''}
-            onClick={() => setState(x)}
+            onClick={() => f.set('tab', x === 'priced' ? x : '')}
           >
             {x === 'waiting' ? m().awaitingPrice : m().priced}
           </button>

@@ -1437,7 +1437,18 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   background: var(--side-on);
 }
 .ds-notif-row small {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
   color: var(--muted);
+}
+.ds-notif-row.done b {
+  color: var(--muted);
+  font-weight: 400;
+}
+.ds-notif-done {
+  color: var(--ok);
+  font-weight: 500;
 }
 
 /* Printed names: Arabic, with the English in smaller type underneath. */

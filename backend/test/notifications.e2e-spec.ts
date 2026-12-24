@@ -11,6 +11,7 @@ interface Bell {
   type: string;
   payload: { documentId: string; titleAr: string; titleEn: string };
   readAt: string | null;
+  doneAt: string | null;
 }
 
 /** Whatever waits for a person reaches their bell, once, and nobody else's. */
@@ -19,7 +20,16 @@ describe('notifications (e2e)', () => {
   let app: INestApplication;
   let world: Awaited<ReturnType<typeof stockWorld>>;
   let f2: { id: string };
-  const names = ['owner', 'gamal', 'sameh', 'keeper1', 'keeper2', 'mgamal', 'acct'] as const;
+  const names = [
+    'owner',
+    'gamal',
+    'sameh',
+    'keeper1',
+    'keeper2',
+    'mgamal',
+    'acct',
+    'mohamed',
+  ] as const;
   type Who = (typeof names)[number] | 'approver';
   const as = {} as Record<Who, LoggedIn>;
 
@@ -161,5 +171,152 @@ describe('notifications (e2e)', () => {
     await post('owner', '/me/notifications/read-all').expect(200);
     expect((await get('owner', '/me/notifications?unread=true').expect(200)).body).toEqual([]);
     expect((await bell('approver')).filter((n) => !n.readAt)).toHaveLength(others);
+  });
+
+  const state = async (who: Who, id: string, type: string) => {
+    const rows = (await bell(who, id)).filter((n) => n.type === type);
+    // Newest first, as the bell shows them.
+    return rows.map((n) => (n.doneAt ? (n.readAt ? 'done' : 'done, unread') : 'waits'));
+  };
+
+  it('what one person finishes is closed for everybody it was waiting for, and stays in the list', async () => {
+    const t = await asked();
+    expect(await state('owner', t.id, 'approval.transfer')).toEqual(['waits']);
+    expect(await state('approver', t.id, 'approval.transfer')).toEqual(['waits']);
+    await post('approver', `/transfers/${t.id}/decide`, { decision: 'APPROVED' }).expect(200);
+    for (const who of ['owner', 'approver'] as const)
+      expect(await state(who, t.id, 'approval.transfer')).toEqual(['done']);
+    expect(await state('keeper1', t.id, 'transfer.send')).toEqual(['waits']);
+    // News is not a task: it stays unread until it is opened.
+    const [news] = (await bell('keeper1', t.id)).filter((n) => n.type === 'result.transfer');
+    if (news) expect(news).toMatchObject({ readAt: null, doneAt: null });
+
+    await post('keeper1', `/transfers/${t.id}/send`).expect(200);
+    expect(await state('keeper1', t.id, 'transfer.send')).toEqual(['done']);
+    expect(await state('keeper2', t.id, 'transfer.receive')).toEqual(['waits']);
+    await post('keeper2', `/transfers/${t.id}/receive`, {
+      items: [{ itemId: t.item.id, qty: '8' }],
+    }).expect(200);
+    expect(await state('keeper2', t.id, 'transfer.receive')).toEqual(['done']);
+    expect(await state('owner', t.id, 'transfer.difference')).toEqual(['waits']);
+    await post('owner', `/transfers/${t.id}/resolve`, { decision: 'LOST', reason: 'x' }).expect(
+      200,
+    );
+    expect(await state('approver', t.id, 'transfer.difference')).toEqual(['done']);
+  });
+
+  it('a refusal closes it too, and reading alone does not', async () => {
+    const t = await asked();
+    const [n] = await bell('owner', t.id);
+    await post('owner', `/me/notifications/${n.id}/read`).expect(200);
+    expect((await bell('owner', t.id))[0]).toMatchObject({ doneAt: null });
+    await post('owner', `/transfers/${t.id}/decide`, { decision: 'REJECTED', reason: 'لا' }).expect(
+      200,
+    );
+    expect(await state('owner', t.id, 'approval.transfer')).toEqual(['done']);
+    expect(await state('approver', t.id, 'approval.transfer')).toEqual(['done']);
+  });
+
+  /** A receipt keeper1 wrote, in the status. */
+  const receipt = async (status: string) => {
+    const keeper = await h.prisma.user.findUniqueOrThrow({ where: { username: 'keeper1' } });
+    const store = await warehouse('ACCESSORY', world.f1.id);
+    const doc = await world.doc('RECEIPT', status === 'POSTED' ? new Date() : null);
+    await h.prisma.document.update({
+      where: { id: doc.id },
+      data: { status, warehouseId: store.id, createdById: keeper.id },
+    });
+    return doc.id;
+  };
+  const setStatus = (id: string, status: string) =>
+    h.prisma.document.update({ where: { id }, data: { status } });
+  /** As the modules do: the message is written with the change itself. */
+  const tell = async (who: Who, type: string, documentId: string) => {
+    const { id } = (await get(who, '/me').expect(200)).body;
+    await h.prisma.notification.create({
+      data: {
+        userId: id,
+        type,
+        channel: 'IN_APP',
+        payload: { documentId, titleAr: 'x', titleEn: 'x' },
+      },
+    });
+  };
+
+  it('a receipt sent back is announced again each time it comes back', async () => {
+    const id = await receipt('RETURNED');
+    await tell('keeper1', 'receipt.returned', id);
+    expect(await state('keeper1', id, 'receipt.returned')).toEqual(['waits']);
+    await setStatus(id, 'PENDING_CONFIRM');
+    expect(await state('keeper1', id, 'receipt.returned')).toEqual(['done']);
+    await setStatus(id, 'RETURNED');
+    await tell('keeper1', 'receipt.returned', id);
+    expect(await state('keeper1', id, 'receipt.returned')).toEqual(['waits', 'done']);
+    await setStatus(id, 'CANCELLED');
+    expect(await state('keeper1', id, 'receipt.returned')).toEqual(['done', 'done']);
+  });
+
+  it('receipts to confirm, short ones and recounts close with their document', async () => {
+    const toConfirm = await receipt('PENDING_CONFIRM');
+    const confirmers = (['owner', 'gamal', 'sameh'] as const).map(async (who) => ({
+      who,
+      now: await state(who, toConfirm, 'receipt.confirm'),
+    }));
+    const told = (await Promise.all(confirmers)).filter((x) => x.now.length > 0);
+    expect(told.length).toBeGreaterThan(0);
+    await setStatus(toConfirm, 'CANCELLED');
+    for (const { who } of told)
+      expect(await state(who, toConfirm, 'receipt.confirm')).toEqual(['done']);
+
+    const short = await receipt('SHORTAGE_PENDING');
+    await tell('owner', 'receipt.shortage', short);
+    expect(await state('owner', short, 'receipt.shortage')).toEqual(['waits']);
+    await setStatus(short, 'CLOSED');
+    expect(await state('owner', short, 'receipt.shortage')).toEqual(['done']);
+
+    const count = await world.doc('COUNT');
+    await setStatus(count.id, 'DRAFT');
+    await tell('keeper1', 'count.recount', count.id);
+    expect(await state('keeper1', count.id, 'count.recount')).toEqual(['waits']);
+    await setStatus(count.id, 'PENDING_APPROVAL');
+    expect(await state('keeper1', count.id, 'count.recount')).toEqual(['done']);
+  });
+
+  it('an issue to invoice closes with its invoice, and is announced anew when that is cancelled', async () => {
+    const store = await warehouse('FINISHED', world.f1.id);
+    const customer = await world.customer();
+    const issue = await world.doc('FINISHED_ISSUE', new Date());
+    await h.prisma.document.update({
+      where: { id: issue.id },
+      data: { warehouseId: store.id, customerId: customer.id },
+    });
+    expect(await state('mgamal', issue.id, 'finished_issue.invoice')).toEqual(['waits']);
+    const invoice = await h.prisma.salesInvoice.create({
+      data: {
+        year: 2999,
+        number: Math.floor(Math.random() * 1e8),
+        issueDocumentId: issue.id,
+        customerId: customer.id,
+        status: 'POSTED',
+        createdById: world.userId,
+      },
+    });
+    expect(await state('mgamal', issue.id, 'finished_issue.invoice')).toEqual(['done']);
+    await h.prisma.salesInvoice.update({
+      where: { id: invoice.id },
+      data: { status: 'CANCELLED' },
+    });
+    expect(await state('mgamal', issue.id, 'finished_issue.invoice')).toEqual(['waits', 'done']);
+  });
+
+  it('a receipt to price closes when the receipt is reversed', async () => {
+    const id = await receipt('POSTED');
+    const supplier = await h.prisma.supplier.create({
+      data: { nameAr: 'مورد', searchText: randomUUID() },
+    });
+    await h.prisma.document.update({ where: { id }, data: { supplierId: supplier.id } });
+    expect(await state('mohamed', id, 'receipt.price')).toEqual(['waits']);
+    await setStatus(id, 'REVERSED');
+    expect(await state('mohamed', id, 'receipt.price')).toEqual(['done']);
   });
 });

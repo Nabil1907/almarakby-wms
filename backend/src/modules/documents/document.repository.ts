@@ -45,6 +45,16 @@ export class DocumentRepository extends BaseRepository {
     });
   }
 
+  /** Which of these documents are in the status. */
+  async findIdsInStatus(ids: string[], status: string): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.db.document.findMany({
+      where: { id: { in: ids }, status },
+      select: { id: true },
+    });
+    return rows.map((d) => d.id);
+  }
+
   findById(id: string) {
     return this.db.document.findUnique({ where: { id } });
   }

@@ -161,6 +161,8 @@ export interface MyNotification {
   type: string;
   payload: { documentId: string | null; titleAr: string; titleEn: string };
   readAt: string | null;
+  /** When its task was finished, by anyone. Null while it waits, and on plain news. */
+  doneAt: string | null;
   createdAt: string;
 }
 export function useMyNotifications() {

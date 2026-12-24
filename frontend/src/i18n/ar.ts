@@ -347,6 +347,7 @@ export const ar = {
     perms: 'الصلاحية',
     notifications: 'الإشعارات',
     noNotifications: 'مفيش إشعارات',
+    taskDone: 'تم',
     markAllRead: 'علّم الكل مقروء',
     rc: {
       reverse: 'عكس المستند',

@@ -194,6 +194,8 @@ model User {
   preferredLanguage  String    @default("ar") @map("preferred_language")
   phone              String?
   passwordHash       String    @map("password_hash")
+  /// Names the file `avatars/<photoId>.webp` in the uploads; a new picture gets a new id.
+  photoId            String?   @map("photo_id") @db.Uuid
   isActive           Boolean   @default(true) @map("is_active")
   /// A system admin: holds every permission and cannot lose any (enforced by the RBAC engine). Never the owner.
   isSuperAdmin       Boolean   @default(false) @map("is_super_admin")
@@ -1479,8 +1481,10 @@ model Notification {
   channel   NotificationChannel
   sentAt    DateTime?           @map("sent_at") @db.Timestamptz(6)
   readAt    DateTime?           @map("read_at") @db.Timestamptz(6)
+  /// When the task behind it was finished, by anyone. Always null on plain news.
+  doneAt    DateTime?           @map("done_at") @db.Timestamptz(6)
   createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  /// Set for a waiting task, so the same one is never announced twice.
+  /// Set while a task waits, so the same one is never announced twice; cleared when it is done.
   dedupeKey String?             @map("dedupe_key")
 
   user User @relation(fields: [userId], references: [id])
@@ -1488,6 +1492,7 @@ model Notification {
   @@unique([userId, dedupeKey])
   @@index([userId, readAt])
   @@index([channel, sentAt])
+  @@index([channel, doneAt])
   @@map("notifications")
 }
 

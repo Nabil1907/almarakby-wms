@@ -407,6 +407,35 @@ it('the bell opens the document the notification is about', async () => {
   }
 });
 
+it('a finished task stays on the bell as done, is not counted, and still opens its document', async () => {
+  const note = (id: string, type: string, doneAt: string | null) => ({
+    id,
+    type,
+    payload: { documentId: `d-${id}`, titleAr: `إشعار ${id}`, titleEn: id },
+    readAt: doneAt,
+    doneAt,
+    createdAt: '2026-12-23T10:00:00Z',
+  });
+  const posted = server([
+    [
+      '/me/notifications',
+      200,
+      [note('n1', 'transfer.send', null), note('n2', 'transfer.receive', '2026-12-23T11:00:00Z')],
+    ],
+  ]);
+  show(<NotificationBell />, []);
+  const button = await screen.findByRole('button', { name: 'الإشعارات' });
+  await waitFor(() => expect(button).toHaveTextContent('1'));
+  fireEvent.click(button);
+  expect(screen.getAllByText(/تم$/)).toHaveLength(1);
+  const done = screen.getByText('إشعار n2').closest('button')!;
+  expect(done).toHaveTextContent('✓ تم');
+  fireEvent.click(done);
+  expect(posted).toEqual([]);
+  expect(notificationRoute('finished_issue.invoice', 'd1', true)).toBe('/invoices?open=of:d1');
+  expect(notificationRoute('receipt.price', 'd1', true)).toBe('/pricing?tab=priced&open=d1');
+});
+
 it('every kind of notification has its page, and all can be marked read at once', async () => {
   expect(
     [
