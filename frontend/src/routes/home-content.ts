@@ -95,7 +95,8 @@ export const HOME: {
     },
   ],
   suitSizes: [44, 46, 48, 50, 52, 54, 56, 58, 60, 62],
-  founder: { name: { ar: 'أحمد المراكبي', en: 'Ahmed Elmarakby' }, photo: founder },
+  // \u200D keeps the ب and the final ي apart; the page's font merges them otherwise.
+  founder: { name: { ar: 'أحمد المراكب\u200Dي', en: 'Ahmed Elmarakby' }, photo: founder },
   shop: { name: 'Gotelli', facebook: 'https://www.facebook.com/Gotelli.eg' },
   phones: ['0100 992 3090', '0114 093 8427', '0122 494 4584'],
   whatsapp: '201140938427',
