@@ -8,6 +8,9 @@ import { setAccessToken } from '../../lib/api';
 import { LoginRoute } from '../login';
 import { AuditRoute, DiffView } from './audit';
 import { RolesRoute } from './roles';
+import { UsersRoute } from './users';
+import { PERMISSIONS_QUERY_KEY, SCOPES_QUERY_KEY } from '../../lib/permissions';
+import { S } from '../../i18n';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
@@ -175,5 +178,36 @@ describe('DiffView', () => {
       screen.getByText('قديم').closest('td')?.getAttribute('style') ??
         screen.getByText('قديم').closest('td')?.className,
     ).toBeTruthy();
+  });
+});
+
+describe('UsersRoute', () => {
+  it('tells the browser a new user is not the one signed in, so it fills nothing', async () => {
+    stubApi({
+      '/users': () => json(200, { items: [], total: 0, page: 1, pageSize: 50 }),
+      '/': () => json(200, []),
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(PERMISSIONS_QUERY_KEY, [
+      { key: 'users.manage', scopes: [{ type: 'ALL' }], viaDelegation: false },
+      { key: 'users.create', scopes: [{ type: 'ALL' }], viaDelegation: false },
+    ]);
+    qc.setQueryData(SCOPES_QUERY_KEY, { factories: [], warehouses: [] });
+    render(
+      <QueryClientProvider client={qc}>
+        <MantineProvider>
+          <MemoryRouter>
+            <UsersRoute />
+          </MemoryRouter>
+        </MantineProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: S.users.create }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByLabelText(S.users.phone)).toHaveAttribute('autocomplete', 'off');
+    expect(dialog.getByLabelText(S.users.tempPassword)).toHaveAttribute(
+      'autocomplete',
+      'new-password',
+    );
   });
 });

@@ -211,6 +211,12 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   'receipts.price': 'تسعير إذن استلام',
   'notifications.read': 'قراءة إشعار',
   super_admin_only: 'عملية للمالك فقط',
+  'counts.submit': 'إرسال الجرد',
+  'counts.recount': 'طلب إعادة العدّ',
+  'counts.print': 'طباعة الجرد',
+  'documents.attach': 'إرفاق صورة بمستند',
+  'stock.set_roll_length': 'تسجيل طول توب',
+  'system.bootstrap': 'تجهيز النظام لأول مرة',
   'http.error': 'طلب فاشل',
 };
 

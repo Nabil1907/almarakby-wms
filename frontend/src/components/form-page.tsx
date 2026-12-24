@@ -37,10 +37,25 @@ export function FormPage({
 }
 
 /** A labelled field for form headers. */
-export function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({
+  label,
+  required,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  children: ReactNode;
+}) {
   return (
     <label className="ds-lbl">
-      {label}
+      <span>
+        {label}
+        {required && (
+          <span className="ds-req" aria-hidden>
+            {' *'}
+          </span>
+        )}
+      </span>
       {children}
     </label>
   );

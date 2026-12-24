@@ -196,6 +196,7 @@ function OrderDrawer({
           items={[
             { label: m().customer, value: name(o.customer) },
             { label: S.ds.cols.date, value: formatDateTime(o.createdAt) },
+            ...(o.notes ? [{ label: S.fab.m.notes, value: o.notes }] : []),
           ]}
         />
         <div className="ds-tbl short" style={{ marginTop: 10 }}>
@@ -347,6 +348,7 @@ function NewOrder({ onClose }: { onClose: () => void }) {
   const { data: customers } = useCustomers();
   const { data: items } = useFinishedItems();
   const [customerId, setCustomerId] = useState('');
+  const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<OrderLineInput[]>([]);
   const [saving, setSaving] = useState(false);
   const styleColors = useMemo(() => (items?.items ?? []).filter((i) => !i.parentItemId), [items]);
@@ -361,7 +363,7 @@ function NewOrder({ onClose }: { onClose: () => void }) {
     if (!customerId || lines.length === 0) return;
     setSaving(true);
     try {
-      await createOrder({ customerId, lines });
+      await createOrder({ customerId, notes: notes.trim() || undefined, lines });
       notifyOk(m().newOrder);
       await qc.invalidateQueries({ queryKey: ['orders'] });
       onClose();
@@ -403,6 +405,17 @@ function NewOrder({ onClose }: { onClose: () => void }) {
             </option>
           ))}
         </select>
+      </label>
+      <label className="ds-fsel">
+        <span>
+          {S.fab.m.notes} ({S.ds.m.optional})
+        </span>
+        <textarea
+          className="ds-input"
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
       </label>
       <div style={{ marginTop: 10 }}>
         {lines.map((l, i) => (

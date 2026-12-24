@@ -215,6 +215,12 @@ export const AUDIT_EVENT_LABELS_EN: Record<string, string> = {
   'receipts.price': 'Receipt priced',
   'notifications.read': 'Notification read',
   super_admin_only: 'Owner-only operation',
+  'counts.submit': 'Count submitted',
+  'counts.recount': 'Recount requested',
+  'counts.print': 'Count printed',
+  'documents.attach': 'Photo attached to a document',
+  'stock.set_roll_length': 'Roll length recorded',
+  'system.bootstrap': 'System first set up',
   'http.error': 'Failed request',
 };
 

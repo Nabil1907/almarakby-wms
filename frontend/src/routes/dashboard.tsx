@@ -14,7 +14,7 @@ import { useName } from '../lib/name';
 import { useAnyPermission, usePermission, useScopes } from '../lib/permissions';
 import { useMyTasks, type MyTask } from '../lib/receipts';
 import { useMoves, useStockSummary } from '../lib/stock';
-import { taskKey, taskRoute, taskTitle } from '../lib/tasks';
+import { taskKey, taskLink, taskTitle } from '../lib/tasks';
 
 /** Greeting → KPIs → "مطلوب منك دلوقتي" → "آخر الحركات" (screens 02, 15, 21, 34, 36). */
 export function DashboardRoute() {
@@ -135,7 +135,7 @@ export function DashboardRoute() {
             rowKey={taskKey}
             loading={tasksLoading}
             error={tasksError}
-            onOpen={(t) => navigate(taskRoute(t.type))}
+            onOpen={(t) => navigate(taskLink(t))}
             short
           />
         )}

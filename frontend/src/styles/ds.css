@@ -335,6 +335,15 @@
   top: 162px !important;
   pointer-events: none;
 }
+/* A drawer opens on the messages' side, so they move to the other one and never cover it. */
+body:has(.ds-drawer) .ds-toasts[data-position='top-left'] {
+  left: auto;
+  right: var(--mantine-spacing-md);
+}
+body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
+  right: auto;
+  left: var(--mantine-spacing-md);
+}
 /* On a phone the page's buttons drop under the title, so messages sit over the title instead. */
 @media (max-width: 600px) {
   .ds-toasts[data-position^='top-'] {
@@ -758,6 +767,9 @@
   font-size: 0.88rem;
   color: var(--muted);
   margin: 10px 0 0;
+}
+.ds-lbl .ds-req {
+  color: var(--tape);
 }
 .ds-lbl .ds-input {
   font-size: 1rem;

@@ -9,7 +9,7 @@ import { applyLang } from '../lib/lang';
 import { ADMIN_NAV, OPS_NAV, visibleNav, type NavItem } from '../lib/nav';
 import { PERMISSIONS_QUERY_KEY, SCOPES_QUERY_KEY, type MyPermission } from '../lib/permissions';
 import { moveTypeLabel } from '../lib/stock';
-import { taskBadges, taskRoute } from '../lib/tasks';
+import { taskBadges, taskLink, taskRoute } from '../lib/tasks';
 import { CuttingReturnNewRoute } from './cutting-returns';
 import { FabricIssueNewRoute, FabricIssuesRoute } from './fabric-issues';
 import { FabricOrdersRoute } from './fabric-orders';
@@ -386,6 +386,11 @@ describe('menu and tasks', () => {
       factoryId: 'f1',
       since: '',
     });
+    // "Review" opens the paper itself.
+    expect(taskLink({ ...task('approval.fabric_issue'), documentId: 'd1' })).toBe(
+      '/fabric/issues?open=d1',
+    );
+    expect(taskLink({ ...task('approval.finished_issue'), documentId: 'd1' })).toBe('/orders');
     expect(taskRoute('approval.fabric_issue')).toMatch(/^\/fabric\/issues/);
     expect(taskRoute('approval.supplier_return')).toMatch(/^\/fabric\/supplier-returns/);
     expect(taskRoute('approval.reclassification')).toMatch(/^\/fabric\/unclassified/);
@@ -410,6 +415,48 @@ it('pieces above the plan are explained as "other", never as waste', async () =>
   fireEvent.click(await screen.findByText('W7'));
   fireEvent.click(await screen.findByRole('button', { name: 'سجّل فرق' }));
   expect(within(screen.getByLabelText('السبب')).getAllByRole('option')).toHaveLength(1);
+});
+
+it('the pieces wanted of each size are entered on the series, next to what was received', async () => {
+  const size = (id: string, n: string) => ({ ...ITEM, id, size: n, parentItemId: 'st' });
+  const row = {
+    itemId: 's48',
+    item: size('s48', '48'),
+    planned: 4,
+    received: 3,
+    unexplained: 1,
+    explained: [],
+  };
+  const api = server([
+    [
+      '/me/permissions',
+      [{ key: 'series.manage', scopes: [{ type: 'ALL' }], viaDelegation: false }],
+    ],
+    ['/series/s1', { ...SERIES, reconciliation: [row], fabric: [] }],
+    ['/series', [SERIES]],
+    ['/categories', [{ id: 'cf', code: 'FINISHED' }]],
+    [
+      '/items',
+      page([{ ...ITEM, id: 'st', parentItemId: null }, size('s48', '48'), size('s50', '50')]),
+    ],
+  ]);
+  await authStore.loadUser();
+  show(<SeriesRoute />, ['series.manage', 'series.view']);
+  fireEvent.click(await screen.findByText('W7'));
+  fireEvent.click(await screen.findByRole('button', { name: 'اكتب المخطط' }));
+  expect(await screen.findByLabelText('المخطط 48')).toHaveValue('4');
+  change('المخطط 50', '6x');
+  expect(screen.getByRole('button', { name: /احفظ المخطط/ })).toBeDisabled();
+  change('المخطط 50', '6');
+  fireEvent.click(screen.getByRole('button', { name: 'احفظ المخطط (10)' }));
+  await waitFor(() =>
+    expect(api.posted('/series/s1/plan')).toEqual({
+      plan: [
+        { itemId: 's48', plannedQty: 4 },
+        { itemId: 's50', plannedQty: 6 },
+      ],
+    }),
+  );
 });
 
 it('the series card can be printed from the series', async () => {

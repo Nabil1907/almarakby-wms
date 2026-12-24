@@ -257,7 +257,7 @@ function TransferDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             { label: m().to, value: <Place at={doc.toWarehouse} of={doc.toWarehouse?.factory} /> },
             { label: S.ds.cols.date, value: formatDateTime(doc.createdAt) },
             { label: m().reason, value: doc.reason },
-            { label: m().receivedBy, value: name(doc.createdBy) },
+            { label: S.fab.m.by, value: name(doc.createdBy) },
             ...(doc.series
               ? [
                   {

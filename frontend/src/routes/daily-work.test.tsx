@@ -1,9 +1,10 @@
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { authStore } from '../lib/auth-store';
 import { applyLang } from '../lib/lang';
 import { notificationRoute } from '../lib/open-doc';
 import { PERMISSIONS_QUERY_KEY, SCOPES_QUERY_KEY, type MyPermission } from '../lib/permissions';
@@ -127,6 +128,7 @@ const transfer = (
 
 beforeEach(() => applyLang('ar'));
 afterEach(() => {
+  authStore.clear();
   vi.unstubAllGlobals();
   applyLang('ar');
 });
@@ -424,7 +426,7 @@ it('every kind of notification has its page, and all can be marked read at once'
     '/orders?open=d1',
     '/invoices?tab=waiting&open=new:d1',
     '/fabric/unclassified?tab=papers&open=d1',
-    '/pricing',
+    '/pricing?open=d1',
     null,
   ]);
   const posted = server([
@@ -455,6 +457,18 @@ it('a link opens the drawer of its document', async () => {
   expect(await screen.findByText(NOT_ALLOWED)).toBeInTheDocument();
 });
 
+it('a transfer names who recorded it, not who received it', async () => {
+  const doc = transfer({ status: 'APPROVED' });
+  server([
+    ['/transfers/t1', 200, doc],
+    ['/transfers', 200, [doc]],
+  ]);
+  show(<TransfersRoute />, []);
+  fireEvent.click(await screen.findByText('F1-T-26/9'));
+  expect(await screen.findByText('سجّلها')).toBeInTheDocument();
+  expect(screen.queryByText('استلمه')).toBeNull();
+});
+
 it('a transfer is refused only with a reason', async () => {
   const doc = transfer({ status: 'APPROVED' });
   const posted = server([
@@ -469,7 +483,8 @@ it('a transfer is refused only with a reason', async () => {
   fireEvent.click(await screen.findByText('F1-T-26/9'));
   fireEvent.click(await screen.findByRole('button', { name: 'رفض' }));
   const why = await screen.findByRole('textbox', { name: 'اكتب سبب الرفض' });
-  const confirm = () => screen.getAllByRole('button', { name: 'رفض' }).at(-1)!;
+  const confirm = () =>
+    within(why.closest<HTMLElement>('[role=dialog]')!).getByRole('button', { name: 'رفض' });
   expect(confirm()).toBeDisabled();
   fireEvent.change(why, { target: { value: 'مش محتاجينه' } });
   fireEvent.click(confirm());
@@ -581,6 +596,33 @@ describe('buttons only for whoever may use them', () => {
     invoices: [],
     issues: [{ id: 'd1', docNo: 'F1-D-26/7', status: 'POSTED', createdAt: '2026-12-23T09:00:00Z' }],
   };
+  it('an order carries a note, written with it and shown on it', async () => {
+    const posted = server([
+      [
+        '/me/permissions',
+        200,
+        [{ key: 'orders.create', scopes: [{ type: 'ALL' }], viaDelegation: false }],
+      ],
+      ['/orders/o1', 200, { ...order, notes: 'تسليم قبل العيد' }],
+      ['/orders', 200, { items: [order], total: 1, page: 1, pageSize: 50 }],
+      ['/categories', 200, []],
+      ['/customers', 200, { items: [order.customer], total: 1, page: 1, pageSize: 50 }],
+    ]);
+    await authStore.loadUser();
+    show(<OrdersRoute />, ['orders.create']);
+    fireEvent.click(await screen.findByText('O-26/7'));
+    expect(await screen.findByText('تسليم قبل العيد')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'إغلاق' }));
+    fireEvent.click(screen.getByRole('button', { name: 'أوردر جديد' }));
+    const form = within(await screen.findByRole('dialog'));
+    await form.findByRole('option', { name: 'عميل' });
+    fireEvent.change(form.getByLabelText('العميل'), { target: { value: 'c1' } });
+    fireEvent.change(screen.getByLabelText(/^ملاحظات/), { target: { value: ' مستعجل ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إضافة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toMatchObject({ path: '/orders', body: { notes: 'مستعجل' } });
+  });
   it.each([
     [['finished.issue'], 0],
     [['finished.issue', 'finished.reverse'], 1],

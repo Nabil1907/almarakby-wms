@@ -12,6 +12,7 @@ import { RollInputTable, type RollRow } from '../components/roll-input-table';
 import { S } from '../i18n';
 import { formatNumber } from '../lib/format';
 import { useFabricOrders } from '../lib/fabric';
+import { joinList } from '../lib/lang';
 import { useTree } from '../lib/master-data';
 import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName } from '../lib/name';
@@ -174,7 +175,16 @@ export function ReceiptFormRoute() {
       return null;
     }
   };
+  const invoiceLabel = isCustomerMaterial ? m().customerRefNo : m().supplierInvoiceNo;
+  // Checked before anything is saved, so that a missing number does not leave a draft behind.
+  const missing = [
+    !partyId && (isCustomerMaterial ? m().customer : m().supplier),
+    !invoiceNo.trim() && invoiceLabel,
+  ].filter((x): x is string => !!x);
+  const [tried, setTried] = useState(false);
   const saveAndSubmit = async () => {
+    setTried(true);
+    if (missing.length > 0) return;
     const saved = await save(true);
     if (!saved) return;
     try {
@@ -214,10 +224,11 @@ export function ReceiptFormRoute() {
                   setOrderId('');
                 }}
               />
-              <Field label={m().invoice}>
+              <Field label={invoiceLabel} required>
                 <input
                   className="ds-input"
                   dir="ltr"
+                  required
                   value={invoiceNo}
                   onChange={(e) => setInvoiceNo(e.target.value)}
                 />
@@ -328,6 +339,11 @@ export function ReceiptFormRoute() {
         summary={
           <span>
             {formatNumber(lines.length)} · {formatNumber(rollCount)}
+            {tried && missing.length > 0 && (
+              <span role="alert" className="ds-warnline" style={{ marginInlineStart: 12 }}>
+                {S.fin.m.missing(joinList(missing))}
+              </span>
+            )}
           </span>
         }
         actions={
