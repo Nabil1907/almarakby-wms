@@ -146,6 +146,15 @@ export class CreateItemDto {
   fabricOrigin?: 'EGYPTIAN' | 'TURKISH' | 'CHINESE' | null;
 }
 
+/** What the user has chosen so far for a new variant, to suggest its code. */
+export class SuggestCodeQuery {
+  @IsOptional() @IsUUID() designId?: string;
+  @IsOptional() @IsUUID() colorId?: string;
+  @IsOptional() @IsUUID() customerId?: string;
+  @IsOptional() @IsIn(['EGYPTIAN', 'TURKISH', 'CHINESE']) fabricOrigin?:
+    'EGYPTIAN' | 'TURKISH' | 'CHINESE';
+}
+
 export class UpdateItemDto {
   @NameArOptional(1, 80) variantNameAr?: string;
   @NameEnPatch(1, 80) variantNameEn?: string;

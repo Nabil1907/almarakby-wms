@@ -147,3 +147,117 @@ describe('a new factory', () => {
     await waitFor(() => expect(scopes()).toBe(before + 1));
   });
 });
+
+describe('a new fabric item', () => {
+  const setup = async () => {
+    const sent: Record<string, unknown>[] = [];
+    const category = { id: 'cat', code: 'FABRIC', nameAr: 'قماش', trackingMode: 'ROLL' };
+    const unit = { id: 'm', code: 'M', nameAr: 'متر', nameEn: 'Metre', isActive: true };
+    const base = {
+      id: 'b1',
+      code: 'D2074',
+      nameAr: 'قماش دسان 2074',
+      nameEn: 'Fabric 2074',
+      categoryId: 'cat',
+      category,
+      stockUnitId: 'm',
+      purchaseUnitId: 'm',
+      stockUnit: unit,
+      purchaseUnit: unit,
+      purchaseFactor: '1',
+      isActive: true,
+      items: [
+        {
+          id: 'i1',
+          code: 'C00201202',
+          variantNameAr: 'كحلي',
+          variantNameEn: 'Navy',
+          designId: 'd2',
+          isActive: true,
+        },
+      ],
+      nextVariantCode: 'D2074-01',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const u = new URL(url, 'http://localhost:3000');
+        if (init?.method === 'POST') {
+          sent.push(JSON.parse(String(init.body)));
+          return json(201, { id: 'new' });
+        }
+        if (u.pathname.endsWith('/me')) return json(200, { id: 'u1' });
+        if (u.pathname.endsWith('/me/permissions'))
+          return json(200, [
+            { key: 'items.manage', scopes: [{ type: 'ALL' }], viaDelegation: false },
+          ]);
+        if (u.pathname.endsWith('/meta/scopes'))
+          return json(200, { factories: [], warehouses: [] });
+        if (u.pathname.endsWith('/categories')) return json(200, [category]);
+        if (u.pathname.endsWith('/units')) return json(200, [unit]);
+        if (u.pathname.endsWith('/colors'))
+          return json(200, [
+            { id: 'k12', code: '012', nameAr: 'كحلي', nameEn: 'Navy', hex: null, isActive: true },
+          ]);
+        if (u.pathname.endsWith('/designs'))
+          return json(200, { items: [{ id: 'd2', serialNo: 2, supplierDesignNo: '2074' }] });
+        if (u.pathname.endsWith('/suggest-code')) {
+          const letter = { TURKISH: 'T', CHINESE: 'C' }[u.searchParams.get('fabricOrigin') ?? ''];
+          const ready = letter && u.searchParams.get('designId') && u.searchParams.get('colorId');
+          return json(200, {
+            kind: 'FABRIC',
+            code: ready ? `002012${letter}` : null,
+            next: 'D2074-01',
+            missing: ready ? [] : ['owner'],
+            taken: false,
+          });
+        }
+        if (u.pathname.endsWith('/item-bases/b1')) return json(200, base);
+        return json(200, { items: [base], total: 1, page: 1, pageSize: 50 });
+      }),
+    );
+    await authStore.loadUser();
+    render(wrap(<AdminItemsRoute />));
+    fireEvent.click((await screen.findAllByText('D2074'))[0]);
+    fireEvent.click(await screen.findByText('+ لون أو مقاس'));
+    await screen.findByText('012 · كحلي');
+    fireEvent.change(screen.getByLabelText(/^اللون/), { target: { value: 'k12' } });
+    const owner = (v: string) =>
+      fireEvent.change(screen.getByLabelText('القماش بتاع مين؟'), { target: { value: v } });
+    const save = () => {
+      const all = screen.getAllByText('احفظ');
+      fireEvent.click(all.find((b) => b.closest('.ds-panel'))!);
+    };
+    return { sent, owner, save };
+  };
+
+  it('fills the code from the choices, follows the origin, and saves it', async () => {
+    const { sent, owner, save } = await setup();
+    owner('TURKISH');
+    await screen.findByDisplayValue('002012T');
+    owner('CHINESE');
+    await screen.findByDisplayValue('002012C');
+    save();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    // The base has a navy already, so the name says which one this is.
+    expect(sent[0]).toMatchObject({
+      code: '002012C',
+      colorId: 'k12',
+      designId: 'd2',
+      fabricOrigin: 'CHINESE',
+      variantNameAr: 'كحلي (صيني)',
+      colorHex: null,
+    });
+  });
+
+  it('keeps a code typed by hand when the choices change', async () => {
+    const { sent, owner, save } = await setup();
+    owner('TURKISH');
+    fireEvent.change(await screen.findByDisplayValue('002012T'), { target: { value: 'my-1' } });
+    owner('CHINESE');
+    await screen.findByText('رجّع الكود المقترح 002012C');
+    save();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ code: 'MY-1' });
+  });
+});

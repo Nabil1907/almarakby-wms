@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { buildSearchText } from '../../common/arabic-search';
+import { buildFabricCode } from '../../common/fabric-code';
 import { parseCustomerMaterialCode } from '../../common/customer-material-code';
 import { badRequest, conflict, notFound } from '../../common/errors';
 import { RequestContext } from '../../common/request-context';
@@ -8,7 +9,13 @@ import { AuditService } from '../audit/audit.service';
 import { AccessService } from '../rbac/access.service';
 import { PermissionService } from '../rbac/permission.service';
 import { canSeeWarehouse, visibilityOf } from '../structure/visibility';
-import type { CreateItemDto, ItemListQuery, MinLevelDto, UpdateItemDto } from './catalog.dto';
+import type {
+  CreateItemDto,
+  ItemListQuery,
+  MinLevelDto,
+  SuggestCodeQuery,
+  UpdateItemDto,
+} from './catalog.dto';
 import { formatVariantCode, maxVariantNumber } from './item-codes';
 import { ItemRepository } from './item.repository';
 import { ItemBaseRepository } from './item-base.repository';
@@ -51,6 +58,47 @@ export class ItemsService {
     };
   }
 
+  /**
+   * The code to offer for a new variant. Fabric rolls get the factory's code, built from the design,
+   * the colour and the owner; `missing` names the parts not chosen yet. Anything else, or fabric of
+   * no design, gets the base's next number.
+   */
+  async suggestCode(baseId: string, q: SuggestCodeQuery) {
+    const base = await this.bases.findWithItems(baseId);
+    if (!base) throw notFound('الصنف الأساسي غير موجود');
+    const next = formatVariantCode(
+      base.code,
+      maxVariantNumber(
+        base.code,
+        base.items.map((i) => i.code),
+      ) + 1,
+    );
+    if (base.category.code !== 'FABRIC')
+      return { kind: 'NEXT' as const, code: next, next, missing: [], taken: false };
+
+    const [designSerial, color, customer] = await Promise.all([
+      q.designId ? this.items.findDesignSerial(q.designId) : null,
+      q.colorId ? this.colors.findById(q.colorId) : null,
+      q.customerId ? this.parties.findById('customer', q.customerId) : null,
+    ]);
+    const customerCode = (customer as { code?: string | null } | null)?.code ?? null;
+    const missing: ('design' | 'color' | 'owner' | 'customerCode')[] = [];
+    if (designSerial === null) missing.push('design');
+    if (!color || !/^\d+$/.test(color.code)) missing.push('color');
+    if (q.customerId ? !customer : !q.fabricOrigin) missing.push('owner');
+    else if (q.customerId && !/^\d+$/.test(customerCode ?? '')) missing.push('customerCode');
+    if (missing.length) return { kind: 'FABRIC' as const, code: null, next, missing, taken: false };
+
+    const parts = { designSerial: designSerial!, colorCode: Number(color!.code) };
+    const code = buildFabricCode(
+      q.customerId
+        ? { kind: 'CUSTOMER', ...parts, customerCode: Number(customerCode) }
+        : { kind: 'COMPANY', ...parts, origin: q.fabricOrigin! },
+    );
+    const taken = !!(await this.items.findByCode(code));
+    return { kind: 'FABRIC' as const, code, next, missing, taken };
+  }
+
   /** A new variant under a base, with a generated code `{base}-{NN}`. */
   create(baseId: string, dto: CreateItemDto) {
     return this.tx.run(async () => {
@@ -59,6 +107,8 @@ export class ItemsService {
       if (!base) throw notFound('الصنف الأساسي غير موجود');
       if (!base.isActive) throw badRequest('BASE_INACTIVE', 'الصنف الأساسي موقوف');
       await this.checkFabric(dto);
+      if (dto.colorId && !(await this.colors.findById(dto.colorId)))
+        throw badRequest('COLOR_NOT_FOUND', 'اللون غير موجود', undefined, 'Colour not found');
       const dup = await this.items.findActiveVariant(baseId, dto.variantNameAr);
       if (dup)
         throw badRequest('VARIANT_EXISTS', 'يوجد صنف بنفس اللون أو المقاس في هذا الصنف الأساسي');

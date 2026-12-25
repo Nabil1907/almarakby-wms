@@ -273,6 +273,11 @@ export class ItemRepository extends BaseRepository {
     return (await this.db.design.count({ where: { id } })) > 0;
   }
 
+  async findDesignSerial(id: string): Promise<number | null> {
+    const d = await this.db.design.findUnique({ where: { id }, select: { serialNo: true } });
+    return d?.serialNo ?? null;
+  }
+
   /** The size SKUs of these style-colors. */
   findSizesOf(parentItemIds: string[]) {
     return this.db.item.findMany({

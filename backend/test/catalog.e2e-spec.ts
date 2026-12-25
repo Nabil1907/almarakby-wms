@@ -493,4 +493,63 @@ describe('catalog (e2e)', () => {
       .expect(200);
     expect(patched.body.designId).toBe(design.id);
   });
+
+  it('suggests the code of a new fabric from its design, colour and owner', async () => {
+    const base = await newBase();
+    const design = (
+      await http(app)
+        .post('/designs/resolve')
+        .set(admin.auth)
+        .send({ supplierDesignNo: `D-${rndBaseCode()}` })
+    ).body;
+    const color = await prisma.color.findUniqueOrThrow({ where: { code: '012' } });
+    const customer = await prisma.customer.findFirstOrThrow({ where: { code: { not: null } } });
+    const suggest = async (baseId: string, query: object, who = admin) =>
+      http(app).get(`/item-bases/${baseId}/suggest-code`).set(who.auth).query(query);
+    const serial = String(design.serialNo).padStart(3, '0');
+    const parts = { designId: design.id, colorId: color.id };
+
+    expect((await suggest(base.id, {})).body).toMatchObject({
+      code: null,
+      next: `${base.code}-01`,
+      missing: ['design', 'color', 'owner'],
+    });
+    for (const [fabricOrigin, letter] of [
+      ['EGYPTIAN', 'E'],
+      ['TURKISH', 'T'],
+      ['CHINESE', 'C'],
+    ])
+      expect((await suggest(base.id, { ...parts, fabricOrigin })).body).toMatchObject({
+        kind: 'FABRIC',
+        code: `${serial}012${letter}`,
+        missing: [],
+        taken: false,
+      });
+    expect((await suggest(base.id, { ...parts, customerId: customer.id })).body.code).toBe(
+      `C${serial}012${customer.code}`,
+    );
+
+    const code = `${serial}012T`;
+    const names = { variantNameAr: rndName('لون'), variantNameEn: rndEn() };
+    const add = (extra: object) =>
+      http(app)
+        .post(`/item-bases/${base.id}/items`)
+        .set(admin.auth)
+        .send({ ...names, ...extra });
+    expect((await add({ colorId: design.id })).body.code).toBe('COLOR_NOT_FOUND');
+    const made = await add({ ...parts, fabricOrigin: 'TURKISH', code }).expect(201);
+    expect(made.body).toMatchObject({ code, colorId: color.id });
+    expect((await suggest(base.id, { ...parts, fabricOrigin: 'TURKISH' })).body.taken).toBe(true);
+
+    const button = await newBase({
+      categoryId: ref.accessory,
+      stockUnitId: ref.pc,
+      purchaseUnitId: ref.pc,
+    });
+    expect((await suggest(button.id, parts)).body).toMatchObject({
+      kind: 'NEXT',
+      code: `${button.code}-01`,
+    });
+    expect((await suggest(base.id, {}, gamal)).status).toBe(403);
+  });
 });

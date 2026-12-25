@@ -24,6 +24,7 @@ import {
   ItemListQuery,
   SetItemLocationsDto,
   SetMinLevelsDto,
+  SuggestCodeQuery,
   UpdateCategoryDto,
   UpdateColorDto,
   UpdateItemBaseDto,
@@ -143,6 +144,11 @@ export class CatalogController {
   @Authenticated()
   getBase(@Param('id', uuid()) id: string) {
     return this.bases.get(id);
+  }
+  @Get('item-bases/:id/suggest-code')
+  @RequirePermission('items.manage')
+  suggestCode(@Param('id', uuid()) id: string, @Query() q: SuggestCodeQuery) {
+    return this.items.suggestCode(id, q);
   }
   @Post('item-bases')
   @RequirePermission('items.manage')
