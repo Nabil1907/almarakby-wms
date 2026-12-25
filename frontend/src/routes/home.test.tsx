@@ -1,5 +1,5 @@
 import { MantineProvider } from '@mantine/core';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RequireAuth } from '../app/guards';
@@ -39,13 +39,12 @@ function open(path: string) {
   );
 }
 
-it('shows a visitor the home page, with the founders, the shop and a way in for staff', () => {
+it('shows a visitor the home page, with the founder, the shop and a way in for staff', () => {
   const fetched = vi.fn();
   vi.stubGlobal('fetch', fetched);
   open('/');
   expect(screen.getByRole('heading', { level: 1, name: S.publicHome.hero.title })).toBeTruthy();
-  for (const p of HOME.founders)
-    expect(screen.getByRole('heading', { name: p.name.ar })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: HOME.founder.name.ar })).toBeTruthy();
   expect(screen.getByRole('link', { name: S.publicHome.hero.shop }).getAttribute('href')).toBe(
     HOME.shop.facebook,
   );
@@ -60,9 +59,8 @@ it('shows a visitor the home page, with the founders, the shop and a way in for 
         .getByRole('link', { name: `${S.publicHome.contact.map}: ${a.label.ar}` })
         .getAttribute('href'),
     ).toBe(a.map);
-  expect(
-    screen.getByRole('link', { name: S.publicHome.contact.whatsapp }).getAttribute('href'),
-  ).toBe(`https://wa.me/${HOME.whatsapp}`);
+  for (const a of screen.getAllByRole('link', { name: /واتساب/ }))
+    expect(a.getAttribute('href')).toBe(`https://wa.me/${HOME.whatsapp}`);
   expect(document.title).toBe(S.publicHome.pageTitle);
   expect(fetched).not.toHaveBeenCalled();
 });
@@ -91,4 +89,14 @@ it('does not make visitors wait for the session check, nor flash the page at sta
   auth.hint = true;
   open('/');
   expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+});
+
+it('shows every suit photo, or only those of the suit that is picked', () => {
+  open('/home');
+  const photos = () =>
+    within(screen.getByRole('list', { name: S.publicHome.suits.title })).getAllByRole('img');
+  expect(photos()).toHaveLength(HOME.suits.flatMap((s) => s.photos).length);
+  const [, navy] = HOME.suits;
+  fireEvent.click(screen.getByRole('button', { name: navy!.name.ar }));
+  expect(photos()).toHaveLength(navy!.photos.length);
 });

@@ -166,6 +166,32 @@ export function useCategories(active: 'true' | 'all' = 'true') {
     enabled,
   });
 }
+/** The factory's colours; the number is part of every fabric code. */
+export interface ColorRow {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  hex: string | null;
+  isActive: boolean;
+}
+export function useColors(active: 'true' | 'all' = 'true') {
+  const enabled = useEnabled();
+  return useQuery({
+    queryKey: ['md', 'colors', active],
+    queryFn: () => api<ColorRow[]>(`/colors${qs({ active })}`),
+    enabled,
+  });
+}
+export interface CodeSuggestion {
+  /** FABRIC: built from the design, colour and owner. NEXT: the base's next number. */
+  kind: 'FABRIC' | 'NEXT';
+  code: string | null;
+  next: string;
+  missing: ('design' | 'color' | 'owner' | 'customerCode')[];
+  /** Another item already has this code. */
+  taken: boolean;
+}
 export function useUnits(active: 'true' | 'all' = 'true') {
   const enabled = useEnabled();
   return useQuery({

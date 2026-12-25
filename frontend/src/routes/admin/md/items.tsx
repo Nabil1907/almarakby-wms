@@ -24,14 +24,26 @@ import { designNo, useDesigns } from '../../../lib/fabric';
 import { formatNumber } from '../../../lib/format';
 import {
   MD_KEY,
+  qs,
   useCategories,
+  useColors,
   useUnits,
   usePaged,
   type BaseDetail,
   type BaseRow,
+  type CodeSuggestion,
+  type Party,
 } from '../../../lib/master-data';
 import { NameFields } from '../../../components/name-fields';
-import { initNames, nameBody, namesOk, useName, type NamePair } from '../../../lib/name';
+import {
+  initNames,
+  nameBody,
+  namesOk,
+  nameTaken,
+  qualifyName,
+  useName,
+  type NamePair,
+} from '../../../lib/name';
 import { notifyOk } from '../../../lib/notify';
 import { usePermission } from '../../../lib/permissions';
 
@@ -358,25 +370,61 @@ function BaseForm({ base, onClose }: { base?: BaseDetail; onClose: () => void })
 
 function NewVariant({ base, onDone }: { base: BaseDetail; onDone: () => void }) {
   const qc = useQueryClient();
-  const [names, setNames] = useState<NamePair>({ nameAr: '', nameEn: '' });
-  const [hex, setHex] = useState('#3b4a7a');
+  const { data: colors } = useColors();
   const isFabric = base.category.trackingMode === 'ROLL';
-  const [code, setCode] = useState('');
-  const [designId, setDesignId] = useState('');
+  // null: not typed, so the name follows the colour and the code follows the suggestion.
+  const [typedNames, setNames] = useState<NamePair | null>(null);
+  const [typedCode, setCode] = useState<string | null>(null);
+  const [colorId, setColorId] = useState('');
+  const [hex, setHex] = useState<string | null>(null);
+  // A base is usually one design: start from the design its fabrics already have.
+  const [designId, setDesignId] = useState(() => {
+    const used = new Set(base.items.flatMap((i) => i.designId ?? []));
+    return used.size === 1 ? [...used][0] : '';
+  });
   // '' the factory, not said where from; an origin; or 'CUSTOMER' with the customer beside it.
   const [owner, setOwner] = useState('');
-  const [customerId, setCustomerId] = useState('');
+  const [customer, setCustomer] = useState<Party | null>(null);
+
+  const color = colors?.find((c) => c.id === colorId);
+  const origin = ORIGINS.find((o) => o === owner);
+  const ownerBody = {
+    ...(isFabric && owner === 'CUSTOMER' && customer ? { customerId: customer.id } : {}),
+    ...(isFabric && origin ? { fabricOrigin: origin } : {}),
+  };
+  // The colour's name; when the base has it already, also whose it is, as names are unique in a base.
+  const colorNames = initNames(color);
+  const names =
+    typedNames ??
+    (nameTaken(
+      colorNames,
+      base.items.filter((i) => i.isActive),
+    )
+      ? qualifyName(colorNames, origin ? ORIGIN_NAMES[origin] : owner && customer)
+      : colorNames);
+
+  const params = { designId, colorId, ...ownerBody };
+  const { data: suggestion, isFetching } = useQuery({
+    queryKey: [...MD_KEY, 'suggest-code', base.id, params],
+    queryFn: () => api<CodeSuggestion>(`/item-bases/${base.id}/suggest-code${qs(params)}`),
+  });
+  const suggested = suggestion?.code ?? '';
+  const ownCode = typedCode?.trim() ?? '';
+  // A plain next number is left to the server, so that two people adding at once do not clash.
+  const code = ownCode || (suggestion?.kind === 'FABRIC' ? suggested : '');
+  const taken = !ownCode && !!suggestion?.taken;
+
   const add = useMutation({
     mutationFn: () =>
       api(`/item-bases/${base.id}/items`, {
         method: 'POST',
         json: {
           ...nameBody(names, 'variantName'),
-          colorHex: hex,
-          ...(code.trim() ? { code: code.trim() } : {}),
+          colorHex: hex ?? color?.hex ?? null,
+          ...(colorId ? { colorId } : {}),
+          ...(code ? { code } : {}),
           ...(isFabric && designId ? { designId } : {}),
-          ...(isFabric && owner === 'CUSTOMER' ? { customerId } : {}),
-          ...(isFabric && owner && owner !== 'CUSTOMER' ? { fabricOrigin: owner } : {}),
+          ...ownerBody,
         },
       }),
     onSuccess: async () => {
@@ -387,17 +435,7 @@ function NewVariant({ base, onDone }: { base: BaseDetail; onDone: () => void }) 
   });
   return (
     <div className="ds-panel" style={{ marginTop: 10 }}>
-      <NameFields value={names} onChange={setNames} />
-      <Field label={ti.color}>
-        <input
-          type="color"
-          className="ds-input"
-          value={hex}
-          onChange={(e) => setHex(e.target.value)}
-          aria-label={ti.color}
-          style={{ maxWidth: 90, padding: 4 }}
-        />
-      </Field>
+      <ColorField value={colorId} onChange={setColorId} />
       {isFabric && (
         <div className="ds-two">
           <DesignField value={designId} onChange={setDesignId} />
@@ -418,27 +456,53 @@ function NewVariant({ base, onDone }: { base: BaseDetail; onDone: () => void }) 
             <PartyPicker
               type="customer"
               label={S.stk.fabricOwner.customer}
-              value={customerId}
-              onChange={setCustomerId}
+              value={customer?.id ?? ''}
+              onChange={(_id, party) => setCustomer(party ?? null)}
             />
           )}
         </div>
       )}
+      <NameFields value={names} onChange={setNames} />
+      <Field label={S.cyc.item.swatch}>
+        <input
+          type="color"
+          className="ds-input"
+          value={hex ?? color?.hex ?? '#8a93a3'}
+          onChange={(e) => setHex(e.target.value)}
+          aria-label={S.cyc.item.swatch}
+          style={{ maxWidth: 90, padding: 4 }}
+        />
+      </Field>
       <TextField
         label={t.code}
         hint={
-          <>
-            {S.cyc.item.codeHint}: <Ltr>{base.nextVariantCode}</Ltr>
-          </>
+          suggestion && !suggested
+            ? S.cyc.item.codeMissing(
+                suggestion.missing.map((m) => S.cyc.item.codeParts[m]).join('، '),
+                suggestion.next,
+              )
+            : S.cyc.item.codeHint
         }
-        value={code}
+        value={typedCode ?? suggested}
         ltr
         onChange={(v) => setCode(v.toUpperCase())}
       />
+      {taken && <p className="ds-warnline">{S.cyc.item.codeTaken(suggested)}</p>}
+      {typedCode !== null && suggested && typedCode !== suggested && (
+        <button type="button" className="ds-btn ghost sm" onClick={() => setCode(null)}>
+          {S.cyc.item.codeUse(suggested)}
+        </button>
+      )}
       <button
         type="button"
         className="ds-btn primary"
-        disabled={add.isPending || !namesOk(names) || (owner === 'CUSTOMER' && !customerId)}
+        style={{ marginTop: 10 }}
+        disabled={
+          add.isPending ||
+          !namesOk(names) ||
+          (owner === 'CUSTOMER' && !customer) ||
+          (!ownCode && (isFetching || !suggestion || taken))
+        }
         onClick={() => add.mutate()}
       >
         {t.save}
@@ -447,8 +511,77 @@ function NewVariant({ base, onDone }: { base: BaseDetail; onDone: () => void }) 
   );
 }
 
+/** The factory's list of colours, and a new one with the next number. */
+function ColorField({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const qc = useQueryClient();
+  const name = useName();
+  const { data: all } = useColors('all');
+  const [names, setNames] = useState<NamePair | null>(null);
+  const next = String(
+    Math.max(0, ...(all ?? []).map((c) => Number(c.code)).filter(Number.isFinite)) + 1,
+  ).padStart(3, '0');
+  const add = useMutation({
+    mutationFn: () =>
+      api<{ id: string }>('/colors', { method: 'POST', json: { code: next, ...nameBody(names!) } }),
+    onSuccess: async (c) => {
+      await qc.invalidateQueries({ queryKey: [...MD_KEY, 'colors'] });
+      notifyOk(t.saved);
+      setNames(null);
+      onChange(c.id);
+    },
+  });
+  return (
+    <>
+      <SelectField
+        label={S.cyc.item.color}
+        hint={S.cyc.item.colorHint}
+        value={value}
+        placeholder=""
+        options={(all ?? [])
+          .filter((c) => c.isActive)
+          .map((c) => ({ value: c.id, label: `${c.code} · ${name(c)}` }))}
+        onChange={onChange}
+      />
+      {names ? (
+        <div className="ds-panel">
+          <NameFields value={names} onChange={setNames} />
+          <p className="ds-muted">{S.cyc.item.newColorNo(next)}</p>
+          <div className="ds-row">
+            <button
+              type="button"
+              className="ds-btn"
+              disabled={add.isPending || !all || !namesOk(names)}
+              onClick={() => add.mutate()}
+            >
+              {S.cyc.item.saveColor}
+            </button>
+            <button type="button" className="ds-btn ghost" onClick={() => setNames(null)}>
+              {S.common.cancel}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="ds-btn ghost sm"
+          style={{ marginBlock: 8 }}
+          onClick={() => setNames({ nameAr: '', nameEn: '' })}
+        >
+          {S.cyc.item.newColor}
+        </button>
+      )}
+    </>
+  );
+}
+
 /** Customer, or the factory with the country it bought from. */
 const ORIGINS = ['EGYPTIAN', 'TURKISH', 'CHINESE'] as const;
+/** In both languages, as they become part of an item's two names. */
+const ORIGIN_NAMES = {
+  EGYPTIAN: { nameAr: 'مصري', nameEn: 'Egyptian' },
+  TURKISH: { nameAr: 'تركي', nameEn: 'Turkish' },
+  CHINESE: { nameAr: 'صيني', nameEn: 'Chinese' },
+};
 
 function DesignField({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const { data } = useDesigns({ pageSize: 200 });

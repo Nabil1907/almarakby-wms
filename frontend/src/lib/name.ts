@@ -29,10 +29,17 @@ export function useName(): (record: Named | null | undefined) => string {
 }
 
 /** Item display name: base name plus variant name, both in the UI language. */
-export function pickItemName(item: { base: Named; variantNameAr?: string | null; variantNameEn?: string | null }, lang: Lang): string {
+export function pickItemName(
+  item: { base: Named; variantNameAr?: string | null; variantNameEn?: string | null },
+  lang: Lang,
+): string {
   return `${pickName(item.base, lang)} ${pickName(item, lang)}`.trim();
 }
-export function useItemName(): (item: { base: Named; variantNameAr?: string | null; variantNameEn?: string | null }) => string {
+export function useItemName(): (item: {
+  base: Named;
+  variantNameAr?: string | null;
+  variantNameEn?: string | null;
+}) => string {
   const lang = useLang();
   return (item) => pickItemName(item, lang);
 }
@@ -58,7 +65,10 @@ const ENGLISH_NAME = /^[A-Za-z0-9 \-.,()&/]+$/;
 export type NameErrors = { ar?: 'required' | 'arabicRequired'; en?: 'required' | 'englishChars' };
 
 /** Mirrors the server: Arabic must contain Arabic letters; English only letters, digits, space and - . , ( ) & /. */
-export function nameErrors(pair: NamePair, { enRequired = true }: { enRequired?: boolean } = {}): NameErrors {
+export function nameErrors(
+  pair: NamePair,
+  { enRequired = true }: { enRequired?: boolean } = {},
+): NameErrors {
   const ar = cleanName(pair.nameAr);
   const en = cleanName(pair.nameEn);
   const e: NameErrors = {};
@@ -69,7 +79,8 @@ export function nameErrors(pair: NamePair, { enRequired = true }: { enRequired?:
   } else if (!ENGLISH_NAME.test(en)) e.en = 'englishChars';
   return e;
 }
-export const namesOk = (pair: NamePair, opts?: { enRequired?: boolean }) => Object.keys(nameErrors(pair, opts)).length === 0;
+export const namesOk = (pair: NamePair, opts?: { enRequired?: boolean }) =>
+  Object.keys(nameErrors(pair, opts)).length === 0;
 
 /** Request body fragment: `{ nameAr, nameEn }`, `{ fullNameAr, fullNameEn }` or `{ variantNameAr, variantNameEn }`. */
 export function nameBody(pair: NamePair, kind: NameKind = 'name'): Record<string, string | null> {
@@ -82,3 +93,16 @@ export const copyOfNames = (p: NamePair): NamePair => ({
   nameAr: `${p.nameAr} (نسخة)`,
   nameEn: p.nameEn ? `${p.nameEn} (copy)` : '',
 });
+
+/** Whether one of these records has the same Arabic name. */
+export const nameTaken = (p: NamePair, records: Named[]) =>
+  p.nameAr !== '' && records.some((r) => initNames(r).nameAr === p.nameAr);
+
+/** "كحلي" of "صيني" becomes "كحلي (صيني)", in both languages. */
+export function qualifyName(p: NamePair, by: Named | '' | null): NamePair {
+  const q = initNames(by || null);
+  return {
+    nameAr: q.nameAr ? `${p.nameAr} (${q.nameAr})` : p.nameAr,
+    nameEn: q.nameEn ? `${p.nameEn} (${q.nameEn})` : p.nameEn,
+  };
+}
