@@ -54,6 +54,8 @@ export const DocumentType = e(
 );
 export const FabricIssueKind = e('TO_CUTTING', 'SOLD', 'OUTSIDE_MAKER', 'BACK_TO_CUSTOMER');
 export const ApprovalDecision = e('PENDING', 'APPROVED', 'REJECTED');
+export const ProductionPart = e('JACKET', 'TROUSERS');
+export const WorkstationKind = e('MACHINE', 'TABLE', 'IRON');
 export const LandedCostMethod = e('BY_QTY', 'BY_VALUE', 'MANUAL');
 export const NotificationChannel = e('IN_APP', 'WHATSAPP');
 
@@ -72,6 +74,8 @@ export const PRISMA_ENUMS = {
   LandedCostMethod,
   NotificationChannel,
   FabricIssueKind,
+  ProductionPart,
+  WorkstationKind,
 } as const;
 
 export type EnumName = keyof typeof PRISMA_ENUMS;

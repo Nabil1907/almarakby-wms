@@ -97,6 +97,10 @@ describe('the owner has no administration, the system admin has all of it', () =
     '/stock/unclassified',
     '/moves',
     '/approvals/rules',
+    '/production/stages',
+    '/production/workstations',
+    '/production/workers',
+    '/production/supervisors',
   ])('answers the owner: GET %s', async (path) => {
     const res = await http(app).get(path).set(owner.auth);
     expect([path, res.status]).toEqual([path, 200]);

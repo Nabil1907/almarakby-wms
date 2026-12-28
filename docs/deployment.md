@@ -59,8 +59,9 @@ wms up -d --build --wait
 wms exec api node_modules/.bin/tsx prisma/bootstrap/grants.ts
 ```
 
-The last line gives new permissions to the roles that should have them. It changes nothing else and may run twice. If a
-migration fails, the server does not start, and `wms logs migrate` says why.
+The last line adds what the version brought: permissions for the roles that should have them, new built-in roles, and
+missing production stages. It changes nothing that is already there and may run twice. If a migration fails, the server
+does not start, and `wms logs migrate` says why.
 
 ## Backups
 

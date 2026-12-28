@@ -1540,3 +1540,20 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
     padding-inline: 8px;
   }
 }
+
+/* production: the steps of a stage, in order */
+.ds-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ds-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--line);
+}
+.ds-steps li > span:first-child {
+  flex: 1;
+}

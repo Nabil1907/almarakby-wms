@@ -185,6 +185,17 @@ export const OPS_NAV: NavEntry[] = [
     icon: IconStack2,
     perms: ['series.view', 'series.reconcile', 'series.manage'],
   },
+  'sep',
+  {
+    key: 'productionMachines',
+    get label() {
+      return S.prod.nav.machines;
+    },
+    to: '/production/machines',
+    icon: IconNeedleThread,
+    perms: ['production.view'],
+  },
+  'sep',
   {
     key: 'orders',
     get label() {

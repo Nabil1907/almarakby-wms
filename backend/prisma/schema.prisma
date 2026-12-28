@@ -180,6 +180,22 @@ enum NotificationChannel {
   @@map("notification_channel")
 }
 
+/// The two pieces of a suit. They move through production separately and meet at the last stage.
+enum ProductionPart {
+  JACKET
+  TROUSERS
+
+  @@map("production_part")
+}
+
+enum WorkstationKind {
+  MACHINE
+  TABLE
+  IRON
+
+  @@map("workstation_kind")
+}
+
 // ─────────────── 4.1 Users, roles, dynamic permissions ───────────────
 
 model User {
@@ -257,6 +273,13 @@ model User {
   customerFabricOrdersCreated CustomerFabricOrder[]    @relation("CustomerFabricOrderCreatedBy")
   accountPaymentsCreated      AccountPayment[]         @relation("AccountPaymentCreatedBy")
   accountPaymentsCancelled    AccountPayment[]         @relation("AccountPaymentCancelledBy")
+  productionStepsCreated      ProductionStep[]         @relation("ProductionStepCreatedBy")
+  workstationsCreated         Workstation[]            @relation("WorkstationCreatedBy")
+  workersCreated              Worker[]                 @relation("WorkerCreatedBy")
+  workstationAssignmentsMade  WorkstationAssignment[]  @relation("WorkstationAssignmentCreatedBy")
+  workstationAssignmentsEnded WorkstationAssignment[]  @relation("WorkstationAssignmentClosedBy")
+  supervisedStages            StageSupervisor[]        @relation("StageSupervisorUser")
+  stageSupervisorsCreated     StageSupervisor[]        @relation("StageSupervisorCreatedBy")
 
   @@map("users")
 }
@@ -505,6 +528,9 @@ model Factory {
   series               Series[]
   customerFabricOrders CustomerFabricOrder[]
   accountPayments      AccountPayment[]
+  workstations         Workstation[]
+  workers              Worker[]
+  stageSupervisors     StageSupervisor[]
 
   @@index([createdById])
   @@map("factories")
@@ -615,24 +641,27 @@ model Unit {
 }
 
 model ItemBase {
-  id             String   @id @default(uuid()) @db.Uuid
+  id              String           @id @default(uuid()) @db.Uuid
   /// Starts with a letter, then letters/digits/`-`, up to 12 chars, e.g. `TW` or `D2074`.
-  code           String   @unique
-  nameAr         String   @map("name_ar")
-  nameEn         String   @map("name_en")
-  categoryId     String   @map("category_id") @db.Uuid
-  origin         String?
-  spec           String?
-  stockUnitId    String   @map("stock_unit_id") @db.Uuid
-  purchaseUnitId String   @map("purchase_unit_id") @db.Uuid
+  code            String           @unique
+  nameAr          String           @map("name_ar")
+  nameEn          String           @map("name_en")
+  categoryId      String           @map("category_id") @db.Uuid
+  origin          String?
+  spec            String?
+  stockUnitId     String           @map("stock_unit_id") @db.Uuid
+  purchaseUnitId  String           @map("purchase_unit_id") @db.Uuid
   /// How many stock units in one purchase unit (a gross = 144 pieces).
-  purchaseFactor Decimal  @default(1) @map("purchase_factor") @db.Decimal(18, 6)
+  purchaseFactor  Decimal          @default(1) @map("purchase_factor") @db.Decimal(18, 6)
+  /// Finished goods: the pieces it is made of, each followed on its own in production. A coat is only a JACKET.
+  /// Never empty (CHECK in the migration).
+  productionParts ProductionPart[] @default([JACKET, TROUSERS]) @map("production_parts")
   /// Normalized Arabic name + code, see common/arabic-search.ts.
-  searchText     String   @default("") @map("search_text")
-  isActive       Boolean  @default(true) @map("is_active")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdById    String?  @map("created_by_id") @db.Uuid
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  searchText      String           @default("") @map("search_text")
+  isActive        Boolean          @default(true) @map("is_active")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById     String?          @map("created_by_id") @db.Uuid
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   category     Category @relation(fields: [categoryId], references: [id])
   stockUnit    Unit     @relation("ItemBaseStockUnit", fields: [stockUnitId], references: [id])
@@ -1912,4 +1941,135 @@ model GlobalSequence {
 
   @@id([kind, year])
   @@map("global_sequences")
+}
+
+// ───────────────────── Production stages (مراحل التشغيل) ─────────────────────
+
+/// The seven fixed stages every garment passes in order. Seeded; never created or deleted.
+model ProductionStage {
+  id            String   @id @default(uuid()) @db.Uuid
+  no            Int      @unique
+  code          String   @unique
+  nameAr        String   @map("name_ar")
+  nameEn        String   @map("name_en")
+  /// Working days (without Fridays) a piece may stay here before its card is late.
+  lateAfterDays Int      @map("late_after_days")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  steps       ProductionStep[]
+  supervisors StageSupervisor[]
+
+  @@map("production_stages")
+}
+
+/// A step recorded inside a stage, for one part. The same for every factory.
+model ProductionStep {
+  id          String         @id @default(uuid()) @db.Uuid
+  stageId     String         @map("stage_id") @db.Uuid
+  part        ProductionPart
+  sortOrder   Int            @map("sort_order")
+  nameAr      String         @map("name_ar")
+  nameEn      String         @map("name_en")
+  isActive    Boolean        @default(true) @map("is_active")
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?        @map("created_by_id") @db.Uuid
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  stage        ProductionStage @relation(fields: [stageId], references: [id])
+  createdBy    User?           @relation("ProductionStepCreatedBy", fields: [createdById], references: [id])
+  workstations Workstation[]
+
+  @@index([stageId, part, sortOrder])
+  @@index([createdById])
+  @@map("production_steps")
+}
+
+/// A machine, table or iron. Output is entered on it, so it is the base; the craftsman on it changes.
+model Workstation {
+  id          String          @id @default(uuid()) @db.Uuid
+  factoryId   String          @map("factory_id") @db.Uuid
+  code        String
+  kind        WorkstationKind
+  stepId      String          @map("step_id") @db.Uuid
+  isActive    Boolean         @default(true) @map("is_active")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?         @map("created_by_id") @db.Uuid
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  factory     Factory                 @relation(fields: [factoryId], references: [id])
+  step        ProductionStep          @relation(fields: [stepId], references: [id])
+  createdBy   User?                   @relation("WorkstationCreatedBy", fields: [createdById], references: [id])
+  assignments WorkstationAssignment[]
+
+  @@unique([factoryId, code])
+  @@index([stepId])
+  @@index([createdById])
+  @@map("workstations")
+}
+
+/// A craftsman (صنايعي). Has no account: the supervisor records for them.
+/// One active worker per name in a factory (partial unique index in the migration).
+model Worker {
+  id          String   @id @default(uuid()) @db.Uuid
+  factoryId   String   @map("factory_id") @db.Uuid
+  name        String
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  factory     Factory                 @relation(fields: [factoryId], references: [id])
+  createdBy   User?                   @relation("WorkerCreatedBy", fields: [createdById], references: [id])
+  assignments WorkstationAssignment[]
+
+  @@index([factoryId])
+  @@index([createdById])
+  @@map("workers")
+}
+
+/// Who was on a machine, and when. Closing a row (toAt) is its only update; one open row per workstation
+/// (partial unique index in the migration).
+model WorkstationAssignment {
+  id            String    @id @default(uuid()) @db.Uuid
+  workstationId String    @map("workstation_id") @db.Uuid
+  workerId      String    @map("worker_id") @db.Uuid
+  fromAt        DateTime  @default(now()) @map("from_at") @db.Timestamptz(6)
+  toAt          DateTime? @map("to_at") @db.Timestamptz(6)
+  createdById   String    @map("created_by_id") @db.Uuid
+  closedById    String?   @map("closed_by_id") @db.Uuid
+
+  workstation Workstation @relation(fields: [workstationId], references: [id])
+  worker      Worker      @relation(fields: [workerId], references: [id])
+  createdBy   User        @relation("WorkstationAssignmentCreatedBy", fields: [createdById], references: [id])
+  closedBy    User?       @relation("WorkstationAssignmentClosedBy", fields: [closedById], references: [id])
+
+  @@index([workstationId, fromAt])
+  @@index([workerId])
+  @@index([createdById])
+  @@index([closedById])
+  @@map("workstation_assignments")
+}
+
+/// The user who answers for a stage in a factory and receives its work.
+model StageSupervisor {
+  id          String   @id @default(uuid()) @db.Uuid
+  stageId     String   @map("stage_id") @db.Uuid
+  factoryId   String   @map("factory_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  stage     ProductionStage @relation(fields: [stageId], references: [id])
+  factory   Factory         @relation(fields: [factoryId], references: [id])
+  user      User            @relation("StageSupervisorUser", fields: [userId], references: [id])
+  createdBy User?           @relation("StageSupervisorCreatedBy", fields: [createdById], references: [id])
+
+  @@unique([stageId, factoryId, userId])
+  @@index([factoryId])
+  @@index([userId])
+  @@index([createdById])
+  @@map("stage_supervisors")
 }

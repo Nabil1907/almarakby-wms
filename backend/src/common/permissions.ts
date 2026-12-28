@@ -9,6 +9,7 @@ export const PERMISSION_MODULES = [
   'stock',
   'receipts',
   'finished',
+  'production',
   'sales',
   'fabric',
   'transfers',
@@ -176,6 +177,38 @@ export const PERMISSIONS = {
     module: 'sales',
     nameAr: 'طباعة إذن تسليم البضاعة',
     nameEn: 'Print the delivery note',
+  },
+
+  // production stages (مراحل التشغيل)
+  'production.view': {
+    module: 'production',
+    nameAr: 'عرض مراحل التشغيل',
+    nameEn: 'View production stages',
+  },
+  'production.move': {
+    module: 'production',
+    nameAr: 'تسليم الشغل بين المراحل',
+    nameEn: 'Move work between stages',
+  },
+  'production.output': {
+    module: 'production',
+    nameAr: 'تسجيل إنتاج المكن وتغيير الصنايعي',
+    nameEn: 'Record machine output and change the craftsman',
+  },
+  'production.setup': {
+    module: 'production',
+    nameAr: 'إعداد المراحل والمكن والصنايعية',
+    nameEn: 'Set up stages, machines and craftsmen',
+  },
+  'production.reverse': {
+    module: 'production',
+    nameAr: 'إلغاء آخر حركة لأي مشرف',
+    nameEn: 'Undo the last move of anyone',
+  },
+  'production.correct': {
+    module: 'production',
+    nameAr: 'تصحيح إنتاج أسبوع فات',
+    nameEn: 'Correct the output of a past week',
   },
 
   // fabric (Sprint 6: customer fabric orders, fabric issues, cutting returns, supplier returns)

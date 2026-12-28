@@ -20,6 +20,7 @@ import { LabelsModule } from './modules/labels/labels.module';
 import { ImportsModule } from './modules/imports/imports.module';
 import { DocumentsModule } from './modules/documents/documents.module';
 import { DesignsModule } from './modules/designs/designs.module';
+import { ProductionModule } from './modules/production/production.module';
 import { FabricModule } from './modules/fabric/fabric.module';
 import { FinishedModule } from './modules/finished/finished.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -77,6 +78,7 @@ import { RedisModule } from './redis/redis.module';
     DesignsModule,
     ReceiptsModule,
     FinishedModule,
+    ProductionModule,
     FabricModule,
     SalesModule,
     TransfersModule,

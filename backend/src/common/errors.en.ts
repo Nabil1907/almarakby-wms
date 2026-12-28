@@ -67,6 +67,13 @@ export const MESSAGES_EN: Record<string, string> = {
   VARIANT_EXISTS: 'A variant with the same colour or size already exists in this base',
   WAREHOUSE_INACTIVE: 'The warehouse is inactive',
   WAREHOUSE_NOT_FOUND: 'Warehouse not found',
+  STAGE_WITHOUT_STEPS: 'This stage has no steps',
+  STEP_NOT_FOUND: 'The step was not found or is stopped',
+  STEPS_CHANGED: 'The steps changed a moment ago. Refresh the page and order them again',
+  WORKER_NAME_EXISTS:
+    "An active craftsman already has this name. Add the father's name or the surname",
+  NOT_A_SUPERVISOR:
+    'This user may not hand over work in this factory. Give them the Production Supervisor role first',
   NAME_AR_REQUIRED: 'The Arabic name is required and must contain Arabic letters',
   NAME_EN_REQUIRED: 'The English name is required',
   VALIDATION: 'Invalid data',

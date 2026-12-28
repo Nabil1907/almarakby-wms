@@ -1,0 +1,2632 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <title>كارت التشغيل</title>
+    <script src="./support.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;700&amp;display=swap"
+        />
+        <style>
+          body {
+            margin: 0;
+            background: #eef1f5;
+          }
+          a {
+            color: #1f2a44;
+          }
+          a:hover {
+            color: #1f2a44;
+          }
+          button,
+          input {
+            font-family: inherit;
+          }
+          button {
+            cursor: pointer;
+          }
+          button:disabled {
+            opacity: 0.45;
+            cursor: default;
+          }
+          button:focus-visible,
+          input:focus-visible,
+          a:focus-visible {
+            outline: 2.5px solid #c9961f;
+            outline-offset: 2px;
+          }
+          .tb {
+            border-collapse: separate;
+            border-spacing: 0;
+            overflow: clip;
+          }
+          .tb tbody tr:last-child td,
+          .tb tbody tr:last-child th {
+            border-bottom: 0;
+          }
+        </style>
+      </helmet>
+      <div
+        dir="rtl"
+        style="
+          position: relative;
+          display: flex;
+          flex-wrap: wrap;
+          min-height: 100vh;
+          background: #eef1f5;
+          font-family: 'Readex Pro', 'Segoe UI', Tahoma, sans-serif;
+          color: #18202e;
+          line-height: 1.5;
+          font-size: 16px;
+        "
+      >
+        <nav
+          aria-label="القائمة"
+          style="
+            flex: 1 0 250px;
+            background: #1b2438;
+            padding: 24px 12px;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+          "
+        >
+          <div style="padding: 0 12px 14px; display: flex; flex-direction: column; gap: 4px">
+            <img
+              src="/_blob/d66cc4ec02c4a43b2a138b72cb44b228"
+              alt="شعار المراكبي"
+              style="width: 32px; height: 41px; object-fit: contain"
+            />
+            <div style="color: #ffffff; font-weight: 700; font-size: 19px">مخازن المراكبي</div>
+            <div style="color: #c9d2e3; font-size: 14px">كل المصانع</div>
+          </div>
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              min-height: 44px;
+              padding: 0 14px;
+              border-radius: 10px;
+              font-size: 15px;
+              color: #c9d2e3;
+            "
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              style="flex: none"
+            >
+              <path d="M5 12l-2 0l9 -9l9 9l-2 0"></path>
+              <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"></path>
+              <path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"></path></svg
+            ><span>الرئيسية</span>
+          </div>
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              min-height: 44px;
+              padding: 0 14px;
+              border-radius: 10px;
+              font-size: 15px;
+              color: #c9d2e3;
+            "
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              style="flex: none"
+            >
+              <path d="M7 12l5 5l10 -10"></path>
+              <path d="M2 12l5 5m5 -5l5 -5"></path></svg
+            ><span>الموافقات والقرارات</span>
+          </div>
+          <div style="height: 1px; background: rgba(255, 255, 255, 0.08); margin: 8px 6px"></div>
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              min-height: 44px;
+              padding: 0 14px;
+              border-radius: 10px;
+              font-size: 15px;
+              color: #c9d2e3;
+            "
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              style="flex: none"
+            >
+              <path d="M3 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"></path>
+              <path d="M3 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"></path>
+              <path d="M8.6 8.6l10.4 10.4"></path>
+              <path d="M8.6 15.4l10.4 -10.4"></path></svg
+            ><span>صرف القماش</span>
+          </div>
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              min-height: 44px;
+              padding: 0 14px;
+              border-radius: 10px;
+              font-size: 15px;
+              color: #c9d2e3;
+            "
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              style="flex: none"
+            >
+              <path d="M12 4l-8 4l8 4l8 -4l-8 -4"></path>
+              <path d="M4 12l8 4l8 -4"></path>
+              <path d="M4 16l8 4l8 -4"></path></svg
+            ><span>السريهات</span>
+          </div>
+          <div style="height: 1px; background: rgba(255, 255, 255, 0.08); margin: 8px 6px"></div>
+          <button
+            type="button"
+            aria-pressed="{{ nv.board.on }}"
+            onClick="{{ nv.board.go }}"
+            style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 15px; border: 0; width: 100%; text-align: start; background: {{ nv.board.bg }}; color: {{ nv.board.ink }}; font-weight: {{ nv.board.fw }}; box-shadow: {{ nv.board.sh }}"
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              style="flex: none"
+            >
+              <path d="M4 4l6 0"></path>
+              <path d="M14 4l6 0"></path>
+              <path
+                d="M4 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -8"
+              ></path>
+              <path
+                d="M14 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2"
+              ></path></svg
+            ><span>مراحل التشغيل</span></button
+          ><button
+            type="button"
+            aria-pressed="{{ nv.week.on }}"
+            onClick="{{ nv.week.go }}"
+            style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 15px; border: 0; width: 100%; text-align: start; background: {{ nv.week.bg }}; color: {{ nv.week.ink }}; font-weight: {{ nv.week.fw }}; box-shadow: {{ nv.week.sh }}"
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              style="flex: none"
+            >
+              <path d="M3.5 5.5l1.5 1.5l2.5 -2.5"></path>
+              <path d="M3.5 11.5l1.5 1.5l2.5 -2.5"></path>
+              <path d="M3.5 17.5l1.5 1.5l2.5 -2.5"></path>
+              <path d="M11 6l9 0"></path>
+              <path d="M11 12l9 0"></path>
+              <path d="M11 18l9 0"></path></svg
+            ><span>الإنتاج الأسبوعي</span></button
+          ><button
+            type="button"
+            aria-pressed="{{ nv.mach.on }}"
+            onClick="{{ nv.mach.go }}"
+            style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 15px; border: 0; width: 100%; text-align: start; background: {{ nv.mach.bg }}; color: {{ nv.mach.ink }}; font-weight: {{ nv.mach.fw }}; box-shadow: {{ nv.mach.sh }}"
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              style="flex: none"
+            >
+              <path
+                d="M3 21c-.667 -.667 3.262 -6.236 11.785 -16.709a3.5 3.5 0 1 1 5.078 4.791c-10.575 8.612 -16.196 12.585 -16.863 11.918"
+              ></path>
+              <path d="M17.5 6.5l-1 1"></path>
+              <path
+                d="M17 7c-2.333 -2.667 -3.5 -4 -5 -4s-2 1 -2 2c0 4 8.161 8.406 6 11c-1.056 1.268 -3.363 1.285 -5.75 .808"
+              ></path>
+              <path d="M5.739 15.425c-1.393 -.565 -3.739 -1.925 -3.739 -3.425"></path>
+              <path d="M19.5 9.5l1.5 1.5"></path></svg
+            ><span>المكن والصنايعية</span>
+          </button>
+          <div style="height: 1px; background: rgba(255, 255, 255, 0.08); margin: 8px 6px"></div>
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              min-height: 44px;
+              padding: 0 14px;
+              border-radius: 10px;
+              font-size: 15px;
+              color: #c9d2e3;
+            "
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              style="flex: none"
+            >
+              <path
+                d="M14 6a2 2 0 1 0 -4 0c0 1.667 .67 3 2 4h-.008l7.971 4.428a2 2 0 0 1 1.029 1.749v.823a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-.823a2 2 0 0 1 1.029 -1.749l7.971 -4.428"
+              ></path></svg
+            ><span>استلام منتج تام</span>
+          </div>
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              min-height: 44px;
+              padding: 0 14px;
+              border-radius: 10px;
+              font-size: 15px;
+              color: #c9d2e3;
+            "
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              style="flex: none"
+            >
+              <path
+                d="M15 4l6 2v5h-3v8a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-8h-3v-5l6 -2a3 3 0 0 0 6 0"
+              ></path></svg
+            ><span>أوردرات العملاء</span>
+          </div>
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              min-height: 44px;
+              padding: 0 14px;
+              border-radius: 10px;
+              font-size: 15px;
+              color: #c9d2e3;
+            "
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              style="flex: none"
+            >
+              <path d="M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9l8 -4.5"></path>
+              <path d="M12 12l8 -4.5"></path>
+              <path d="M12 12l0 9"></path>
+              <path d="M12 12l-8 -4.5"></path>
+              <path d="M16 5.25l-8 4.5"></path></svg
+            ><span>المخزون</span>
+          </div>
+        </nav>
+        <main
+          style="
+            flex: 999 1 560px;
+            min-width: 0;
+            padding: 24px;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+          "
+        >
+          <sc-if value="{{ isBoard }}" hint-placeholder-val="{{ true }}"
+            ><header>
+              <h1 style="margin: 0; font-size: 25px">مراحل التشغيل</h1>
+              <p style="margin: 2px 0 0; color: #5d6779">
+                {{ nSer }} سريهات تحت التشغيل. اسحب الكارت للمرحلة اللي بعدها، أو دوس «سلّم».
+              </p>
+            </header>
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+              <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                <sc-for list="{{ facs }}" as="t" hint-placeholder-count="5"
+                  ><button
+                    type="button"
+                    aria-pressed="{{ t.on }}"
+                    onClick="{{ t.pick }}"
+                    style="flex: none; min-height: 44px; padding: 0 13px; border-radius: 10px; border: 1px solid #DDE2EA; background: {{ t.bg }}; color: {{ t.ink }}; font-size: 15px; font-weight: 500"
+                  >
+                    {{ t.n }}
+                  </button></sc-for
+                >
+              </div>
+              <label
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                  background: #ffffff;
+                  border: 1px solid #dde2ea;
+                  border-radius: 10px;
+                  padding: 0 12px;
+                  color: #5d6779;
+                  flex: 1 1 200px;
+                  box-sizing: border-box;
+                  max-width: 320px;
+                "
+                ><svg
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  style="flex: none"
+                >
+                  <path d="M5 12h14"></path>
+                  <path d="M3 7v-2a2 2 0 0 1 2 -2h2"></path>
+                  <path d="M3 17v2a2 2 0 0 0 2 2h2"></path>
+                  <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+                  <path d="M17 21h2a2 2 0 0 0 2 -2v-2"></path></svg
+                ><input
+                  aria-label="رقم السري"
+                  value="{{ q }}"
+                  onChange="{{ setQ }}"
+                  placeholder="امسح أو اكتب رقم السري"
+                  style="
+                    border: 0;
+                    outline-offset: 6px;
+                    background: transparent;
+                    min-height: 44px;
+                    width: 100%;
+                    font-size: 15px;
+                    color: #18202e;
+                  " /></label
+              ><button
+                type="button"
+                aria-pressed="{{ lateOn }}"
+                onClick="{{ togLate }}"
+                style="min-height: 44px; border-radius: 10px; font-size: 15px; font-weight: 500; padding: 0 14px; background: {{ lateBg }}; color: {{ lateInk }}; border: 1px solid #B3261E; display: inline-flex; align-items: center; gap: 8px"
+              >
+                <svg
+                  aria-hidden="true"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  style="flex: none"
+                >
+                  <path d="M12 9v4"></path>
+                  <path
+                    d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0"
+                  ></path>
+                  <path d="M12 16h.01"></path></svg
+                ><span>المتأخر ({{ lateN }})</span>
+              </button>
+            </div>
+            <div style="overflow-x: auto; padding-bottom: 8px">
+              <div
+                style="
+                  display: grid;
+                  grid-template-columns: repeat(7, minmax(146px, 1fr));
+                  gap: 8px;
+                  min-width: 1070px;
+                "
+              >
+                <sc-for list="{{ cols }}" as="k" hint-placeholder-count="7"
+                  ><section
+                    onDragOver="{{ k.dov }}"
+                    onDrop="{{ k.drop }}"
+                    style="background: {{ k.bg }}; border-radius: 14px; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 560px"
+                  >
+                    <h2
+                      style="
+                        margin: 0;
+                        padding: 4px;
+                        font-size: 15px;
+                        display: flex;
+                        align-items: center;
+                        gap: 6px;
+                      "
+                    >
+                      <span style="color: #4a5364; font-weight: 500">{{ k.no }}</span
+                      ><span style="flex: 1">{{ k.n }}</span
+                      ><span style="color: #4a5364">{{ k.count }}</span>
+                    </h2>
+                    <sc-for list="{{ k.cards }}" as="c" hint-placeholder-count="2"
+                      ><article
+                        draggable="true"
+                        onDragStart="{{ c.ds }}"
+                        onDragEnd="{{ c.de }}"
+                        style="background: #FFFFFF; border: 1px solid {{ c.border }}; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 9px"
+                      >
+                        <button
+                          type="button"
+                          onClick="{{ c.show }}"
+                          style="
+                            all: unset;
+                            cursor: pointer;
+                            display: flex;
+                            flex-direction: column;
+                            gap: 7px;
+                            border-radius: 6px;
+                          "
+                        >
+                          <span
+                            style="
+                              display: flex;
+                              justify-content: space-between;
+                              align-items: center;
+                              gap: 6px;
+                            "
+                            ><bdi dir="ltr" style="font-weight: 700; font-size: 18px">{{ c.s }}</bdi
+                            ><span
+                              style="width: 22px; height: 22px; border-radius: 6px; flex: none; background: {{ c.color }}"
+                            ></span
+                          ></span>
+                          <span style="font-size: 15px"
+                            ><b style="font-size: 18px">{{ c.qty }}</b> {{ c.kind }}</span
+                          >
+                          <span style="font-size: 13px; color: #5d6779">{{ c.sup }}</span>
+                          <sc-if value="{{ c.hasProg }}" hint-placeholder-val="{{ false }}"
+                            ><span style="font-size: 13px; color: #1f2a44; font-weight: 500"
+                              >{{ c.prog }}</span
+                            ></sc-if
+                          >
+                          <sc-if value="{{ c.hasMiss }}" hint-placeholder-val="{{ false }}"
+                            ><span
+                              style="
+                                align-self: flex-start;
+                                display: inline-flex;
+                                align-items: center;
+                                gap: 5px;
+                                border-radius: 99px;
+                                padding: 2px 9px;
+                                font-size: 13px;
+                                font-weight: 500;
+                                background: #fbf1d6;
+                                color: #6b4e0b;
+                              "
+                              >{{ c.miss }}</span
+                            ></sc-if
+                          >
+                          <sc-if value="{{ c.late }}" hint-placeholder-val="{{ false }}"
+                            ><span
+                              style="
+                                align-self: flex-start;
+                                display: inline-flex;
+                                align-items: center;
+                                gap: 5px;
+                                border-radius: 99px;
+                                padding: 2px 9px;
+                                font-size: 13px;
+                                font-weight: 500;
+                                background: #fbe4e1;
+                                color: #b3261e;
+                              "
+                              ><svg
+                                aria-hidden="true"
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                style="flex: none"
+                              >
+                                <path d="M12 9v4"></path>
+                                <path
+                                  d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0"
+                                ></path>
+                                <path d="M12 16h.01"></path></svg
+                              ><span>{{ c.ago }}</span></span
+                            ></sc-if
+                          >
+                          <sc-if value="{{ c.calm }}" hint-placeholder-val="{{ true }}"
+                            ><span style="color: #5d6779; font-size: 13px">{{ c.ago }}</span></sc-if
+                          >
+                          <sc-if value="{{ c.idle }}" hint-placeholder-val="{{ false }}"
+                            ><span
+                              style="
+                                align-self: flex-start;
+                                display: inline-flex;
+                                align-items: center;
+                                gap: 5px;
+                                border-radius: 99px;
+                                padding: 2px 9px;
+                                font-size: 13px;
+                                font-weight: 500;
+                                background: #fbf1d6;
+                                color: #6b4e0b;
+                              "
+                              >لسه مابدأش</span
+                            ></sc-if
+                          >
+                        </button>
+                        <sc-if value="{{ c.can }}" hint-placeholder-val="{{ true }}"
+                          ><button
+                            type="button"
+                            onClick="{{ c.move }}"
+                            style="
+                              min-height: 44px;
+                              border-radius: 10px;
+                              font-size: 15px;
+                              font-weight: 500;
+                              padding: 0 14px;
+                              background: #ffffff;
+                              border: 1px solid #dde2ea;
+                              color: #18202e;
+                              padding: 0 6px;
+                              font-size: 14px;
+                            "
+                          >
+                            {{ c.next }}
+                          </button></sc-if
+                        >
+                        <sc-if value="{{ c.idle }}" hint-placeholder-val="{{ false }}"
+                          ><button
+                            type="button"
+                            onClick="{{ c.begin }}"
+                            style="
+                              min-height: 44px;
+                              border-radius: 10px;
+                              font-size: 15px;
+                              font-weight: 500;
+                              padding: 0 14px;
+                              background: #1f2a44;
+                              border: 1px solid #1f2a44;
+                              color: #ffffff;
+                              padding: 0 6px;
+                              font-size: 14px;
+                            "
+                          >
+                            ابدأ القص
+                          </button></sc-if
+                        >
+                      </article></sc-for
+                    ><sc-if value="{{ k.empty }}" hint-placeholder-val="{{ false }}"
+                      ><p
+                        style="
+                          margin: 0;
+                          border: 1.5px dashed #aeb8c8;
+                          border-radius: 12px;
+                          padding: 20px 8px;
+                          text-align: center;
+                          color: #4a5364;
+                          font-size: 14px;
+                        "
+                      >
+                        مافيش قطع هنا
+                      </p></sc-if
+                    >
+                  </section></sc-for
+                >
+              </div>
+            </div></sc-if
+          ><sc-if value="{{ isWeek }}" hint-placeholder-val="{{ false }}"
+            ><header>
+              <h1 style="margin: 0; font-size: 25px">الإنتاج الأسبوعي</h1>
+              <p style="margin: 2px 0 0; color: #5d6779">
+                من السبت 12/19 إلى الخميس 12/24. اكتب العدد في خانة المقاس، ودوس على اسم الصنايعي لو
+                اتغير.
+              </p>
+            </header>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px">
+              <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5"
+                ><button
+                  type="button"
+                  aria-pressed="{{ t.on }}"
+                  onClick="{{ t.pick }}"
+                  style="flex: none; min-height: 44px; padding: 0 13px; border-radius: 10px; border: 1px solid #DDE2EA; background: {{ t.bg }}; color: {{ t.ink }}; font-size: 15px; font-weight: 500"
+                >
+                  {{ t.n }}
+                </button></sc-for
+              >
+            </div>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+              <span style="font-weight: 500">السري</span>
+              <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                <sc-for list="{{ sers }}" as="t" hint-placeholder-count="5"
+                  ><button
+                    type="button"
+                    aria-pressed="{{ t.on }}"
+                    onClick="{{ t.pick }}"
+                    style="flex: none; min-height: 44px; padding: 0 13px; border-radius: 10px; border: 1px solid #DDE2EA; background: {{ t.bg }}; color: {{ t.ink }}; font-size: 15px; font-weight: 500"
+                  >
+                    {{ t.n }}
+                  </button></sc-for
+                >
+              </div>
+            </div>
+            <div style="overflow-x: auto">
+              <table
+                class="tb"
+                style="
+                  width: 100%;
+                  min-width: 1060px;
+                  background: #ffffff;
+                  border: 1px solid #dde2ea;
+                  border-radius: 12px;
+                  font-size: 15px;
+                "
+              >
+                <thead>
+                  <tr>
+                    <th
+                      scope="col"
+                      style="
+                        width: 14%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                      "
+                    >
+                      {{ week.rowHead }}
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 12%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                      "
+                    >
+                      عليها دلوقتي
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 6.1%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        text-align: center;
+                        padding: 10px 2px;
+                      "
+                    >
+                      44
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 6.1%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        text-align: center;
+                        padding: 10px 2px;
+                      "
+                    >
+                      46
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 6.1%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        text-align: center;
+                        padding: 10px 2px;
+                      "
+                    >
+                      48
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 6.1%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        text-align: center;
+                        padding: 10px 2px;
+                      "
+                    >
+                      50
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 6.1%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        text-align: center;
+                        padding: 10px 2px;
+                      "
+                    >
+                      52
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 6.1%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        text-align: center;
+                        padding: 10px 2px;
+                      "
+                    >
+                      54
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 6.1%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        text-align: center;
+                        padding: 10px 2px;
+                      "
+                    >
+                      56
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 6.1%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        text-align: center;
+                        padding: 10px 2px;
+                      "
+                    >
+                      58
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 6.1%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        text-align: center;
+                        padding: 10px 2px;
+                      "
+                    >
+                      60
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 6.1%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        text-align: center;
+                        padding: 10px 2px;
+                      "
+                    >
+                      62
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 6.1%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        text-align: center;
+                        padding: 10px 2px;
+                      "
+                    >
+                      64
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 7%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        text-align: center;
+                      "
+                    >
+                      الإجمالي
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th
+                      scope="row"
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        font-weight: 500;
+                        color: #5d6779;
+                      "
+                    >
+                      المطلوب
+                    </th>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                      "
+                    >
+                      <br />
+                    </td>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        text-align: center;
+                        color: #5d6779;
+                      "
+                    >
+                      {{ week.p0 }}
+                    </td>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        text-align: center;
+                        color: #5d6779;
+                      "
+                    >
+                      {{ week.p1 }}
+                    </td>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        text-align: center;
+                        color: #5d6779;
+                      "
+                    >
+                      {{ week.p2 }}
+                    </td>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        text-align: center;
+                        color: #5d6779;
+                      "
+                    >
+                      {{ week.p3 }}
+                    </td>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        text-align: center;
+                        color: #5d6779;
+                      "
+                    >
+                      {{ week.p4 }}
+                    </td>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        text-align: center;
+                        color: #5d6779;
+                      "
+                    >
+                      {{ week.p5 }}
+                    </td>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        text-align: center;
+                        color: #5d6779;
+                      "
+                    >
+                      {{ week.p6 }}
+                    </td>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        text-align: center;
+                        color: #5d6779;
+                      "
+                    >
+                      {{ week.p7 }}
+                    </td>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        text-align: center;
+                        color: #5d6779;
+                      "
+                    >
+                      {{ week.p8 }}
+                    </td>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        text-align: center;
+                        color: #5d6779;
+                      "
+                    >
+                      {{ week.p9 }}
+                    </td>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        text-align: center;
+                        color: #5d6779;
+                      "
+                    >
+                      {{ week.p10 }}
+                    </td>
+                    <td
+                      style="
+                        padding: 8px;
+                        border-bottom: 1px solid #dde2ea;
+                        text-align: start;
+                        font-weight: 400;
+                        background: #f3f5f8;
+                        text-align: center;
+                        font-weight: 700;
+                        color: #5d6779;
+                      "
+                    >
+                      {{ week.ptot }}
+                    </td>
+                  </tr>
+                  <sc-for list="{{ week.rows }}" as="r" hint-placeholder-count="11"
+                    ><tr>
+                      <th
+                        scope="row"
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                        "
+                      >
+                        <div style="display: flex; align-items: center; gap: 10px">
+                          <span style="color: #5d6779; width: 20px; flex: none">{{ r.no }}</span
+                          ><span style="font-weight: 700">{{ r.step }}</span>
+                        </div>
+                      </th>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                        "
+                      >
+                        <button
+                          type="button"
+                          onClick="{{ r.who }}"
+                          style="
+                            border: 1px solid #dde2ea;
+                            background: #ffffff;
+                            border-radius: 8px;
+                            min-height: 44px;
+                            width: 100%;
+                            padding: 2px 10px;
+                            text-align: start;
+                            color: #18202e;
+                            font-size: 14px;
+                            line-height: 1.35;
+                          "
+                        >
+                          <b>{{ r.man }}</b><br /><span style="color: #5d6779; font-size: 13px"
+                            >{{ r.code }}</span
+                          >
+                        </button>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 5px 3px;
+                          text-align: center;
+                        "
+                      >
+                        <sc-if value="{{ r.c0.en }}" hint-placeholder-val="{{ true }}"
+                          ><input
+                            inputmode="numeric"
+                            aria-label="{{ r.c0.al }}"
+                            value="{{ r.c0.v }}"
+                            onChange="{{ r.c0.set }}"
+                            style="width: 52px; height: 44px; box-sizing: border-box; border: 1px solid {{ r.c0.bd }}; background: {{ r.c0.bg }}; border-radius: 8px; text-align: center; font-size: 16px; font-weight: 500; color: #18202E"
+                        /></sc-if>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 5px 3px;
+                          text-align: center;
+                        "
+                      >
+                        <sc-if value="{{ r.c1.en }}" hint-placeholder-val="{{ true }}"
+                          ><input
+                            inputmode="numeric"
+                            aria-label="{{ r.c1.al }}"
+                            value="{{ r.c1.v }}"
+                            onChange="{{ r.c1.set }}"
+                            style="width: 52px; height: 44px; box-sizing: border-box; border: 1px solid {{ r.c1.bd }}; background: {{ r.c1.bg }}; border-radius: 8px; text-align: center; font-size: 16px; font-weight: 500; color: #18202E"
+                        /></sc-if>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 5px 3px;
+                          text-align: center;
+                        "
+                      >
+                        <sc-if value="{{ r.c2.en }}" hint-placeholder-val="{{ true }}"
+                          ><input
+                            inputmode="numeric"
+                            aria-label="{{ r.c2.al }}"
+                            value="{{ r.c2.v }}"
+                            onChange="{{ r.c2.set }}"
+                            style="width: 52px; height: 44px; box-sizing: border-box; border: 1px solid {{ r.c2.bd }}; background: {{ r.c2.bg }}; border-radius: 8px; text-align: center; font-size: 16px; font-weight: 500; color: #18202E"
+                        /></sc-if>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 5px 3px;
+                          text-align: center;
+                        "
+                      >
+                        <sc-if value="{{ r.c3.en }}" hint-placeholder-val="{{ true }}"
+                          ><input
+                            inputmode="numeric"
+                            aria-label="{{ r.c3.al }}"
+                            value="{{ r.c3.v }}"
+                            onChange="{{ r.c3.set }}"
+                            style="width: 52px; height: 44px; box-sizing: border-box; border: 1px solid {{ r.c3.bd }}; background: {{ r.c3.bg }}; border-radius: 8px; text-align: center; font-size: 16px; font-weight: 500; color: #18202E"
+                        /></sc-if>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 5px 3px;
+                          text-align: center;
+                        "
+                      >
+                        <sc-if value="{{ r.c4.en }}" hint-placeholder-val="{{ true }}"
+                          ><input
+                            inputmode="numeric"
+                            aria-label="{{ r.c4.al }}"
+                            value="{{ r.c4.v }}"
+                            onChange="{{ r.c4.set }}"
+                            style="width: 52px; height: 44px; box-sizing: border-box; border: 1px solid {{ r.c4.bd }}; background: {{ r.c4.bg }}; border-radius: 8px; text-align: center; font-size: 16px; font-weight: 500; color: #18202E"
+                        /></sc-if>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 5px 3px;
+                          text-align: center;
+                        "
+                      >
+                        <sc-if value="{{ r.c5.en }}" hint-placeholder-val="{{ true }}"
+                          ><input
+                            inputmode="numeric"
+                            aria-label="{{ r.c5.al }}"
+                            value="{{ r.c5.v }}"
+                            onChange="{{ r.c5.set }}"
+                            style="width: 52px; height: 44px; box-sizing: border-box; border: 1px solid {{ r.c5.bd }}; background: {{ r.c5.bg }}; border-radius: 8px; text-align: center; font-size: 16px; font-weight: 500; color: #18202E"
+                        /></sc-if>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 5px 3px;
+                          text-align: center;
+                        "
+                      >
+                        <sc-if value="{{ r.c6.en }}" hint-placeholder-val="{{ true }}"
+                          ><input
+                            inputmode="numeric"
+                            aria-label="{{ r.c6.al }}"
+                            value="{{ r.c6.v }}"
+                            onChange="{{ r.c6.set }}"
+                            style="width: 52px; height: 44px; box-sizing: border-box; border: 1px solid {{ r.c6.bd }}; background: {{ r.c6.bg }}; border-radius: 8px; text-align: center; font-size: 16px; font-weight: 500; color: #18202E"
+                        /></sc-if>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 5px 3px;
+                          text-align: center;
+                        "
+                      >
+                        <sc-if value="{{ r.c7.en }}" hint-placeholder-val="{{ true }}"
+                          ><input
+                            inputmode="numeric"
+                            aria-label="{{ r.c7.al }}"
+                            value="{{ r.c7.v }}"
+                            onChange="{{ r.c7.set }}"
+                            style="width: 52px; height: 44px; box-sizing: border-box; border: 1px solid {{ r.c7.bd }}; background: {{ r.c7.bg }}; border-radius: 8px; text-align: center; font-size: 16px; font-weight: 500; color: #18202E"
+                        /></sc-if>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 5px 3px;
+                          text-align: center;
+                        "
+                      >
+                        <sc-if value="{{ r.c8.en }}" hint-placeholder-val="{{ true }}"
+                          ><input
+                            inputmode="numeric"
+                            aria-label="{{ r.c8.al }}"
+                            value="{{ r.c8.v }}"
+                            onChange="{{ r.c8.set }}"
+                            style="width: 52px; height: 44px; box-sizing: border-box; border: 1px solid {{ r.c8.bd }}; background: {{ r.c8.bg }}; border-radius: 8px; text-align: center; font-size: 16px; font-weight: 500; color: #18202E"
+                        /></sc-if>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 5px 3px;
+                          text-align: center;
+                        "
+                      >
+                        <sc-if value="{{ r.c9.en }}" hint-placeholder-val="{{ true }}"
+                          ><input
+                            inputmode="numeric"
+                            aria-label="{{ r.c9.al }}"
+                            value="{{ r.c9.v }}"
+                            onChange="{{ r.c9.set }}"
+                            style="width: 52px; height: 44px; box-sizing: border-box; border: 1px solid {{ r.c9.bd }}; background: {{ r.c9.bg }}; border-radius: 8px; text-align: center; font-size: 16px; font-weight: 500; color: #18202E"
+                        /></sc-if>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 5px 3px;
+                          text-align: center;
+                        "
+                      >
+                        <sc-if value="{{ r.c10.en }}" hint-placeholder-val="{{ true }}"
+                          ><input
+                            inputmode="numeric"
+                            aria-label="{{ r.c10.al }}"
+                            value="{{ r.c10.v }}"
+                            onChange="{{ r.c10.set }}"
+                            style="width: 52px; height: 44px; box-sizing: border-box; border: 1px solid {{ r.c10.bd }}; background: {{ r.c10.bg }}; border-radius: 8px; text-align: center; font-size: 16px; font-weight: 500; color: #18202E"
+                        /></sc-if>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          text-align: center;
+                          font-weight: 700;
+                          font-size: 17px;
+                        "
+                      >
+                        {{ r.tot }}
+                      </td>
+                    </tr></sc-for
+                  >
+                </tbody>
+              </table>
+            </div></sc-if
+          ><sc-if value="{{ isMach }}" hint-placeholder-val="{{ false }}"
+            ><header>
+              <h1 style="margin: 0; font-size: 25px">المكن والصنايعية</h1>
+              <p style="margin: 2px 0 0; color: #5d6779">
+                كل مكنة ليها خطوة ثابتة. الصنايعي بيتبدّل، والإنتاج بيتحسب للي كان عليها وقت التسجيل.
+              </p>
+            </header>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px">
+              <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5"
+                ><button
+                  type="button"
+                  aria-pressed="{{ t.on }}"
+                  onClick="{{ t.pick }}"
+                  style="flex: none; min-height: 44px; padding: 0 13px; border-radius: 10px; border: 1px solid #DDE2EA; background: {{ t.bg }}; color: {{ t.ink }}; font-size: 15px; font-weight: 500"
+                >
+                  {{ t.n }}
+                </button></sc-for
+              >
+            </div>
+            <div style="overflow-x: auto">
+              <table
+                class="tb"
+                style="
+                  width: 100%;
+                  min-width: 760px;
+                  background: #ffffff;
+                  border: 1px solid #dde2ea;
+                  border-radius: 12px;
+                  font-size: 15px;
+                "
+              >
+                <thead>
+                  <tr>
+                    <th
+                      scope="col"
+                      style="
+                        width: 13%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        padding: 10px 14px;
+                      "
+                    >
+                      المكنة
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 17%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        padding: 10px 14px;
+                      "
+                    >
+                      الخطوة
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 24%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        padding: 10px 14px;
+                      "
+                    >
+                      عليها دلوقتي
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 14%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        padding: 10px 14px;
+                      "
+                    >
+                      إنتاج الأسبوع
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 32%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        padding: 10px 14px;
+                      "
+                    >
+                      مين عمل كام
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <sc-for list="{{ mach }}" as="r" hint-placeholder-count="6"
+                    ><tr>
+                      <th
+                        scope="row"
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 10px 14px;
+                          font-weight: 700;
+                        "
+                      >
+                        {{ r.code }}
+                      </th>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 10px 14px;
+                        "
+                      >
+                        {{ r.step }}
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 10px 14px;
+                        "
+                      >
+                        <div
+                          style="
+                            display: flex;
+                            align-items: center;
+                            justify-content: space-between;
+                            gap: 10px;
+                          "
+                        >
+                          <b>{{ r.man }}</b
+                          ><button
+                            type="button"
+                            onClick="{{ r.who }}"
+                            style="
+                              min-height: 44px;
+                              border-radius: 10px;
+                              font-size: 15px;
+                              font-weight: 500;
+                              padding: 0 14px;
+                              background: #ffffff;
+                              border: 1px solid #dde2ea;
+                              color: #18202e;
+                            "
+                          >
+                            غيّر
+                          </button>
+                        </div>
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 10px 14px;
+                          font-weight: 700;
+                          font-size: 17px;
+                        "
+                      >
+                        {{ r.tot }}
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 10px 14px;
+                          color: #4a5364;
+                        "
+                      >
+                        {{ r.split }}
+                      </td>
+                    </tr></sc-for
+                  >
+                </tbody>
+              </table>
+            </div>
+            <h2 style="margin: 8px 0 0; font-size: 19px">إنتاج كل صنايعي الأسبوع ده</h2>
+            <div style="overflow-x: auto">
+              <table
+                class="tb"
+                style="
+                  width: 100%;
+                  min-width: 640px;
+                  background: #ffffff;
+                  border: 1px solid #dde2ea;
+                  border-radius: 12px;
+                  font-size: 15px;
+                "
+              >
+                <thead>
+                  <tr>
+                    <th
+                      scope="col"
+                      style="
+                        width: 22%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        padding: 10px 14px;
+                      "
+                    >
+                      الصنايعي
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 18%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        padding: 10px 14px;
+                      "
+                    >
+                      الإجمالي
+                    </th>
+                    <th
+                      scope="col"
+                      style="
+                        width: 60%;
+                        padding: 10px 8px;
+                        background: #f3f5f8;
+                        border-bottom: 1px solid #dde2ea;
+                        color: #5d6779;
+                        font-size: 14px;
+                        font-weight: 500;
+                        text-align: start;
+                        padding: 10px 14px;
+                      "
+                    >
+                      اشتغل على
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <sc-for list="{{ men }}" as="r" hint-placeholder-count="6"
+                    ><tr>
+                      <th
+                        scope="row"
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 10px 14px;
+                          font-weight: 700;
+                        "
+                      >
+                        {{ r.n }}
+                      </th>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 10px 14px;
+                          font-weight: 700;
+                          font-size: 17px;
+                        "
+                      >
+                        {{ r.tot }}
+                      </td>
+                      <td
+                        style="
+                          padding: 8px;
+                          border-bottom: 1px solid #dde2ea;
+                          text-align: start;
+                          font-weight: 400;
+                          padding: 10px 14px;
+                          color: #4a5364;
+                        "
+                      >
+                        {{ r.on }}
+                      </td>
+                    </tr></sc-for
+                  >
+                </tbody>
+              </table>
+            </div></sc-if
+          >
+        </main>
+        <sc-if value="{{ hasD }}" hint-placeholder-val="{{ false }}"
+          ><div
+            style="
+              position: fixed;
+              inset: 0;
+              background: rgba(10, 14, 22, 0.4);
+              display: flex;
+              justify-content: flex-end;
+              z-index: 4;
+            "
+          >
+            <section
+              role="dialog"
+              aria-label="كارت التشغيل"
+              style="
+                width: 820px;
+                max-width: 100%;
+                background: #ffffff;
+                display: flex;
+                flex-direction: column;
+              "
+            >
+              <div
+                style="
+                  padding: 18px 22px;
+                  border-bottom: 1px solid #dde2ea;
+                  display: flex;
+                  justify-content: space-between;
+                  align-items: flex-start;
+                  gap: 12px;
+                "
+              >
+                <div style="display: flex; align-items: center; gap: 14px">
+                  <span
+                    style="width: 44px; height: 44px; border-radius: 10px; background: {{ d.color }}; flex: none"
+                  ></span>
+                  <div>
+                    <h2 style="margin: 0; font-size: 22px">
+                      كارت التشغيل · <bdi dir="ltr">{{ d.s }}</bdi>
+                    </h2>
+                    <div style="color: #5d6779; font-size: 15px">{{ d.sub }}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="اقفل"
+                  onClick="{{ close }}"
+                  style="
+                    width: 44px;
+                    height: 44px;
+                    border: 0;
+                    border-radius: 10px;
+                    background: transparent;
+                    color: #5d6779;
+                    display: grid;
+                    place-items: center;
+                    flex: none;
+                  "
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path d="M18 6l-12 12"></path>
+                    <path d="M6 6l12 12"></path>
+                  </svg>
+                </button>
+              </div>
+              <div
+                style="
+                  flex: 1;
+                  overflow: auto;
+                  padding: 20px 22px;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 16px;
+                "
+              >
+                <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                  <sc-for list="{{ d.sizes }}" as="z" hint-placeholder-count="4"
+                    ><span
+                      style="
+                        background: #f3f5f8;
+                        border-radius: 10px;
+                        padding: 6px 14px;
+                        font-size: 15px;
+                        color: #5d6779;
+                      "
+                      >مقاس <b style="color: #18202e">{{ z.n }}</b>: {{ z.v }}</span
+                    ></sc-for
+                  >
+                </div>
+                <div style="overflow-x: auto">
+                  <table
+                    class="tb"
+                    style="
+                      width: 100%;
+                      min-width: 680px;
+                      background: #ffffff;
+                      border: 1px solid #dde2ea;
+                      border-radius: 12px;
+                      font-size: 15px;
+                    "
+                  >
+                    <thead>
+                      <tr>
+                        <th
+                          scope="col"
+                          style="
+                            width: 14%;
+                            padding: 10px 8px;
+                            background: #f3f5f8;
+                            border-bottom: 1px solid #dde2ea;
+                            color: #5d6779;
+                            font-size: 14px;
+                            font-weight: 500;
+                            text-align: start;
+                          "
+                        >
+                          المرحلة
+                        </th>
+                        <th
+                          scope="col"
+                          style="
+                            width: 11%;
+                            padding: 10px 8px;
+                            background: #f3f5f8;
+                            border-bottom: 1px solid #dde2ea;
+                            color: #5d6779;
+                            font-size: 14px;
+                            font-weight: 500;
+                            text-align: start;
+                          "
+                        >
+                          الصنف
+                        </th>
+                        <th
+                          scope="col"
+                          style="
+                            width: 9%;
+                            padding: 10px 8px;
+                            background: #f3f5f8;
+                            border-bottom: 1px solid #dde2ea;
+                            color: #5d6779;
+                            font-size: 14px;
+                            font-weight: 500;
+                            text-align: start;
+                          "
+                        >
+                          العدد
+                        </th>
+                        <th
+                          scope="col"
+                          style="
+                            width: 11%;
+                            padding: 10px 8px;
+                            background: #f3f5f8;
+                            border-bottom: 1px solid #dde2ea;
+                            color: #5d6779;
+                            font-size: 14px;
+                            font-weight: 500;
+                            text-align: start;
+                          "
+                        >
+                          استلم
+                        </th>
+                        <th
+                          scope="col"
+                          style="
+                            width: 13%;
+                            padding: 10px 8px;
+                            background: #f3f5f8;
+                            border-bottom: 1px solid #dde2ea;
+                            color: #5d6779;
+                            font-size: 14px;
+                            font-weight: 500;
+                            text-align: start;
+                          "
+                        >
+                          سلّم
+                        </th>
+                        <th
+                          scope="col"
+                          style="
+                            width: 17%;
+                            padding: 10px 8px;
+                            background: #f3f5f8;
+                            border-bottom: 1px solid #dde2ea;
+                            color: #5d6779;
+                            font-size: 14px;
+                            font-weight: 500;
+                            text-align: start;
+                          "
+                        >
+                          المشرف
+                        </th>
+                        <th
+                          scope="col"
+                          style="
+                            width: 25%;
+                            padding: 10px 8px;
+                            background: #f3f5f8;
+                            border-bottom: 1px solid #dde2ea;
+                            color: #5d6779;
+                            font-size: 14px;
+                            font-weight: 500;
+                            text-align: start;
+                          "
+                        >
+                          ملاحظات
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <sc-for list="{{ d.rows }}" as="r" hint-placeholder-count="7"
+                        ><tr>
+                          <th
+                            scope="row"
+                            style="
+                              padding: 8px;
+                              border-bottom: 1px solid #dde2ea;
+                              text-align: start;
+                              font-weight: 400;
+                              font-weight: 700;
+                            "
+                          >
+                            {{ r.n }}
+                          </th>
+                          <td
+                            style="
+                              padding: 8px;
+                              border-bottom: 1px solid #dde2ea;
+                              text-align: start;
+                              font-weight: 400;
+                            "
+                          >
+                            <div style="display: flex; flex-direction: column; color: #5d6779">
+                              <span style="min-height: 26px">جاكت</span
+                              ><span style="min-height: 26px; border-top: 1px dashed #dde2ea"
+                                >بنطلون</span
+                              >
+                            </div>
+                          </td>
+                          <td
+                            style="
+                              padding: 8px;
+                              border-bottom: 1px solid #dde2ea;
+                              text-align: start;
+                              font-weight: 400;
+                            "
+                          >
+                            <div style="display: flex; flex-direction: column">
+                              <span style="min-height: 26px">{{ r.qj }}</span
+                              ><span style="min-height: 26px; border-top: 1px dashed #dde2ea"
+                                >{{ r.qt }}</span
+                              >
+                            </div>
+                          </td>
+                          <td
+                            style="
+                              padding: 8px;
+                              border-bottom: 1px solid #dde2ea;
+                              text-align: start;
+                              font-weight: 400;
+                            "
+                          >
+                            <div style="display: flex; flex-direction: column">
+                              <span style="min-height: 26px">{{ r.ij }}</span
+                              ><span style="min-height: 26px; border-top: 1px dashed #dde2ea"
+                                >{{ r.it }}</span
+                              >
+                            </div>
+                          </td>
+                          <td
+                            style="
+                              padding: 8px;
+                              border-bottom: 1px solid #dde2ea;
+                              text-align: start;
+                              font-weight: 400;
+                            "
+                          >
+                            <div style="display: flex; flex-direction: column">
+                              <span style="min-height: 26px">{{ r.oj }}</span
+                              ><span style="min-height: 26px; border-top: 1px dashed #dde2ea"
+                                >{{ r.ot }}</span
+                              >
+                            </div>
+                          </td>
+                          <td
+                            style="
+                              padding: 8px;
+                              border-bottom: 1px solid #dde2ea;
+                              text-align: start;
+                              font-weight: 400;
+                            "
+                          >
+                            <div style="display: flex; flex-direction: column">
+                              <span style="min-height: 26px">{{ r.pj }}</span
+                              ><span style="min-height: 26px; border-top: 1px dashed #dde2ea"
+                                >{{ r.pt }}</span
+                              >
+                            </div>
+                          </td>
+                          <td
+                            style="
+                              padding: 8px;
+                              border-bottom: 1px solid #dde2ea;
+                              text-align: start;
+                              font-weight: 400;
+                            "
+                          >
+                            <div style="display: flex; flex-direction: column">
+                              <span style="min-height: 26px">{{ r.mj }}</span
+                              ><span style="min-height: 26px; border-top: 1px dashed #dde2ea"
+                                >{{ r.mt }}</span
+                              >
+                            </div>
+                          </td>
+                        </tr></sc-for
+                      >
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div style="background: #f3f5f8; border-top: 1px solid #dde2ea; padding: 14px 22px">
+                <button
+                  type="button"
+                  onClick="{{ d.print }}"
+                  style="
+                    min-height: 44px;
+                    border-radius: 10px;
+                    font-size: 15px;
+                    font-weight: 500;
+                    padding: 0 14px;
+                    background: #ffffff;
+                    border: 1px solid #dde2ea;
+                    color: #18202e;
+                  "
+                >
+                  اطبع الكارت
+                </button>
+              </div>
+            </section>
+          </div></sc-if
+        ><sc-if value="{{ hasM }}" hint-placeholder-val="{{ false }}"
+          ><div
+            style="
+              position: fixed;
+              inset: 0;
+              background: rgba(10, 14, 22, 0.4);
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              padding: 16px;
+              box-sizing: border-box;
+              z-index: 5;
+            "
+          >
+            <section
+              role="dialog"
+              aria-label="تسليم لمرحلة"
+              style="
+                background: #ffffff;
+                width: 540px;
+                max-width: 100%;
+                max-height: 94%;
+                border-radius: 14px;
+                padding: 24px;
+                box-sizing: border-box;
+                overflow-y: auto;
+                display: flex;
+                flex-direction: column;
+                gap: 18px;
+              "
+            >
+              <div
+                style="
+                  display: flex;
+                  justify-content: space-between;
+                  align-items: flex-start;
+                  gap: 12px;
+                "
+              >
+                <div>
+                  <h2 style="margin: 0; font-size: 21px">
+                    <bdi dir="ltr">{{ m.s }}</bdi> · {{ m.title }}
+                  </h2>
+                  <p style="margin: 4px 0 0; color: #5d6779; font-size: 15px">
+                    معاك {{ m.have }} في {{ m.from }}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="اقفل"
+                  onClick="{{ close }}"
+                  style="
+                    width: 44px;
+                    height: 44px;
+                    border: 0;
+                    border-radius: 10px;
+                    background: transparent;
+                    color: #5d6779;
+                    display: grid;
+                    place-items: center;
+                    flex: none;
+                  "
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path d="M18 6l-12 12"></path>
+                    <path d="M6 6l12 12"></path>
+                  </svg>
+                </button>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <div style="font-weight: 500">كام من كل مقاس؟</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 10px">
+                  <sc-for list="{{ m.sizes }}" as="z" hint-placeholder-count="4"
+                    ><label
+                      style="
+                        display: flex;
+                        flex-direction: column;
+                        align-items: center;
+                        gap: 4px;
+                        font-size: 14px;
+                        color: #5d6779;
+                        width: 72px;
+                      "
+                      ><b style="color: #18202e; font-size: 15px">{{ z.n }}</b
+                      ><input
+                        inputmode="numeric"
+                        value="{{ z.v }}"
+                        onChange="{{ z.set }}"
+                        style="
+                          width: 72px;
+                          height: 50px;
+                          box-sizing: border-box;
+                          border: 1px solid #c3cbd8;
+                          border-radius: 10px;
+                          text-align: center;
+                          font-size: 20px;
+                          font-weight: 700;
+                          color: #18202e;
+                          background: #ffffff;
+                        "
+                      /><span>من {{ z.max }}</span></label
+                    ></sc-for
+                  >
+                </div>
+              </div>
+              <sc-if value="{{ m.askSup }}" hint-placeholder-val="{{ true }}"
+                ><div style="display: flex; flex-direction: column; gap: 8px">
+                  <div style="font-weight: 500">المشرف اللي هيستلم</div>
+                  <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                    <sc-for list="{{ m.sups }}" as="p" hint-placeholder-count="3"
+                      ><button
+                        type="button"
+                        aria-pressed="{{ p.on }}"
+                        onClick="{{ p.pick }}"
+                        style="min-height: 46px; padding: 0 14px; border-radius: 10px; border: 2px solid {{ p.bd }}; background: {{ p.bg }}; color: #18202E; font-size: 15px; font-weight: 500"
+                      >
+                        {{ p.n }}
+                      </button></sc-for
+                    >
+                  </div>
+                </div></sc-if
+              ><label style="display: flex; flex-direction: column; gap: 8px; font-weight: 500"
+                >ملاحظات<input
+                  value="{{ m.note }}"
+                  onChange="{{ m.setNote }}"
+                  placeholder="لو فيه حاجة"
+                  style="
+                    height: 46px;
+                    box-sizing: border-box;
+                    border: 1px solid #c3cbd8;
+                    border-radius: 10px;
+                    padding: 0 12px;
+                    font-size: 15px;
+                    color: #18202e;
+                  "
+              /></label>
+              <p
+                style="
+                  margin: 0;
+                  background: #f3f5f8;
+                  border-radius: 10px;
+                  padding: 11px 14px;
+                  font-size: 15px;
+                "
+              >
+                {{ m.left }}
+              </p>
+              <div style="display: flex; gap: 10px">
+                <button
+                  type="button"
+                  disabled="{{ m.none }}"
+                  onClick="{{ m.ok }}"
+                  style="
+                    min-height: 44px;
+                    border-radius: 10px;
+                    font-size: 15px;
+                    font-weight: 500;
+                    padding: 0 14px;
+                    min-height: 52px;
+                    flex: 1;
+                    background: #257a48;
+                    border: 1px solid #257a48;
+                    color: #ffffff;
+                    font-size: 17px;
+                    font-weight: 700;
+                  "
+                >
+                  {{ m.okText }}</button
+                ><button
+                  type="button"
+                  onClick="{{ close }}"
+                  style="
+                    min-height: 44px;
+                    border-radius: 10px;
+                    font-size: 15px;
+                    font-weight: 500;
+                    padding: 0 14px;
+                    background: #ffffff;
+                    border: 1px solid #dde2ea;
+                    color: #18202e;
+                    min-height: 52px;
+                  "
+                >
+                  إلغاء
+                </button>
+              </div>
+            </section>
+          </div></sc-if
+        ><sc-if value="{{ hasW }}" hint-placeholder-val="{{ false }}"
+          ><div
+            style="
+              position: fixed;
+              inset: 0;
+              background: rgba(10, 14, 22, 0.4);
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              padding: 16px;
+              box-sizing: border-box;
+              z-index: 5;
+            "
+          >
+            <section
+              role="dialog"
+              aria-label="المكنة والصنايعي"
+              style="
+                background: #ffffff;
+                width: 540px;
+                max-width: 100%;
+                max-height: 94%;
+                border-radius: 14px;
+                padding: 24px;
+                box-sizing: border-box;
+                overflow-y: auto;
+                display: flex;
+                flex-direction: column;
+                gap: 18px;
+              "
+            >
+              <div
+                style="
+                  display: flex;
+                  justify-content: space-between;
+                  align-items: flex-start;
+                  gap: 12px;
+                "
+              >
+                <div>
+                  <h2 style="margin: 0; font-size: 21px">{{ w.code }} · {{ w.step }}</h2>
+                  <p style="margin: 4px 0 0; color: #5d6779; font-size: 15px">{{ w.tab }}</p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="اقفل"
+                  onClick="{{ close }}"
+                  style="
+                    width: 44px;
+                    height: 44px;
+                    border: 0;
+                    border-radius: 10px;
+                    background: transparent;
+                    color: #5d6779;
+                    display: grid;
+                    place-items: center;
+                    flex: none;
+                  "
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path d="M18 6l-12 12"></path>
+                    <path d="M6 6l12 12"></path>
+                  </svg>
+                </button>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <div style="font-weight: 500">مين عليها دلوقتي؟</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                  <sc-for list="{{ w.men }}" as="p" hint-placeholder-count="3"
+                    ><button
+                      type="button"
+                      aria-pressed="{{ p.on }}"
+                      onClick="{{ p.pick }}"
+                      style="min-height: 46px; padding: 0 14px; border-radius: 10px; border: 2px solid {{ p.bd }}; background: {{ p.bg }}; color: #18202E; font-size: 15px; font-weight: 500"
+                    >
+                      {{ p.n }}
+                    </button></sc-for
+                  >
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick="{{ w.ok }}"
+                style="
+                  min-height: 44px;
+                  border-radius: 10px;
+                  font-size: 15px;
+                  font-weight: 500;
+                  padding: 0 14px;
+                  min-height: 52px;
+                  flex: 1;
+                  background: #257a48;
+                  border: 1px solid #257a48;
+                  color: #ffffff;
+                  font-size: 17px;
+                  font-weight: 700;
+                  flex: none;
+                "
+              >
+                تمام
+              </button>
+            </section>
+          </div></sc-if
+        ><sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}"
+          ><div
+            role="status"
+            style="
+              position: fixed;
+              bottom: 28px;
+              left: 50%;
+              transform: translateX(-50%);
+              background: #1f2a44;
+              color: #ffffff;
+              border-radius: 10px;
+              padding: 14px 22px;
+              font-weight: 500;
+              z-index: 6;
+              width: max-content;
+              max-width: 86%;
+              box-sizing: border-box;
+            "
+          >
+            {{ toast }}
+          </div></sc-if
+        >
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1060}}'>
+      class Component extends DCLogic {
+      constructor(p) {
+      super(p);
+      const st = {
+      view: 'board', fac: 'all', q: '', lateOnly: false, tab: 0, open: null, mv: null, wm: null, toast: '', drag: null, over: null, next: 40, sheet: 'cj', ser: 'S10',
+      cards: [
+      { id: 1, s: 'S12', p: 'j', st: 0, sz: { 48: 9, 50: 9, 52: 9, 54: 9 }, days: 0, idle: true },
+      { id: 2, s: 'S12', p: 't', st: 0, sz: { 48: 9, 50: 9, 52: 9, 54: 9 }, days: 0, idle: true },
+      { id: 3, s: '571', p: 'j', st: 1, sz: { 46: 10, 48: 10, 50: 10 }, days: 1 },
+      { id: 4, s: '571', p: 't', st: 1, sz: { 46: 10, 48: 10, 50: 10 }, days: 1 },
+      { id: 5, s: 'S11', p: 'j', st: 2, sz: { 46: 8, 48: 12, 50: 12, 52: 8 }, days: 1 },
+      { id: 6, s: 'S10', p: 'j', st: 3, sz: { 48: 10, 50: 16, 52: 16, 54: 10 }, days: 7 },
+      { id: 7, s: '570', p: 'j', st: 3, sz: { 50: 16, 52: 16, 54: 16 }, days: 3 },
+      { id: 8, s: 'S11', p: 't', st: 3, sz: { 46: 8, 48: 12, 50: 12, 52: 8 }, days: 0 },
+      { id: 9, s: 'S10', p: 't', st: 4, sz: { 48: 10, 50: 16, 52: 16, 54: 10 }, days: 2 },
+      { id: 10, s: '570', p: 't', st: 5, sz: { 50: 16, 52: 16, 54: 16 }, days: 1 },
+      { id: 11, s: 'S9', p: 'j', st: 5, sz: { 50: 2, 52: 6, 54: 4 }, days: 3 },
+      { id: 12, s: 'S9', p: 'j', st: 6, sz: { 48: 6, 50: 4 }, days: 1 },
+      { id: 13, s: 'S9', p: 't', st: 6, sz: { 48: 6, 50: 6, 52: 6, 54: 4 }, days: 1 }
+      ],
+      rec: {}, cells: {}, on: {}, out: {}, done: {}
+      };
+      const dates = { S9: { j: ['12/12', '12/14', '12/15', '12/16', '12/20', '12/23', '12/25'], t: ['12/12', '12/14', '12/15', '12/16', '12/19', '12/22', '12/25'] },
+      S10: { j: ['12/14', '12/17', '12/18', '12/19'], t: ['12/14', '12/17', '12/18', '12/19', '12/24'] },
+      S11: { j: ['12/21', '12/24', '12/25'], t: ['12/21', '12/23', '12/24', '12/26'] }, S12: { j: ['12/26'], t: ['12/26'] },
+      570: { j: ['12/18', '12/21', '12/22', '12/23'], t: ['12/18', '12/20', '12/21', '12/22', '12/24', '12/25'] }, 571: { j: ['12/23', '12/25'], t: ['12/23', '12/25'] } };
+      const se = this.series(), sts = this.stages();
+      for (const s in dates) for (const p of ['j', 't']) st.rec[s + p] = dates[s][p].map((d, i, a) => ({ q: this.sum(se[s].sz), i: d, o: a[i + 1] || '', m: sts[i].sup[0], n: '' }));
+      st.rec.S9j[5].o = 'جزء'; st.rec.S9j[6].q = 10; st.rec.S10j[0].n = 'القماش جه ناقص متر';
+      this.machines().forEach(m => { st.on[m.id] = m.man; st.out[m.id] = {}; });
+      const put = (id, s, sz, man) => { for (const z in sz) { st.cells[id + '|' + s + '|' + z] = sz[z]; const o = st.out[id], w = man || st.on[id]; o[w] = (o[w] || 0) + sz[z]; } };
+      for (let i = 0; i < 7; i++) put('cj-' + i, 'S10', se.S10.sz);
+      put('cj-7', 'S10', { 48: 10, 50: 6 });
+      for (let i = 0; i < 3; i++) put('cj-' + i, '570', se[570].sz, i === 1 ? 'محمود' : null);
+      put('cj-3', '570', { 50: 8 }, 'رمضان');
+      for (let i = 0; i < 5; i++) put('gj-' + i, 'S9', se.S9.sz);
+      for (let i = 0; i < 2; i++) put('gt-' + i, 'S10', se.S10.sz);
+      put('gt-2', 'S10', { 48: 10 });
+      for (let i = 0; i < 5; i++) put('gt-' + i, '570', se[570].sz);
+      put('ij-0', 'S9', { 48: 6 }); put('ij-1', 'S9', { 50: 4 });
+      put('it-0', 'S9', { 48: 6, 50: 6 }); put('it-1', 'S9', { 52: 6, 54: 4 }); put('it-0', '570', { 50: 10 });
+      this.state = Object.assign(st, { open: 'S10' });
+      }
+      stages() { return [
+      { n: 'القص', to: 'للقص', lim: 3, sup: ['أ. فتحي', 'أ. ماهر'] },
+      { n: 'الترقيم', to: 'للترقيم', lim: 2, sup: ['أ. حسام', 'أ. ماهر'] },
+      { n: 'المكبس', to: 'للمكبس', lim: 2, sup: ['أ. وليد', 'أ. حسام'] },
+      { n: 'الصنايعية', to: 'للصنايعية', lim: 6, sup: ['أ. سامي', 'أ. وليد'] },
+      { n: 'التشطيب', to: 'للتشطيب', lim: 3, sup: ['أ. منال', 'أ. هدى'] },
+      { n: 'المكواة', to: 'للمكواة', lim: 2, sup: ['أ. شريف', 'أ. سامي'] },
+      { n: 'التلبيس', to: 'للتلبيس', lim: 2, sup: ['أ. هدى', 'أ. منال'] }
+      ]; }
+      series() { return {
+      S9: { fac: 'w', cust: 'معرض الصفوة', fab: 'بيج', c: '#CDB892', sz: { 48: 6, 50: 6, 52: 6, 54: 4 } },
+      S10: { fac: 'w', cust: 'شغل المصنع', fab: 'كحلي', c: '#1F2A44', sz: { 48: 10, 50: 16, 52: 16, 54: 10 } },
+      S11: { fac: 'w', cust: 'معرض النور', fab: 'رمادي', c: '#7C8491', sz: { 46: 8, 48: 12, 50: 12, 52: 8 } },
+      S12: { fac: 'w', cust: 'شغل المصنع', fab: 'أسود', c: '#17181C', sz: { 48: 9, 50: 9, 52: 9, 54: 9 } },
+      570: { fac: 's', cust: 'شغل المصنع', fab: 'كحلي مقلم', c: '#33456F', sz: { 50: 16, 52: 16, 54: 16 } },
+      571: { fac: 's', cust: 'معرض الأمير', fab: 'بني', c: '#6B4A35', sz: { 46: 10, 48: 10, 50: 10 } }
+      }; }
+      sheets() {
+      const A = ['حسن', 'سيد', 'محمود', 'رمضان', 'عادل', 'كمال', 'رجب', 'نادر', 'طارق', 'سمير'], G = ['منى', 'هالة', 'سعاد', 'نجلاء', 'إيمان'], I = ['جمال', 'شعبان', 'فوزي', 'علاء', 'صابر'];
+      return [
+      { k: 'cj', n: 'صنايعية الجاكت', men: A.concat('منى'), rows: [['جيب بره', 'مكنة 1', 'حسن'], ['جيب جوه', 'مكنة 2', 'سيد'], ['جيب صدر', 'مكنة 3', 'محمود'], ['سحب مسره', 'مكنة 4', 'رمضان'], ['طبق', 'مكنة 5', 'عادل'], ['تركيب لياقه', 'مكنة 6', 'كمال'], ['قلب', 'مكنة 7', 'رجب'], ['تحضير كم', 'مكنة 8', 'نادر'], ['تركيب كم', 'مكنة 9', 'طارق'], ['جواري', 'مكنة 10', 'سمير'], ['البنات', 'ترابيزة 1', 'منى']] },
+      { k: 'gj', n: 'البنات: جاكت', men: G, rows: [['عراوي', 'مكنة 11', 'منى'], ['زراير', 'مكنة 12', 'هالة'], ['1/2 بنطه', 'مكنة 13', 'سعاد'], ['تشطيب', 'ترابيزة 2', 'نجلاء'], ['مكواه', 'مكواة 1', 'إيمان']] },
+      { k: 'gt', n: 'البنات: بنطلون', men: G, rows: [['فرمتوره', 'مكنة 14', 'هالة'], ['عراوي', 'مكنة 15', 'منى'], ['زراير', 'مكنة 16', 'سعاد'], ['تشطيب', 'ترابيزة 3', 'نجلاء'], ['مكواه', 'مكواة 2', 'إيمان']] },
+      { k: 'ij', n: 'المكواة: جاكت', iron: true, men: I, rows: I.map((n, i) => ['مكواة جاكت', 'مكواة ' + (i + 3), n]) },
+      { k: 'it', n: 'المكواة: بنطلون', iron: true, men: I, rows: I.map((n, i) => ['مكواة بنطلون', 'مكواة ' + (i + 8), n]) }
+      ]; }
+      machines() { return this.sheets().flatMap(t => t.rows.map((r, i) => ({ id: t.k + '-' + i, t: t.k, tab: t.n, step: r[0], code: r[1], man: r[2] }))); }
+      sum(o) { return Object.values(o).reduce((a, b) => a + b, 0); }
+      kind(p) { return p === 'j' ? 'جاكت' : p === 't' ? 'بنطلون' : 'بدلة'; }
+      ago(d) { return d === 0 ? 'من النهارده' : d === 1 ? 'من يوم' : d === 2 ? 'من يومين' : 'من ' + d + ' أيام'; }
+      say(t) { this.setState({ toast: t }); clearTimeout(this.t); this.t = setTimeout(() => this.setState({ toast: '' }), 3000); }
+      componentWillUnmount() { clearTimeout(this.t); }
+      find(key) {
+      const S = this.state;
+      if (typeof key !== 'string') return S.cards.find(c => c.id === key);
+      const s = key.slice(2), j = S.cards.find(c => c.s === s && c.st === 6 && c.p === 'j'), t = S.cards.find(c => c.s === s && c.st === 6 && c.p === 't');
+      if (!j && !t) return null;
+      const sz = {}; for (const z in this.series()[s].sz) { const n = Math.min(j ? j.sz[z] || 0 : 0, t ? t.sz[z] || 0 : 0); if (n) sz[z] = n; }
+      return { id: key, s, p: 'g', st: 6, sz, days: Math.min(j ? j.days : 99, t ? t.days : 99), nj: j ? this.sum(j.sz) : 0, nt: t ? this.sum(t.sz) : 0 };
+      }
+      startMove(key, to) {
+      const c = this.find(key);
+      this.setState({ drag: null, over: null });
+      if (!c || c.idle || to === c.st || !this.sum(c.sz)) return;
+      this.setState({ mv: { key, to, sz: { ...c.sz }, sup: to < 7 ? this.stages()[to].sup[0] : null, note: '' }, open: null });
+      }
+      confirm() {
+      const mv = this.state.mv, c = this.find(mv.key), n = this.sum(mv.sz), st = this.stages();
+      let cards = this.state.cards.map(x => ({ ...x, sz: { ...x.sz } }));
+      const rec = { ...this.state.rec }, done = { ...this.state.done };
+      const src = c.p === 'g' ? cards.filter(x => x.s === c.s && x.st === 6) : cards.filter(x => x.id === c.id);
+      src.forEach(x => {
+      for (const z in mv.sz) { x.sz[z] = (x.sz[z] || 0) - mv.sz[z]; if (x.sz[z] <= 0) delete x.sz[z]; }
+      const r = rec[x.s + x.p] = rec[x.s + x.p].map(y => ({ ...y }));
+      if (r[c.st]) { r[c.st].o = this.sum(x.sz) ? 'جزء' : '12/26'; if (mv.note) r[c.st].n = mv.note; }
+      if (mv.to < 7 && mv.to > c.st) {
+      for (let i = r.length; i <= mv.to; i++) r.push({ q: 0, i: '', o: '', m: '', n: '' });
+      r[mv.to].q += n; r[mv.to].i = r[mv.to].i || '12/26'; r[mv.to].m = mv.sup;
+      }
+      if (mv.to < c.st && r[mv.to]) { r[mv.to].o = 'رجع جزء'; r[c.st].q -= n; r[c.st].o = ''; }
+      });
+      if (mv.to < 7) {
+      const same = cards.find(x => x.s === c.s && x.p === c.p && x.st === mv.to);
+      const add = {}; for (const z in mv.sz) if (mv.sz[z]) add[z] = mv.sz[z];
+      if (same) for (const z in add) same.sz[z] = (same.sz[z] || 0) + add[z];
+      else cards.push({ id: this.state.next, s: c.s, p: c.p, st: mv.to, sz: add, days: 0 });
+      } else done[c.s] = (done[c.s] || 0) + n;
+      cards = cards.filter(x => this.sum(x.sz) > 0);
+      this.setState({ cards, rec, done, mv: null, next: this.state.next + 1, tab: Math.min(mv.to, 6) });
+      this.say(c.s + ': ' + n + ' ' + this.kind(c.p) + (mv.to > 6 ? ' اتسلّموا للمخزن' : ' راحوا ' + st[mv.to].to));
+      }
+      setCell(id, s, z, v, max) {
+      const k = id + '|' + s + '|' + z, old = this.state.cells[k] || 0, n = Math.max(0, Math.min(999, parseInt(v, 10) || 0));
+      const o = { ...this.state.out[id] }, w = this.state.on[id];
+      let d = n - old;
+      if (d > 0) o[w] = (o[w] || 0) + d;
+      else for (const m of [w, ...Object.keys(o).filter(x => x !== w)]) { const take = Math.min(o[m] || 0, -d); o[m] = (o[m] || 0) - take; d += take; if (!o[m]) delete o[m]; }
+      this.setState({ cells: { ...this.state.cells, [k]: n }, out: { ...this.state.out, [id]: o } });
+      }
+      renderVals() {
+      const S = this.state, st = this.stages(), se = this.series(), num = (v, m) => Math.max(0, Math.min(m, parseInt(v, 10) || 0));
+      const opt = (n, on, pick) => ({ n, pick, on: on ? 'true' : 'false', bd: on ? '#1F2A44' : '#DDE2EA', bg: on ? '#E9EEF8' : '#FFFFFF' });
+      const chip = (n, on, pick) => ({ n, pick, on: on ? 'true' : 'false', bg: on ? '#1F2A44' : '#FFFFFF', ink: on ? '#FFFFFF' : '#18202E' });
+      const okS = s => (S.fac === 'all' || se[s].fac === S.fac) && (!S.q || s.toLowerCase().includes(S.q.trim().toLowerCase()));
+      const sheets = this.sheets(), machs = this.machines();
+      let list = S.cards.filter(c => c.st < 6);
+      [...new Set(S.cards.filter(c => c.st === 6).map(c => c.s))].forEach(s => list.push(this.find('g:' + s)));
+      list = list.filter(c => okS(c.s));
+      const isLate = c => !c.idle && c.days > st[c.st].lim;
+      const mk = c => {
+      const late = isLate(c), qty = this.sum(c.sz), g = c.p === 'g';
+      let prog = '';
+      if (c.st === 3 && c.p === 'j') { const rows = sheets[0].rows; let last = -1; rows.forEach((r, i) => { if (Object.keys(se[c.s].sz).some(z => S.cells['cj-' + i + '|' + c.s + '|' + z])) last = i; }); prog = last < 0 ? 'لسه أول خطوة' : 'خطوة ' + (last + 1) + ' من 11: ' + rows[last][0]; }
+      const gap = g ? c.nt - c.nj : 0, r = S.rec[c.s + (g ? 'j' : c.p)];
+      return { ...c, qty, kind: this.kind(c.p), color: se[c.s].c, late, calm: !late && !c.idle, idle: !!c.idle, can: !c.idle && qty > 0,
+      sup: (r && r[c.st] && r[c.st].m) || st[c.st].sup[0], ago: late ? 'متأخر ' + c.days + ' أيام' : this.ago(c.days), border: late ? '#B3261E' : '#DDE2EA', prog, hasProg: !!prog,
+      hasMiss: gap !== 0, miss: 'مستني ' + Math.abs(gap) + (gap > 0 ? ' جاكت' : ' بنطلون'),
+      next: c.st === 6 ? 'سلّم للمخزن' : 'سلّم ' + st[c.st + 1].to, move: () => this.startMove(c.id, c.st + 1), show: () => this.setState({ open: c.s }),
+      begin: () => { this.setState({ cards: S.cards.map(x => x.s === c.s ? { ...x, idle: false } : x) }); this.say(c.s + ': القص بدأ'); },
+      ds: e => { e.dataTransfer.setData('text/plain', String(c.id)); this.setState({ drag: c.id }); }, de: () => this.setState({ drag: null, over: null }) };
+      };
+      const shown = S.lateOnly ? list.filter(isLate) : list;
+      const cols = st.map((s, i) => { const cs = shown.filter(c => c.st === i).sort((a, b) => b.days - a.days).map(mk); return { n: s.n, no: i + 1, count: cs.reduce((a, c) => a + c.qty, 0), cards: cs, empty: !cs.length, bg: S.over === i && S.drag ? '#D3DDF0' : '#E4E9F0',
+      dov: e => { e.preventDefault(); if (S.over !== i) this.setState({ over: i }); }, drop: e => { e.preventDefault(); this.startMove(S.drag, i); } }; });
+      const nav = k => { const on = S.view === k; return { on: on ? 'true' : 'false', go: () => this.setState({ view: k }), bg: on ? 'rgba(255,255,255,.1)' : 'transparent', ink: on ? '#FFFFFF' : '#C9D2E3', pink: on ? '#1F2A44' : '#5D6779', fw: on ? 700 : 500, sh: on ? 'inset -3px 0 0 #C9961F' : 'none' }; };
+      const sh = sheets.find(t => t.k === S.sheet), plan = se[S.ser].sz, zs = [44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64];
+      const cv = (id, s, z) => S.cells[id + '|' + s + '|' + z] || 0;
+      const openW = id => () => this.setState({ wm: id });
+      const week = { rowHead: sh.iron ? 'المكواة' : 'الخطوة', ptot: this.sum(plan) };
+      zs.forEach((z, i) => { week['p' + i] = plan[z] || ''; });
+      week.rows = sh.rows.map((r, ri) => { const id = sh.k + '-' + ri, o = { no: ri + 1, step: r[0], code: r[1], man: S.on[id], who: openW(id), tot: 0 };
+      zs.forEach((z, i) => { const v = cv(id, S.ser, z), all = sh.iron ? sh.rows.reduce((a, _, q) => a + cv(sh.k + '-' + q, S.ser, z), 0) : v, bad = all > (plan[z] || 0); o.tot += v;
+      o['c' + i] = { en: !!plan[z], v: v || '', al: r[0] + ' مقاس ' + z, bd: bad ? '#B3261E' : '#DDE2EA', bg: bad ? '#FBE4E1' : v && v === plan[z] ? '#E1F2E7' : '#FFFFFF', set: e => this.setCell(id, S.ser, z, e.target.value) }; });
+      return o; });
+      const mach = machs.filter(m => m.t === S.sheet).map(m => ({ ...m, man: S.on[m.id], tot: this.sum(S.out[m.id]), who: openW(m.id), split: Object.entries(S.out[m.id]).map(([n, q]) => n + ' ' + q).join('، ') || 'لسه مفيش إنتاج' }));
+      const tally = {};
+      machs.filter(m => m.t === S.sheet).forEach(m => Object.entries(S.out[m.id]).forEach(([n, q]) => { const x = tally[n] = tally[n] || { n, tot: 0, l: [] }; x.tot += q; x.l.push(m.code + ' (' + m.step + ') ' + q); }));
+      const out = { cols, cur: cols[S.tab], q: S.q, setQ: e => this.setState({ q: e.target.value }), nSer: new Set(list.map(c => c.s)).size,
+      lateN: list.filter(isLate).length, lateOn: S.lateOnly ? 'true' : 'false', lateBg: S.lateOnly ? '#B3261E' : '#FFFFFF', lateInk: S.lateOnly ? '#FFFFFF' : '#B3261E', togLate: () => this.setState({ lateOnly: !S.lateOnly }),
+      facs: [['all', 'الكل'], ['w', 'الوراق'], ['s', 'شبرا']].map(([k, n]) => chip(n, S.fac === k, () => this.setState({ fac: k }))),
+      ptabs: cols.map((k, i) => chip(k.n + ' ' + k.count, S.tab === i, () => this.setState({ tab: i }))),
+      tabs: sheets.map(t => chip(t.n, S.sheet === t.k, () => this.setState({ sheet: t.k }))),
+      sers: Object.keys(se).map(s => chip(s, S.ser === s, () => this.setState({ ser: s }))),
+      week, mach, men: Object.values(tally).sort((a, b) => b.tot - a.tot).map(x => ({ n: x.n, tot: x.tot, on: x.l.join('، ') })),
+      nv: { board: nav('board'), week: nav('week'), mach: nav('mach') }, isBoard: S.view === 'board', isWeek: S.view === 'week', isMach: S.view === 'mach', ptitle: S.view === 'board' ? 'مراحل التشغيل' : 'سجّل إنتاج',
+      toast: S.toast, hasToast: !!S.toast, close: () => this.setState({ open: null, mv: null, wm: null }), d: {}, m: {}, w: {}, hasD: !!S.open, hasM: false, hasW: false };
+      if (S.open) {
+      const v = se[S.open], g = (p, i) => (S.rec[S.open + p] || [])[i] || { q: '', i: '', o: '', m: '', n: '' }, dash = x => x === '' || x === 0 ? '-' : x;
+      out.d = { s: S.open, color: v.c, sub: v.fab + '، ' + this.sum(v.sz) + ' بدلة، ' + v.cust + '، ' + (v.fac === 'w' ? 'الوراق' : 'شبرا') + (S.done[S.open] ? '، اتسلّم للمخزن ' + S.done[S.open] : ''),
+      sizes: Object.entries(v.sz).map(([n, q]) => ({ n, v: q })), print: () => this.say('الكارت هيتطبع بنفس شكل ورقة المصنع'),
+      rows: st.map((s, i) => { const j = g('j', i), t = g('t', i); return { n: s.n, qj: dash(j.q), qt: dash(t.q), ij: dash(j.i), it: dash(t.i), oj: dash(j.o), ot: dash(t.o), pj: dash(j.m), pt: dash(t.m), mj: j.n, mt: t.n }; }) };
+      }
+      const mc = S.mv && this.find(S.mv.key);
+      if (mc) {
+      const mv = S.mv, set = p => this.setState({ mv: { ...mv, ...p } }), n = this.sum(mv.sz), left = this.sum(mc.sz) - n, k = this.kind(mc.p);
+      out.hasM = true;
+      out.m = { s: mc.s, from: st[mc.st].n, have: this.sum(mc.sz) + ' ' + k, title: mv.to > 6 ? 'سلّم للمخزن' : (mv.to < mc.st ? 'رجّع ' : 'سلّم ') + st[mv.to].to,
+      sizes: Object.keys(mc.sz).map(z => ({ n: z, v: mv.sz[z], max: mc.sz[z], set: e => set({ sz: { ...mv.sz, [z]: num(e.target.value, mc.sz[z]) } }) })),
+      askSup: mv.to < 7, sups: mv.to < 7 ? st[mv.to].sup.map(x => opt(x, mv.sup === x, () => set({ sup: x }))) : [], note: mv.note, setNote: e => set({ note: e.target.value }),
+      left: left ? 'هيفضل ' + left + ' ' + k + ' في ' + st[mc.st].n : 'مش هيفضل حاجة في ' + st[mc.st].n, none: !n, ok: () => this.confirm(), okText: (mv.to < mc.st ? 'رجّع ' : 'سلّم ') + n + ' ' + k };
+      }
+      const wm = machs.find(x => x.id === S.wm);
+      if (wm) {
+      const t = sheets.find(x => x.k === wm.t);
+      out.hasW = true;
+      out.w = { code: wm.code, step: wm.step, tab: wm.tab, men: t.men.map(x => opt(x, S.on[wm.id] === x, () => { this.setState({ on: { ...S.on, [wm.id]: x } }); })),
+      series: Object.keys(se).filter(s => false).map(s => opt(s, S.ser === s, () => this.setState({ ser: s }))),
+      sizes: Object.keys(plan).map(z => ({ n: z, v: cv(wm.id, S.ser, z), max: plan[z], set: e => this.setCell(wm.id, S.ser, z, num(e.target.value, plan[z])) })),
+      ok: () => { this.setState({ wm: null }); this.say(wm.code + ': ' + S.on[wm.id] + ' عليها دلوقتي'); } };
+      }
+      return out;
+      }
+      }
+    </script>
+  </body>
+</html>

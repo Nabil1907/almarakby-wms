@@ -46,6 +46,7 @@ import {
 } from '../../../lib/name';
 import { notifyOk } from '../../../lib/notify';
 import { usePermission } from '../../../lib/permissions';
+import { PARTS, type Part } from '../../../lib/production';
 
 const t = S.md;
 const ti = t.items;
@@ -176,6 +177,8 @@ function BaseForm({ base, onClose }: { base?: BaseDetail; onClose: () => void })
   const [stockUnitId, setStock] = useState(base?.stockUnitId ?? '');
   const [purchaseUnitId, setPurchase] = useState(base?.purchaseUnitId ?? '');
   const [factor, setFactor] = useState(base ? String(Number(base.purchaseFactor)) : '1');
+  const [parts, setParts] = useState<Part[]>(base?.productionParts ?? [...PARTS]);
+  const isFinished = cats?.find((c) => c.id === categoryId)?.code === 'FINISHED';
   const [selected, setSelected] = useState<string | 'new' | null>(null);
   const [confirm, setConfirm] = useState(false);
   const locked = !!base?.locked;
@@ -199,6 +202,7 @@ function BaseForm({ base, onClose }: { base?: BaseDetail; onClose: () => void })
         stockUnitId,
         purchaseUnitId,
         purchaseFactor: factor,
+        ...(isFinished ? { productionParts: parts } : {}),
       };
       return base
         ? api(`/item-bases/${base.id}`, { method: 'PATCH', json: body })
@@ -255,6 +259,7 @@ function BaseForm({ base, onClose }: { base?: BaseDetail; onClose: () => void })
                 !stockUnitId ||
                 !purchaseUnitId ||
                 !factorValid ||
+                (isFinished && parts.length === 0) ||
                 (!base && code.length < 2)
               }
               onClick={() => save.mutate()}
@@ -315,6 +320,26 @@ function BaseForm({ base, onClose }: { base?: BaseDetail; onClose: () => void })
         />
         <TextField label={ti.spec} value={spec} onChange={setSpec} />
       </div>
+      {isFinished && (
+        <div className="ds-lbl" role="group" aria-label={S.prod.pieces}>
+          <span>{S.prod.pieces}</span>
+          <div className="ds-row">
+            {PARTS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={parts.includes(p)}
+                disabled={!canManage}
+                className={`ds-chipbtn${parts.includes(p) ? ' on' : ''}`}
+                onClick={() => setParts(PARTS.filter((x) => (x === p) !== parts.includes(x)))}
+              >
+                {S.prod.part[p]}
+              </button>
+            ))}
+          </div>
+          <small>{S.prod.piecesHint}</small>
+        </div>
+      )}
       {stockUnitId && purchaseUnitId && factorValid && (
         <p aria-live="polite" data-conversion>
           <b>

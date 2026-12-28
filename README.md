@@ -74,7 +74,7 @@ Log in at http://localhost:5173/login. The sidebar shows only what the user's pe
 | `pnpm db:migrate`                  | `prisma migrate deploy` (apply committed migrations)                                                                                                                                                 |
 | `pnpm db:migrate:dev`              | `prisma migrate dev` (create a new migration while developing)                                                                                                                                       |
 | `pnpm db:seed`                     | System data and the `admin` and `owner` users, nothing else. Safe to run twice                                                                                                                       |
-| `pnpm db:grants`                   | Adds new permission keys to the roles of a running system, and nothing else. Safe to run twice                                                                                                       |
+| `pnpm db:grants`                   | Adds to a running system what a new version brought: permission keys, missing built-in roles, and the production stages with their steps. Changes nothing that is there. Safe to run twice           |
 | `pnpm db:seed:demo`                | Adds the demo data (see "Demo data (optional)"). Never runs on its own                                                                                                                               |
 | `pnpm db:reset`                    | Drop, migrate and `db:seed` (**destroys the dev database**)                                                                                                                                          |
 | `pnpm db:reset:clean --yes`        | The same, but the owner keeps the same username and password; also clears `backend/uploads` and the app's own Redis keys. Refuses in production, or when the database or Redis is not on `localhost` |
@@ -600,6 +600,7 @@ The queries go in a repository (see Architecture). Add a new permission key in `
 - categories, units, colors 001 to 024, and currencies with starting rates
 - the reserved "unknown owner" customer, which is hidden from customer lists
 - approval rules and default settings (company name, logo, print copies)
+- the seven production stages and their steps
 - the first audit entry, `system.bootstrap`, and the `admin` and `owner` users
 
 Size grids and fabric origins are fixed in the code. Running it again changes no admin edits: the `super_admin` role
@@ -872,8 +873,41 @@ purpose to test the detector itself).
   supplier returns) doesn't exist yet — this was a backend-only pass, consistent with prior sprints'
   backend-first delivery for brand-new modules.
 
+## Production stages (مراحل التشغيل)
+
+Follows every open series from cutting to the finished goods store. The design is in `docs/design/production-stages/`;
+story numbers (PS-xx) appear in the commit messages and test names. Everything lives in `backend/src/modules/production`
+and `frontend/src/routes/production`, behind the `production.*` permissions, which are scoped by factory.
+
+### Setup
+
+- **Stages and steps** are one list for the company: seven stages in a fixed order, seeded by `pnpm db:seed` and
+  `pnpm db:grants`, which only add what is missing. Names, late limits and steps are edited on the screen, by someone
+  who holds `production.setup` for all factories. Only stages 4 to 6 (craftsmen, finishing, ironing) have steps.
+- **Machines** (`Workstation`: machine, table or iron) belong to a factory and have one step. The code is unique in the
+  factory and never changes.
+- **Craftsmen** (`Worker`) are a name in a factory, without an account. Who is on a machine is a row in
+  `workstation_assignments`; a partial unique index allows one open row per machine.
+- **Stage supervisors** are existing users who hold `production.move` in the factory.
+- `ItemBase.productionParts` says which pieces of a finished item are followed (jacket, trousers or both).
+
+Nothing here is deleted, only stopped. A step cannot be stopped while an active machine works on it, and stopping a
+machine or a craftsman takes the craftsman off.
+
+| Method           | Path                                                                              | Permission                        |
+| ---------------- | --------------------------------------------------------------------------------- | --------------------------------- |
+| GET              | `/production/stages`, `/workstations`, `/workers`, `/supervisors`                 | `production.view`                 |
+| PATCH            | `/production/stages/:id`                                                          | `production.setup`, all factories |
+| POST, PATCH, PUT | `/production/steps`, `/steps/:id`, `/steps/:id/(de)activate`, `/steps/order`      | `production.setup`, all factories |
+| POST, PATCH      | `/production/workstations`, `/workstations/:id`, `/workstations/:id/(de)activate` | `production.setup`                |
+| POST, PATCH      | `/production/workers`, `/workers/:id`, `/workers/:id/(de)activate`                | `production.setup`                |
+| GET, PUT         | `/production/supervisors/candidates`, `/production/supervisors`                   | `production.setup`                |
+
 ## Assumptions
 
+- **Production stages:** trousers pass the craftsmen stage without steps, output is recorded on the machine (and counts
+  for whoever is on it), and craftsmen are not paid by the piece, so no screen, print or response of the feature carries
+  a price, cost or wage.
 - **NestJS 11, not 12.** Nest 12 is ESM-only, which breaks Jest (NestJS default) and cannot be `require`d on Node 20.
   **Mantine 8, not 9:** Mantine 9 requires React 19; the spec says React 18.
 - **Prisma 6**, with the seed configured in `package.json#prisma` (deprecated in Prisma 7, which changes the config model).
