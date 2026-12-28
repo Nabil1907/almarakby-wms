@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Authenticated, RequirePermission } from '../../common/decorators';
 import { ProductionBoardService } from './production-board.service';
@@ -11,6 +21,7 @@ import {
   WasteDto,
 } from './production-moves.dto';
 import { ProductionMovesService } from './production-moves.service';
+import { ProductionPrintService } from './production-print.service';
 
 /** The factory is known only after loading the series, so the services check the scope. */
 @ApiTags('production')
@@ -19,6 +30,7 @@ export class ProductionMovesController {
   constructor(
     private readonly board: ProductionBoardService,
     private readonly moves: ProductionMovesService,
+    private readonly prints: ProductionPrintService,
   ) {}
 
   @Get('board')
@@ -34,6 +46,18 @@ export class ProductionMovesController {
     @Param('itemId', ParseUUIDPipe) itemId: string,
   ) {
     return this.board.card(seriesId, itemId);
+  }
+
+  @Get('cards/:seriesId/:itemId/pdf')
+  @RequirePermission('production.view')
+  async cardPdf(
+    @Param('seriesId', ParseUUIDPipe) seriesId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+  ) {
+    return new StreamableFile(await this.prints.card(seriesId, itemId), {
+      type: 'application/pdf',
+      disposition: 'inline; filename="production-card.pdf"',
+    });
   }
 
   @Post('start')

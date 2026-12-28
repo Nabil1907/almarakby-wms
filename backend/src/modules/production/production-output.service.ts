@@ -380,7 +380,8 @@ export class ProductionOutputService {
     });
   }
 
-  private weekFrom(date: string | undefined): Week {
+  /** The week a date falls in, or the running one. */
+  weekFrom(date: string | undefined): Week {
     const now = weekNow();
     const week = date ? weekOf(date) : now;
     if (week.from > now.from) throw badRequest('WEEK_NOT_STARTED', 'الأسبوع ده لسه مابدأش');

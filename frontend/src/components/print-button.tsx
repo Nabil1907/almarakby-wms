@@ -9,11 +9,13 @@ export function PrintButton({
   fileName,
   perms,
   small,
+  label = S.ds.print,
 }: {
   path: string;
   fileName: string;
   perms: string[];
   small?: boolean;
+  label?: string;
 }) {
   const mayPrint = useAnyPermission(perms);
   const print = useMutation({
@@ -27,7 +29,7 @@ export function PrintButton({
       disabled={print.isPending}
       onClick={() => print.mutate()}
     >
-      {S.ds.print}
+      {label}
     </button>
   );
 }

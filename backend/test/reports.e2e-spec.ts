@@ -202,7 +202,7 @@ describe('reports (e2e)', () => {
 
   it('every report answers in both forms, and Excel keeps numbers as numbers', async () => {
     const list = (await http(app).get('/reports').set(owner.auth).expect(200)).body;
-    expect(list).toHaveLength(8);
+    expect(list).toHaveLength(10);
     for (const { key } of list) await run(owner, key);
     const wh = await w.warehouse('ACCESSORY', undefined, 'X');
     await receiveQty((await w.item('accessory')).id, wh.id, 3, 4);

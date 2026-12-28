@@ -1437,6 +1437,8 @@ export const en: Dict = {
         n === 0
           ? 'No series in production now'
           : `${n} series in production. Drag a card to the next stage, or press “Hand to”.`,
+      subPhone: (n: number) =>
+        n === 0 ? 'No series in production now' : `${n} series in production`,
       search: 'Scan or type the series number',
       late: (n: number) => `Late (${n})`,
       none: 'No pieces here',
@@ -1510,6 +1512,16 @@ export const en: Dict = {
       wasReceived: 'This hand-over was already received.',
       wasCancelled: 'This hand-over was cancelled.',
     },
+    phone: {
+      stages: 'Stages',
+      record: 'Record output',
+      sub: 'Tap a machine and write what it made this week',
+      subRead: 'What each machine made this week',
+      howMany: 'How many of each size are done this week?',
+      whoFirst: 'Choose who is on it first.',
+      confirm: 'Done',
+      done: (machine: string) => `Output of ${machine} saved`,
+    },
     week: {
       title: 'Week',
       range: (from: string, to: string) => `Saturday ${from} to Thursday ${to}`,
@@ -1519,6 +1531,8 @@ export const en: Dict = {
       back: 'Back to this week',
     },
     output: {
+      print: 'Print the sheet',
+      printBlank: 'Print an empty sheet',
       title: 'Weekly output',
       sub: 'Write the count under its size, and press the craftsman’s name when it changes.',
       subEnded: 'This week has ended.',
@@ -1586,6 +1600,7 @@ export const en: Dict = {
       REVERSAL: (m: MoveWords) => `Undid a move of ${m.n}`,
     },
     card: {
+      print: 'Print the card',
       title: 'Production card',
       own: 'Factory stock',
       size: 'Size',

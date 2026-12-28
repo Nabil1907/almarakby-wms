@@ -4,8 +4,11 @@ import { useUrlFilters } from '../../components/filter-toolbar';
 import { LoadError } from '../../components/load-error';
 import { Ltr } from '../../components/doc-no';
 import { PageHeader } from '../../components/page-header';
+import { PrintButton } from '../../components/print-button';
 import { S } from '../../i18n';
+import { qs } from '../../lib/master-data';
 import { useName } from '../../lib/name';
+import { useIsPhone } from '../../lib/phone';
 import { usePermission } from '../../lib/permissions';
 import {
   stepGroups,
@@ -23,17 +26,24 @@ import {
   type SheetRow,
   type Week,
 } from '../../lib/production-output';
+import { Chip } from './chip';
 import { OutputCell, walkCells } from './output-cell';
 import { NoteField } from './production-dialog';
+import { RecordOutput } from './record-output';
 import { WeekNav, weekText } from './week-nav';
 import { WorkerDialog, type MachineToStaff } from './worker-dialog';
 
 const t = S.prod.output;
+const VIEW = ['production.view'];
 /** The columns of the paper; a size outside them gets its own column when a series has it. */
 const PAPER_SIZES = Array.from({ length: 11 }, (_, i) => String(44 + i * 2));
 
 /** الإنتاج الأسبوعي: the paper sheet of one stage and one series, a row for each machine. */
 export function OutputRoute() {
+  return useIsPhone() ? <RecordOutput /> : <WeeklySheet />;
+}
+
+function WeeklySheet() {
   const name = useName();
   const { get, set } = useUrlFilters();
   const { data: stages, error: stagesError } = useStages();
@@ -56,12 +66,36 @@ export function OutputRoute() {
   const { data, error, isPlaceholderData } = useWeekly(query);
   const week = data?.week;
   const sheet = data?.sheet;
+  const fileName = `production-week-${week?.from}`;
+  /** The paper holds the whole stage, both parts and every series. */
+  const paper = (blank?: string) =>
+    `/production/output/weekly/pdf${qs({
+      factoryId: factory?.id,
+      stageId: group?.stage.id,
+      week: week?.from,
+      blank,
+    })}`;
 
   return (
     <>
       <PageHeader
         title={t.title}
         subtitle={week && `${weekText(week)}. ${week.isCurrent ? t.sub : t.subEnded}`}
+        actions={
+          week &&
+          group &&
+          factory && (
+            <>
+              <PrintButton label={t.print} path={paper()} fileName={fileName} perms={VIEW} />
+              <PrintButton
+                label={t.printBlank}
+                path={paper('1')}
+                fileName={fileName}
+                perms={VIEW}
+              />
+            </>
+          )
+        }
       />
       <div className="ds-toolbar">
         {factories.length > 1 &&
@@ -113,17 +147,6 @@ export function OutputRoute() {
     </>
   );
 }
-
-const Chip = ({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) => (
-  <button
-    type="button"
-    aria-pressed={on}
-    className={`ds-chipbtn sq${on ? ' on' : ''}`}
-    onClick={onClick}
-  >
-    {label}
-  </button>
-);
 
 /** A series with two models has a chip for each, told apart by the colour's name. */
 function SeriesChips({

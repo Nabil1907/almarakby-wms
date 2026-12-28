@@ -75,6 +75,24 @@ export class ProductionBoardService {
     return this.cards({ seriesId, itemId });
   }
 
+  /** PS-23, PS-24: every started card of these factories, for whoever asked and was checked before. */
+  async running(factoryIds: string[]) {
+    if (factoryIds.length === 0) return [];
+    const scope = { factoryIds, warehouseIds: [], warehouseFactoryIds: [] };
+    const cards = (await this.cards({ scope })).filter((c) => c.started);
+    const [stages, series] = await Promise.all([
+      this.stages.findAllWithSteps(),
+      this.moves.findSeriesNames([...new Set(cards.map((c) => c.seriesId))]),
+    ]);
+    const stageOf = new Map(stages.map((s) => [s.id, s]));
+    const factoryOf = new Map(series.map((s) => [s.id, s.factory]));
+    return cards.map((c) => ({
+      ...c,
+      stage: stageOf.get(c.stageId)!,
+      factory: factoryOf.get(c.seriesId)!,
+    }));
+  }
+
   private async cards(f: ModelFilter) {
     const [stages, counts, receivers, startedParts, notStarted, flows, totals, pending] =
       await Promise.all([

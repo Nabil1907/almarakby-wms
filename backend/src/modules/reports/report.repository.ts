@@ -16,6 +16,10 @@ export interface ReportScope {
   idleDays: number;
 }
 
+/** Built from the board itself, so that its days and lateness follow the same rules. */
+export type StoredReport = Exclude<ReportKey, 'series-in-production'>;
+type WarehouseReport = Exclude<StoredReport, 'series' | 'sales' | 'craftsmen-output'>;
+
 export type RawRow = Record<string, unknown>;
 
 /** Beyond this a report is for Excel's own filters, not for a page. */
@@ -31,6 +35,9 @@ const OWNER = Prisma.sql`COALESCE(c.name_ar, 'الشركة') AS "ownerAr", COALE
 const WAREHOUSE = Prisma.sql`w.id AS "warehouseId", w.name_ar AS "warehouseAr", w.name_en AS "warehouseEn"`;
 const ITEM_JOINS = Prisma.sql`JOIN item_bases b ON b.id = i.base_id JOIN units u ON u.id = b.stock_unit_id`;
 
+/** A craftsman's name the way `normalizeSearch` writes it; workers have no `search_text`. */
+const WORKER_SEARCH = Prisma.sql`lower(translate(p.name, 'أإآةى', 'اااهي'))`;
+
 /** The company's goods with their cost: open rolls and what is left of the cost layers. */
 const COMPANY_VALUE = Prisma.sql`
   SELECT item_id, warehouse_id, remaining_length AS qty, unit_cost_egp AS cost, 1 AS roll
@@ -42,7 +49,7 @@ const COMPANY_VALUE = Prisma.sql`
 /** The read-only queries behind the reports. Nothing here decides who may see what: the scope comes in ready. */
 @Injectable()
 export class ReportRepository extends BaseRepository {
-  async run(key: ReportKey, s: ReportScope): Promise<RawRow[]> {
+  async run(key: StoredReport, s: ReportScope): Promise<RawRow[]> {
     const warehouses = ids(s.warehouseIds);
     const factories = ids(s.factoryIds);
     const sql =
@@ -50,15 +57,13 @@ export class ReportRepository extends BaseRepository {
         ? factories && this.series(s, factories)
         : key === 'sales'
           ? factories && this.sales(s, factories)
-          : warehouses && this.ofWarehouses(key, s, warehouses);
+          : key === 'craftsmen-output'
+            ? factories && this.craftsmenOutput(s, factories)
+            : warehouses && this.ofWarehouses(key, s, warehouses);
     return sql ? this.db.$queryRaw<RawRow[]>`${sql} LIMIT ${MAX_ROWS + 1}` : [];
   }
 
-  private ofWarehouses(
-    key: Exclude<ReportKey, 'series' | 'sales'>,
-    s: ReportScope,
-    w: Prisma.Sql,
-  ): Prisma.Sql {
+  private ofWarehouses(key: WarehouseReport, s: ReportScope, w: Prisma.Sql): Prisma.Sql {
     switch (key) {
       case 'stock-value':
         return this.stockValue(w);
@@ -255,6 +260,30 @@ export class ReportRepository extends BaseRepository {
        WHERE s.factory_id IN ${f} ${this.from(at, s)} ${this.to(at, s)} ${this.matches(s, this.orCustomer(s))}
        GROUP BY s.id, f.id, c.id, i.id, b.id
        ORDER BY s.created_at DESC, i.code`;
+  }
+
+  private craftsmenOutput(s: ReportScope, f: Prisma.Sql) {
+    const like = `%${s.search}%`;
+    // The day of the work is a date of its own, not a moment.
+    return Prisma.sql`
+      SELECT p.name AS "workerAr", p.name AS "workerEn", f.name_ar AS "factoryAr", f.name_en AS "factoryEn",
+             (CASE m.kind WHEN 'MACHINE' THEN 'مكنة ' WHEN 'TABLE' THEN 'ترابيزة ' ELSE 'مكواة ' END) || m.code AS "machineAr",
+             (CASE m.kind WHEN 'MACHINE' THEN 'Machine ' WHEN 'TABLE' THEN 'Table ' ELSE 'Iron ' END) || m.code AS "machineEn",
+             t.name_ar AS "stepAr", t.name_en AS "stepEn",
+             CASE t.part WHEN 'JACKET' THEN 'جاكت' ELSE 'بنطلون' END AS "partAr",
+             CASE t.part WHEN 'JACKET' THEN 'Jacket' ELSE 'Trousers' END AS "partEn",
+             f.series_prefix || s.no AS "series", SUM(o.qty) AS "count"
+        FROM production_outputs o
+        JOIN workers p ON p.id = o.worker_id JOIN workstations m ON m.id = o.workstation_id
+        JOIN production_steps t ON t.id = o.step_id JOIN production_stages g ON g.id = t.stage_id
+        JOIN series s ON s.id = o.series_id JOIN factories f ON f.id = s.factory_id
+       WHERE s.factory_id IN ${f}
+             ${s.from ? Prisma.sql`AND o.work_date >= ${s.from}::date` : Prisma.empty}
+             ${s.to ? Prisma.sql`AND o.work_date <= ${s.to}::date` : Prisma.empty}
+             ${s.search ? Prisma.sql`AND (${WORKER_SEARCH} LIKE ${like} OR lower(f.series_prefix || s.no) LIKE ${like})` : Prisma.empty}
+       GROUP BY p.id, m.id, t.id, g.no, s.id, f.id
+      HAVING SUM(o.qty) <> 0
+       ORDER BY p.name, p.id, g.no, t.part, t.sort_order, m.code, s.no`;
   }
 
   private sales(s: ReportScope, f: Prisma.Sql) {

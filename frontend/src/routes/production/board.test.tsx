@@ -309,4 +309,24 @@ describe('مراحل التشغيل', () => {
   it('PS-07: a notification opens the card on the board', () => {
     expect(notificationRoute('production.handed_over', 'a_b')).toBe('/production?open=a_b');
   });
+
+  it('PS-23: the morning notice opens the late cards', () => {
+    expect(notificationRoute('production.late', null)).toBe('/production?late=1');
+  });
+
+  it('PS-25: a phone shows one stage, and a search moves to where the card is', async () => {
+    show();
+    await screen.findByText('S11');
+    const chips = within(screen.getByRole('group', { name: 'المرحلة' }));
+    const shown = () => chips.getAllByRole('button', { pressed: true }).map((b) => b.textContent);
+    expect(chips.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      ...['القص 20', 'الترقيم 0', 'المكبس 20', 'الصنايعية 20'],
+      ...['التشطيب 0', 'المكواة 0', 'التلبيس 16'],
+    ]);
+    expect(shown()).toEqual(['القص 20']);
+    fireEvent.click(chips.getByText('الترقيم 0'));
+    expect(shown()).toEqual(['الترقيم 0']);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'S9' } });
+    expect(shown()).toEqual(['التلبيس 16']);
+  });
 });

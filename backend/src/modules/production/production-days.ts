@@ -17,6 +17,9 @@ export function workingDaysSince(arrival: Date, now: Date): number {
   return days;
 }
 
+/** The factory's day off. */
+export const isDayOff = (d: Date) => weekday(dayNo(d)) === FRIDAY;
+
 /** A week of the paper sheet, as Cairo dates. Friday work counts in the week that is ending. */
 export interface Week {
   /** Saturday. */

@@ -32,6 +32,8 @@ export const REPORT_KEYS = [
   'slow-stock',
   'shortages',
   'losses',
+  'craftsmen-output',
+  'series-in-production',
 ] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
 
@@ -44,6 +46,8 @@ const OWNER: ReportColumn = { key: 'owner', ar: 'ملك', en: 'Owner', type: 'na
 const CUSTOMER: ReportColumn = { key: 'customer', ar: 'العميل', en: 'Customer', type: 'name' };
 const DOC: ReportColumn = { key: 'docNo', ar: 'المستند', en: 'Document', type: 'code' };
 const DATE: ReportColumn = { key: 'date', ar: 'التاريخ', en: 'Date', type: 'date' };
+const SERIES: ReportColumn = { key: 'series', ar: 'السري', en: 'Series', type: 'code' };
+const PART: ReportColumn = { key: 'part', ar: 'القطعة', en: 'Part', type: 'name' };
 const qty = (key: string, ar: string, en: string): ReportColumn => ({ key, ar, en, type: 'qty' });
 const int = (key: string, ar: string, en: string): ReportColumn => ({
   key,
@@ -129,7 +133,7 @@ export const REPORTS: readonly ReportDefinition[] = [
     noteEn: 'In pieces, per model. A negative difference means more came than planned.',
     filters: ['factory', 'dates', 'search'],
     columns: [
-      { key: 'series', ar: 'السري', en: 'Series', type: 'code' },
+      SERIES,
       FACTORY,
       DATE,
       CUSTOMER,
@@ -215,6 +219,43 @@ export const REPORTS: readonly ReportDefinition[] = [
       qty('qty', 'الكمية', 'Quantity'),
       UNIT,
       money('value', 'القيمة', 'Value'),
+    ],
+  },
+  {
+    key: 'craftsmen-output',
+    ar: 'إنتاج الصنايعية',
+    en: 'Output of the craftsmen',
+    noteAr: 'كل صنايعي عمل كام، على أنهي مكنة وفي أنهي خطوة، لكل سري.',
+    noteEn: 'How much each craftsman made, on which machine and step, for each series.',
+    filters: ['factory', 'dates', 'search'],
+    columns: [
+      { key: 'worker', ar: 'الصنايعي', en: 'Craftsman', type: 'name' },
+      FACTORY,
+      { key: 'machine', ar: 'المكنة', en: 'Machine', type: 'name' },
+      { key: 'step', ar: 'الخطوة', en: 'Step', type: 'name' },
+      PART,
+      SERIES,
+      int('count', 'العدد', 'Count'),
+    ],
+  },
+  {
+    key: 'series-in-production',
+    ar: 'السريهات تحت التشغيل',
+    en: 'Series in production',
+    noteAr: 'كل سري واقف في أنهي مرحلة دلوقتي، ومن كام يوم. الجمعة مش محسوبة.',
+    noteEn: 'The stage each series is in now, and for how many days. Fridays are not counted.',
+    filters: ['factory', 'search'],
+    columns: [
+      SERIES,
+      FACTORY,
+      CODE,
+      ITEM,
+      PART,
+      { key: 'stage', ar: 'المرحلة', en: 'Stage', type: 'name' },
+      // Not summed: the jackets and the trousers of one suit are two rows.
+      { key: 'count', ar: 'العدد', en: 'Count', type: 'int' },
+      { key: 'days', ar: 'أيام في المرحلة', en: 'Days in the stage', type: 'int' },
+      { key: 'late', ar: 'متأخر؟', en: 'Late?', type: 'name' },
     ],
   },
 ];

@@ -31,6 +31,16 @@ export interface OutputCell {
   total: number;
 }
 
+/** What one craftsman made of one size on one machine in a week. */
+export interface WeekEntry {
+  workstationId: string;
+  stepId: string;
+  seriesId: string;
+  size: string;
+  worker: string;
+  qty: number;
+}
+
 export interface OutputShare {
   factoryId: string;
   workstation: { id: string; code: string; kind: WorkstationKind };
@@ -129,6 +139,22 @@ export class ProductionOutputRepository extends BaseRepository {
         AND o.work_date BETWEEN ${w.from}::date AND ${w.to}::date
       GROUP BY 1, 2
       HAVING sum(o.qty) > 0`;
+  }
+
+  /** A week of some steps for all the series of a factory, whoever made it. */
+  findWeek(factoryId: string, stepIds: string[], w: Week): Promise<WeekEntry[]> {
+    return this.db.$queryRaw<WeekEntry[]>`
+      SELECT o.workstation_id AS "workstationId", o.step_id AS "stepId", o.series_id AS "seriesId",
+             i.size, w.name AS worker, sum(o.qty)::int AS qty
+      FROM production_outputs o
+      JOIN series s ON s.id = o.series_id
+      JOIN items i ON i.id = o.item_id
+      JOIN workers w ON w.id = o.worker_id
+      WHERE s.factory_id = ${factoryId}::uuid AND o.step_id = ANY(${stepIds}::uuid[])
+        AND o.work_date BETWEEN ${w.from}::date AND ${w.to}::date
+      GROUP BY 1, 2, 3, 4, w.id
+      HAVING sum(o.qty) <> 0
+      ORDER BY min(o.seq)`;
   }
 
   /** Who made how much on which machine, and on which step it was then. */

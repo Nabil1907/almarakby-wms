@@ -963,11 +963,31 @@ machine or a craftsman takes the craftsman off.
 | POST   | `/production/handovers/:id/receive` | `finished.receive`                                              |
 | POST   | `/production/handovers/:id/cancel`  | `production.move` for one's own, or `production.reverse`        |
 
+### Papers, morning notice, reports and phone
+
+- The production card (a page for each size, with a Code 128 barcode of the series number) and the weekly sheet of a stage
+  (all its series; `blank=1` prints it empty) are `production-card.hbs` and `production-weekly.hbs` in
+  `backend/assets/print/templates`. Their copies are `print.copies.PRODUCTION_CARD` and `print.copies.PRODUCTION_WEEKLY`,
+  one copy each. The approved series card is unchanged.
+- `ProductionLateJob` runs at 08:00 Cairo every day but Friday (BullMQ; not in tests or with `STOCK_JOBS=off`). Holders of
+  `production.reverse`, without the technical admin, get one notification a day with the number of late cards in their
+  factories, and none when nothing is late. The same run logs an error if a balance does not match its moves.
+- Reports `craftsmen-output` and `series-in-production` are in the reports page (`reports.view`), with Excel.
+- Up to 600px the board shows one stage at a time, and the weekly sheet becomes a list of machines for the running week.
+
+| Method | Path                                           | Permission        |
+| ------ | ---------------------------------------------- | ----------------- |
+| GET    | `/production/cards/:seriesId/:itemId/pdf`      | `production.view` |
+| GET    | `/production/output/weekly/pdf?stageId=&week=` | `production.view` |
+
 ## Assumptions
 
 - **Production stages:** trousers pass the craftsmen stage without steps, output is recorded on the machine (and counts
   for whoever is on it), and craftsmen are not paid by the piece, so no screen, print or response of the feature carries
   a price, cost or wage.
+  Also assumed: «البنات» on the craftsmen's sheet is step 11 of the jacket (if it only means the hand-over to finishing,
+  stop the step in setup); every stage supervisor has an account; the late limits are the ones in setup and Friday is the
+  day off; the storekeeper counts before suits enter stock; a finished item is a jacket and trousers unless set otherwise.
 - **NestJS 11, not 12.** Nest 12 is ESM-only, which breaks Jest (NestJS default) and cannot be `require`d on Node 20.
   **Mantine 8, not 9:** Mantine 9 requires React 19; the spec says React 18.
 - **Prisma 6**, with the seed configured in `package.json#prisma` (deprecated in Prisma 7, which changes the config model).

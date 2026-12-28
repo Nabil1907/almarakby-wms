@@ -62,6 +62,7 @@ export function notificationRoute(
     return documentId && !done
       ? `/finished/receipts?${PARAM}=count:${documentId}`
       : '/finished/receipts';
+  if (type === 'production.late') return '/production?late=1';
   const page = PAGES[about];
   if (!page) return null;
   if (!documentId) return page;

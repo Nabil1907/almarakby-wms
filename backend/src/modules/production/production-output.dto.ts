@@ -39,6 +39,13 @@ export class WeeklySheetQuery extends WeekQuery {
   @IsOptional() @IsUUID() itemId?: string;
 }
 
+export class WeeklyPrintQuery extends WeekQuery {
+  @IsUUID() factoryId!: string;
+  @IsUUID() stageId!: string;
+  /** Empty boxes, to be written by hand. */
+  @IsOptional() @IsIn(['1']) blank?: '1';
+}
+
 export class OutputLineDto {
   /** The size SKU. */
   @IsUUID() itemId!: string;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PrintButton } from '../../components/print-button';
 import { DrawerPending } from '../../components/load-error';
 import { SideDrawer } from '../../components/side-drawer';
 import { StatusChip } from '../../components/status-chip';
@@ -52,6 +53,14 @@ export function CardDrawer({ cardRef, onClose }: { cardRef: string; onClose: () 
           ) : c.isClosed ? (
             <StatusChip tone="muted" label={S.fin.m.seriesClosed} />
           ) : undefined
+        }
+        footer={
+          <PrintButton
+            label={t.print}
+            path={`/production/cards/${seriesId}/${itemId}/pdf`}
+            fileName={`production-card-${c.seriesNo}`}
+            perms={['production.view']}
+          />
         }
       >
         <Sizes card={c} sizes={sizes} />

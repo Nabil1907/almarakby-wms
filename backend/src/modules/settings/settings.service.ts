@@ -51,6 +51,9 @@ export const SETTING_DEFAULTS = {
     '[{"labelAr":"الأصل - المخزن النهائي","labelEn":"Original - Finished goods store"},{"labelAr":"صورة - القص","labelEn":"Copy - Cutting floor"}]',
   'print.copies.TRANSFER':
     '[{"labelAr":"الأصل - المخزن المحوِّل","labelEn":"Original - Sending store"},{"labelAr":"صورة - المخزن المستلم","labelEn":"Copy - Receiving store"}]',
+  // The production papers stay with the pieces and with the supervisor: one copy, without a label.
+  'print.copies.PRODUCTION_CARD': '[{"labelAr":"","labelEn":""}]',
+  'print.copies.PRODUCTION_WEEKLY': '[{"labelAr":"","labelEn":""}]',
   /** While paper and system run side by side, the receipt form requires the paper serial number. */
   'pilot.requirePaperSerial': true,
   /** حسابات العملاء: off until the owner chooses its rules. Nothing else depends on it. */
@@ -91,6 +94,8 @@ const WRITABLE: Exclude<
   'print.copies.DELIVERY_NOTE',
   'print.copies.FINISHED_RECEIPT',
   'print.copies.TRANSFER',
+  'print.copies.PRODUCTION_CARD',
+  'print.copies.PRODUCTION_WEEKLY',
   'pilot.requirePaperSerial',
   'customerAccounts.enabled',
 ];

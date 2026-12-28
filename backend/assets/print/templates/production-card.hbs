@@ -1,0 +1,62 @@
+{{!-- page: A4 portrait --}}
+{{!-- كارت التشغيل. Not part of the approved print pack: the factory's own paper card, built from the pack's header,
+     grid and classes. One page for each size; the seven stages, with a line for the jacket and one for the trousers.
+     What has not happened yet stays empty, to be written by hand. Counts only, never a value. --}}
+<style>
+  .pcard { break-after: page; position: relative; }
+  .pcard:last-of-type { break-after: auto; }
+  /* The watermark is fixed, so one of them already shows on every page. */
+  .pcard ~ .pcard .watermark { display: none; }
+  .pcard .top { display: flex; align-items: center; gap: 8mm; }
+  .pcard .top .meta { flex: 1; }
+  .pcard .bar { text-align: center; direction: ltr; }
+  .pcard .bar svg { display: block; width: 46mm; height: 13mm; }
+  .pcard .bar span { font-size: 9pt; font-weight: 500; letter-spacing: .08em; }
+  .pcard table.grid tbody td { height: 12.5mm; }
+  .pcard table.grid tbody tr:nth-child(even) td { background: none; }
+  .pcard table.grid td.stage { font-weight: 700; font-size: 11pt; }
+</style>
+{{#each pages}}
+<div class="pcard">
+  {{> header titleAr="كارت التشغيل" titleEn="Production Card" doc=@root.doc company=@root.company copy=@root.copy assets=@root.assets}}
+  <div class="top">
+    <section class="meta c2">
+      <div class="field"><span class="k">المقاس</span><span class="v num" style="font-size:16pt;font-weight:700">{{size}}</span></div>
+      <div class="field"><span class="k">رقم أمر الشغل</span><span class="v num" style="font-size:16pt;font-weight:700">{{@root.doc.seriesNo}}</span></div>
+      <div class="field"><span class="k">الموديل</span><span class="v">{{@root.doc.model}}</span></div>
+      <div class="field"><span class="k">العميل</span><span class="v">{{@root.doc.customer}}</span></div>
+      <div class="field"><span class="k">الفرع</span><span class="v">{{@root.doc.factory}}</span></div>
+      <div class="field"><span class="k">المخطط</span><span class="v num">{{planned}}</span></div>
+    </section>
+    <div class="bar">{{{@root.barcode}}}<span>{{@root.doc.seriesNo}}</span></div>
+  </div>
+  <table class="grid">
+    <thead><tr>
+      <th colspan="2" style="width:25%">المرحلة<span class="en">Stage</span></th>
+      <th>الصنف<span class="en">Part</span></th>
+      <th>العدد<span class="en">Pieces</span></th>
+      <th style="width:12%">استلم<span class="en">Received</span></th>
+      <th style="width:12%">سلّم<span class="en">Delivered</span></th>
+      <th style="width:17%">المشرف<span class="en">Supervisor</span></th>
+      <th style="width:19%">ملاحظات<span class="en">Notes</span></th>
+    </tr></thead>
+    <tbody>
+      {{#each stages}}{{#each lines}}
+      <tr>
+        {{#unless @index}}
+        <td class="c muted" rowspan="{{../lines.length}}">{{../ordinal}}</td>
+        <td class="c stage" rowspan="{{../lines.length}}">{{../name}}</td>
+        {{/unless}}
+        <td class="c">{{part}}</td>
+        <td class="c num"><b>{{count}}</b></td>
+        <td class="c num">{{received}}{{#if returned}}<span class="subcode" dir="rtl">رجع جزء</span>{{/if}}</td>
+        <td class="c num">{{delivered}}{{#if partial}}<span class="subcode" dir="rtl">جزء</span>{{/if}}</td>
+        <td class="c">{{supervisor}}</td>
+        <td class="muted">{{notes}}</td>
+      </tr>
+      {{/each}}{{/each}}
+    </tbody>
+  </table>
+  {{> footer doc=@root.doc company=@root.company printedBy=@root.printedBy printedAt=@root.printedAt copy=@root.copy copyIndex=@root.copyIndex copyCount=@root.copyCount}}
+</div>
+{{/each}}
