@@ -99,6 +99,15 @@ export const MESSAGES_EN: Record<string, string> = {
   WEEK_ENDED: 'This week has ended. The owner can correct it',
   WEEK_NOT_STARTED: 'This week has not started yet',
   SIZE_NOT_IN_MODEL: 'One of the sizes does not belong to this model',
+  REASON_REQUIRED: 'Write the reason for correcting this week',
+  SERIES_IN_PRODUCTION:
+    'This model is followed in production. It is received by handing it to the store from dressing, and the storekeeper then counts it',
+  STORE_NOT_FOUND: 'Choose a finished goods store of this factory that is already working',
+  NOTHING_COUNTED:
+    'No suit was counted. If nothing arrived, ask the sender to cancel the hand-over',
+  COUNT_ALL_SIZES: 'Enter the count of every size that was sent',
+  ABOVE_SENT: 'The count cannot be above what was sent',
+  HANDOVER_CLOSED: 'This hand-over was already received or cancelled',
   MODEL_IN_PRODUCTION: 'This model is in production, so its sizes cannot be taken out of the plan',
   NAME_AR_REQUIRED: 'The Arabic name is required and must contain Arabic letters',
   NAME_EN_REQUIRED: 'The English name is required',

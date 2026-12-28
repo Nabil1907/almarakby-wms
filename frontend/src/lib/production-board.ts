@@ -23,6 +23,13 @@ export interface ModelName {
   variantNameAr: string;
   variantNameEn: string;
 }
+export interface WaitingHandover {
+  id: string;
+  qty: number;
+  warehouse: Named & { id: string };
+  createdAt: string;
+  createdBy: Person;
+}
 export interface BoardCard {
   id: string;
   seriesId: string;
@@ -37,6 +44,9 @@ export interface BoardCard {
   days: number;
   lateDays: number;
   missing: PartQty;
+  /** Suits handed to the store and not counted yet; not in `qty` or `sizes`. */
+  waiting: number;
+  handovers: WaitingHandover[];
   /** The first step of the stage that is not finished. */
   step: { no: number; of: number; nameAr: string; nameEn: string; open: number } | null;
   seriesNo: string;
@@ -47,6 +57,8 @@ export interface BoardCard {
 export interface Board {
   stages: BoardStage[];
   supervisors: { stageId: string; factoryId: string; user: Person }[];
+  /** Finished goods stores that suits can be handed to. */
+  stores: (Named & { id: string; factoryId: string })[];
   cards: BoardCard[];
 }
 
@@ -92,6 +104,7 @@ export interface ProductionCard {
   sizes: { itemId: string; size: string; planned: number; cut: PartQty }[];
   stages: BoardStage[];
   lines: { stageId: string; lines: StageLine[] }[];
+  waiting: WaitingHandover[];
   moves: CardMove[];
 }
 
@@ -149,14 +162,15 @@ export function useProductionChange(onDone?: (a: Answer) => void) {
     mutationFn: ({ path, body }: { path: string; body: object }) => {
       const text = `${path} ${JSON.stringify(body)}`;
       if (last.current.body !== text) last.current = { body: text, id: newId() };
-      const press = path.endsWith('/undo') ? {} : { clientRequestId: last.current.id };
+      const press = /\/(undo|cancel)$/.test(path) ? {} : { clientRequestId: last.current.id };
       return api<Answer>(`/production${path}`, { method: 'POST', json: { ...body, ...press } });
     },
     onSuccess: (answer) => {
       last.current = { body: '', id: '' };
       applyAnswer(qc, answer);
       void qc.invalidateQueries({ queryKey: [...PROD_KEY, 'card'] });
-      void qc.invalidateQueries({ queryKey: ['series'] });
+      for (const key of [['series'], ['finished-receipts'], ['stk']])
+        void qc.invalidateQueries({ queryKey: key });
       onDone?.(answer);
     },
     // "The count changed": show what is there now.

@@ -4,10 +4,13 @@ import { formatSeriesNo } from '../../common/document-number';
 import { notFound } from '../../common/errors';
 import { RequestContext } from '../../common/request-context';
 import { AccessService } from '../rbac/access.service';
+import type { VisibleScope } from '../rbac/visible-scope';
 import { SeriesRepository } from '../finished/series.repository';
 import { buildCards, type BoardCard, type BoardRows } from './production-board';
 import { nextStep, reachOf, type StageFlow, type StepTotal } from './production-output';
 import { ProductionOutputRepository } from './production-output.repository';
+import { ProductionHandoverRepository, type HandoverRow } from './production-handover.repository';
+import { WarehouseRepository } from '../structure/warehouse.repository';
 import { effective, isUndoable, stageLines } from './production-card';
 import {
   ProductionMoveRepository,
@@ -25,6 +28,8 @@ export class ProductionBoardService {
   constructor(
     private readonly moves: ProductionMoveRepository,
     private readonly outputs: ProductionOutputRepository,
+    private readonly handovers: ProductionHandoverRepository,
+    private readonly warehouses: WarehouseRepository,
     private readonly stages: ProductionStageRepository,
     private readonly supervisors: StageSupervisorRepository,
     private readonly series: SeriesRepository,
@@ -35,10 +40,11 @@ export class ProductionBoardService {
   /** Everything the board needs, in one answer. */
   async board(factoryId?: string) {
     const scope = await this.access.visible([VIEW], factoryId);
-    const [stages, supervisors, cards] = await Promise.all([
+    const [stages, supervisors, cards, stores] = await Promise.all([
       this.stages.findAllWithSteps(),
       this.supervisors.findVisible(scope),
       this.cards({ scope }),
+      this.stores(scope),
     ]);
     return {
       stages: stages.map(({ steps: _steps, ...s }) => s),
@@ -49,8 +55,19 @@ export class ProductionBoardService {
           factoryId: s.factoryId,
           user: { id: s.user.id, fullNameAr: s.user.fullNameAr, fullNameEn: s.user.fullNameEn },
         })),
+      stores,
       cards,
     };
+  }
+
+  /** Where suits can be handed to: the finished goods stores that already work. */
+  private async stores(scope: VisibleScope) {
+    const all = await this.warehouses.findAllWithFactory();
+    const seen =
+      scope === 'ALL' ? null : new Set([...scope.factoryIds, ...scope.warehouseFactoryIds]);
+    return all
+      .filter((w) => isStore(w) && (!seen || seen.has(w.factoryId)))
+      .map(({ id, factoryId, nameAr, nameEn }) => ({ id, factoryId, nameAr, nameEn }));
   }
 
   /** The cards of a model after a change: the screen puts them in place of the old ones. */
@@ -59,15 +76,17 @@ export class ProductionBoardService {
   }
 
   private async cards(f: ModelFilter) {
-    const [stages, counts, receivers, startedParts, notStarted, flows, totals] = await Promise.all([
-      this.stages.findAllWithSteps(),
-      this.moves.findCounts(f),
-      this.moves.findReceivers(f),
-      this.moves.findStartedParts(f),
-      this.moves.findNotStarted(f),
-      this.moves.findFlows(f),
-      this.outputs.findStepTotals(f),
-    ]);
+    const [stages, counts, receivers, startedParts, notStarted, flows, totals, pending] =
+      await Promise.all([
+        this.stages.findAllWithSteps(),
+        this.moves.findCounts(f),
+        this.moves.findReceivers(f),
+        this.moves.findStartedParts(f),
+        this.moves.findNotStarted(f),
+        this.moves.findFlows(f),
+        this.outputs.findStepTotals(f),
+        this.handovers.findPending(f),
+      ]);
     const shown = [...counts, ...notStarted];
     const [series, models] = await Promise.all([
       this.moves.findSeriesNames([...new Set(shown.map((r) => r.seriesId))]),
@@ -80,6 +99,14 @@ export class ProductionBoardService {
     const cards = buildCards({
       stages,
       counts,
+      waiting: pending.flatMap((h) =>
+        h.lines.map((l) => ({
+          seriesId: h.seriesId,
+          itemId: h.itemId,
+          sizeItemId: l.itemId,
+          qty: l.qtySent,
+        })),
+      ),
       receivers,
       startedParts,
       notStarted,
@@ -97,6 +124,11 @@ export class ProductionBoardService {
           factoryId: s.factoryId,
           colorHex: m.colorHex ?? m.color?.hex ?? null,
           model: modelName(m),
+          handovers: c.waiting
+            ? pending
+                .filter((h) => h.seriesId === c.seriesId && h.itemId === c.itemId)
+                .map(waitingView)
+            : [],
         };
       })
       .sort(oldestFirst);
@@ -129,12 +161,13 @@ export class ProductionBoardService {
     const [series] = await this.moves.findSeriesNames([seriesId]);
     if (!series) throw notFound('السري غير موجود', 'Series not found');
     await this.access.require(VIEW, { factoryId: series.factoryId });
-    const [[model], stages, history, balances, plan] = await Promise.all([
+    const [[model], stages, history, balances, plan, waiting] = await Promise.all([
       this.moves.findModels([itemId]),
       this.stages.findAllWithSteps(),
       this.moves.findMoves(seriesId, itemId),
       this.moves.findBalances(seriesId, itemId),
       this.series.findPlan(seriesId),
+      this.handovers.findPending({ seriesId, itemId }),
     ]);
     const sizeIds = new Set(model?.sizeSkus.map((s) => s.id));
     const planned = new Map(
@@ -184,6 +217,7 @@ export class ProductionBoardService {
         .sort((a, b) => a.size.localeCompare(b.size, 'en', { numeric: true })),
       stages: stages.map(({ steps: _steps, ...s }) => s),
       lines: stageLines(stages, parts, history, balances),
+      waiting: waiting.map(waitingView),
       moves: history.map((m) => ({
         id: m.id,
         part: m.part,
@@ -221,6 +255,23 @@ const modelName = (m: Model) => ({
   base: { nameAr: m.base.nameAr, nameEn: m.base.nameEn },
   variantNameAr: m.variantNameAr,
   variantNameEn: m.variantNameEn,
+});
+
+type Store = Awaited<ReturnType<WarehouseRepository['findAllWithFactory']>>[number];
+/** A finished goods store that suits can enter today. */
+export const isStore = (w: Pick<Store, 'kind' | 'isActive' | 'isDamaged' | 'liveFrom'>) =>
+  w.kind === 'FINISHED' &&
+  w.isActive &&
+  !w.isDamaged &&
+  !!w.liveFrom &&
+  w.liveFrom.getTime() <= Date.now();
+
+const waitingView = (h: HandoverRow) => ({
+  id: h.id,
+  qty: h.lines.reduce((s, l) => s + l.qtySent, 0),
+  warehouse: h.warehouse,
+  createdAt: h.createdAt,
+  createdBy: h.createdBy,
 });
 
 /** Rule 17 for any card, from everything that was read for the board. */

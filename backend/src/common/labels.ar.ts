@@ -223,6 +223,7 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   'stock.set_roll_length': 'تسجيل طول توب',
   'system.bootstrap': 'تجهيز النظام لأول مرة',
   'http.error': 'طلب فاشل',
+  'production.to_store': 'تسليم بدل للمخزن',
 };
 
 export { PERMISSION_MODULES };

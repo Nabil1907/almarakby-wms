@@ -6,6 +6,8 @@ import { PricingTaskProvider } from '../costing/pricing-task.provider';
 import { FinishedModule } from '../finished/finished.module';
 import { FinishedIssueTaskProvider } from '../finished/finished-issue-task.provider';
 import { OrderIssueTaskProvider } from '../finished/order-issue-task.provider';
+import { ProductionModule } from '../production/production.module';
+import { StoreTaskProvider } from '../production/store-task.provider';
 import { ReceiptsModule } from '../receipts/receipts.module';
 import { ReceiptsTaskProvider } from '../receipts/receipts-task.provider';
 import { TransferTaskProvider } from '../transfers/transfer-task.provider';
@@ -22,7 +24,7 @@ import { TASK_PROVIDERS } from './task.types';
  * shared `Approval` table) and covers every document type's pending approval, not just one module's.
  */
 @Module({
-  imports: [ReceiptsModule, FinishedModule, TransfersModule, CostingModule],
+  imports: [ReceiptsModule, FinishedModule, TransfersModule, CostingModule, ProductionModule],
   controllers: [TasksController],
   providers: [
     TaskService,
@@ -37,7 +39,8 @@ import { TASK_PROVIDERS } from './task.types';
         approvals: ApprovalTaskProvider,
         pricing: PricingTaskProvider,
         orders: OrderIssueTaskProvider,
-      ) => [receipts, finishedIssue, transfers, approvals, pricing, orders],
+        store: StoreTaskProvider,
+      ) => [receipts, finishedIssue, transfers, approvals, pricing, orders, store],
       inject: [
         ReceiptsTaskProvider,
         FinishedIssueTaskProvider,
@@ -45,6 +48,7 @@ import { TASK_PROVIDERS } from './task.types';
         ApprovalTaskProvider,
         PricingTaskProvider,
         OrderIssueTaskProvider,
+        StoreTaskProvider,
       ],
     },
   ],

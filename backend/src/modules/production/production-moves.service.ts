@@ -1,17 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import type { ProductionPart } from '@prisma/client';
-import { formatSeriesNo } from '../../common/document-number';
 import { badRequest, conflict, notFound } from '../../common/errors';
-import type { PermissionKey } from '../../common/permissions';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
-import { AuditService } from '../audit/audit.service';
 import { NotificationService } from '../notifications/notification.service';
 import { AccessService } from '../rbac/access.service';
 import { CUTTING_NO, PARTS, type BoardCard } from './production-board';
 import { ProductionBoardService } from './production-board.service';
 import { isUndoable } from './production-card';
-import { ProductionMoveRepository, type MoveRow, type NewMove } from './production-move.repository';
+import { ProductionLedger, seriesNoOf, type LockedSeries } from './production-ledger.service';
+import { ProductionMoveRepository } from './production-move.repository';
 import type { CutCountDto, HandOverDto, StartDto, UndoDto, WasteDto } from './production-moves.dto';
 import { ProductionPeople } from './production-people.service';
 import { ProductionStageRepository } from './production-stage.repository';
@@ -24,7 +22,6 @@ const PART_NAME: Record<ProductionPart, { ar: string; en: string }> = {
   TROUSERS: { ar: 'بنطلون', en: 'trousers' },
 };
 
-type Series = NonNullable<Awaited<ReturnType<ProductionMoveRepository['lockSeries']>>>;
 type Stage = Awaited<ReturnType<ProductionStageRepository['findAllWithSteps']>>[number];
 type Line = { itemId: string; qty: number };
 
@@ -46,7 +43,7 @@ export class ProductionMovesService {
     private readonly board: ProductionBoardService,
     private readonly people: ProductionPeople,
     private readonly access: AccessService,
-    private readonly audit: AuditService,
+    private readonly ledger: ProductionLedger,
     private readonly notifications: NotificationService,
     private readonly ctx: RequestContext,
   ) {}
@@ -68,7 +65,7 @@ export class ProductionMovesService {
       const supervisorId = await this.cutter(cutting.id, series.factoryId, userId);
       const parts = PARTS.filter((p) => plan[0].parts.includes(p));
       for (const part of parts)
-        await this.post(series, {
+        await this.ledger.post(series, {
           ...this.header(dto, part, userId),
           kind: 'START',
           fromStageId: null,
@@ -95,7 +92,7 @@ export class ProductionMovesService {
         );
       await this.assertReceiver(to, series.factoryId, dto.supervisorId);
       await this.assertSizes(dto.itemId, dto.lines);
-      await this.post(series, {
+      await this.ledger.post(series, {
         ...this.header(dto, dto.part, userId),
         kind: back ? 'BACK' : 'FORWARD',
         fromStageId: from.id,
@@ -105,7 +102,7 @@ export class ProductionMovesService {
         lines: dto.lines,
       });
       if (dto.supervisorId !== userId) {
-        const no = this.no(series);
+        const no = seriesNoOf(series);
         const n = sum(dto.lines);
         const part = PART_NAME[dto.part];
         await this.notifications.notify([dto.supervisorId], {
@@ -148,7 +145,7 @@ export class ProductionMovesService {
           'NOTHING_LEFT_IN_CUTTING',
           'كده مش هيفضل ولا قطعة في القص. لو القص مابدأش، تراجع عن البداية',
         );
-      await this.post(series, {
+      await this.ledger.post(series, {
         ...this.header(dto, dto.part, userId),
         kind: 'ADJUST',
         fromStageId: null,
@@ -164,7 +161,7 @@ export class ProductionMovesService {
     return this.change(dto, async (series, userId) => {
       const stage = this.stageIn(await this.stages.findAllWithSteps(), dto.stageId);
       await this.assertSizes(dto.itemId, dto.lines);
-      await this.post(series, {
+      await this.ledger.post(series, {
         ...this.header(dto, dto.part, userId),
         kind: 'WASTE',
         fromStageId: stage.id,
@@ -172,7 +169,7 @@ export class ProductionMovesService {
         note: dto.note,
         lines: dto.lines,
       });
-      const no = this.no(series);
+      const no = seriesNoOf(series);
       const n = sum(dto.lines);
       const owners = await this.people.holders('production.correct', series.factoryId);
       await this.notifications.notify(
@@ -192,7 +189,10 @@ export class ProductionMovesService {
     const found = await this.moves.findById(id);
     if (!found) throw notFound('الحركة غير موجودة', 'Move not found');
     return this.tx.run(async () => {
-      const series = await this.lock(found.seriesId, ['production.move', 'production.reverse']);
+      const series = await this.ledger.lock(found.seriesId, [
+        'production.move',
+        'production.reverse',
+      ]);
       const history = await this.moves.findMoves(found.seriesId, found.itemId);
       const move = history.find((m) => m.id === id)!;
       if (move.reversedBy) throw conflict('ALREADY_UNDONE', 'الحركة دي اتلغت قبل كده');
@@ -211,7 +211,7 @@ export class ProductionMovesService {
       const may = await this.board.undoRight(series.factoryId);
       if (!may(move))
         await this.access.require('production.reverse', { factoryId: series.factoryId });
-      for (const m of group) await this.post(series, this.reversalOf(m, dto.reason));
+      for (const m of group) await this.ledger.post(series, this.ledger.reversalOf(m, dto.reason));
       return this.answer(found.seriesId, found.itemId);
     });
   }
@@ -221,14 +221,14 @@ export class ProductionMovesService {
   /** One press: holds the series, does the work once however often the same press arrives, and shows the result. */
   private change(
     dto: { seriesId: string; itemId: string; clientRequestId: string },
-    work: (series: Series, userId: string) => Promise<void>,
+    work: (series: LockedSeries, userId: string) => Promise<void>,
   ) {
     const userId = this.ctx.requireUserId();
     return this.tx.run(async () => {
-      const series = await this.lock(dto.seriesId, [MOVE]);
+      const series = await this.ledger.lock(dto.seriesId, [MOVE]);
       const before = await this.moves.findByRequestId(dto.clientRequestId);
       if (before.length === 0) {
-        this.assertOpen(series);
+        this.ledger.assertOpen(series);
         await work(series, userId);
       } else if (
         before.some(
@@ -247,63 +247,10 @@ export class ProductionMovesService {
     return { seriesId, itemId, cards: await this.board.modelCards(seriesId, itemId) };
   }
 
-  private async lock(seriesId: string, keys: PermissionKey[]): Promise<Series> {
-    const series = await this.moves.lockSeries(seriesId);
-    if (!series) throw notFound('السري غير موجود', 'Series not found');
-    await this.access.requireAny(keys, { factoryId: series.factoryId });
-    return series;
-  }
-
-  private assertOpen(series: Series) {
-    if (series.isClosed) throw badRequest('SERIES_CLOSED', 'السري مقفول');
-  }
-
   private header(dto: StartDto, part: ProductionPart, userId: string) {
     const { seriesId, itemId, clientRequestId } = dto;
     return { seriesId, itemId, clientRequestId, part, createdById: userId };
   }
-
-  private reversalOf(m: MoveRow, reason: string): NewMove {
-    return {
-      seriesId: m.seriesId,
-      itemId: m.itemId,
-      part: m.part,
-      kind: 'REVERSAL',
-      fromStageId: m.toStageId,
-      toStageId: m.fromStageId,
-      reversesMoveId: m.id,
-      note: reason,
-      createdById: this.ctx.requireUserId(),
-      lines: m.lines,
-    };
-  }
-
-  private async post(series: Series, move: NewMove): Promise<void> {
-    this.assertOpen(series);
-    const saved = await this.moves.append(move);
-    if ('shortOf' in saved) {
-      const [model] = await this.moves.findModels([move.itemId]);
-      const size = model?.sizeSkus.find((s) => s.id === saved.shortOf)?.size ?? '';
-      throw conflict(
-        'QUANTITY_CHANGED',
-        `العدد اتغيّر في مقاس ${size}. راجع الموجود دلوقتي وجرّب تاني`,
-        { itemId: saved.shortOf, size },
-        `The count of size ${size} has changed. Check what is there now and try again`,
-      );
-    }
-    const { lines, clientRequestId: _request, createdById: _by, ...what } = move;
-    await this.audit.record({
-      action: move.kind === 'REVERSAL' ? 'production.reverse' : MOVE,
-      entityType: 'ProductionMove',
-      entityId: saved.id,
-      factoryId: series.factoryId,
-      before: null,
-      after: { ...what, seriesNo: this.no(series), pieces: sum(lines), lines },
-      reason: move.note ?? null,
-    });
-  }
-
-  private no = (s: Series) => formatSeriesNo(s.factory.seriesPrefix, s.no);
 
   private stageIn(stages: Stage[], id: string): Stage {
     const stage = stages.find((s) => s.id === id);

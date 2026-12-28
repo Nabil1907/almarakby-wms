@@ -25,6 +25,7 @@ import { DocumentLineRepository } from '../documents/document-line.repository';
 import { ItemRepository } from '../catalog/item.repository';
 import { WarehouseRepository } from '../structure/warehouse.repository';
 import { UserRepository } from '../users/user.repository';
+import { ProductionStoreLink } from '../production/production-store-link.service';
 import { SeriesRepository } from './series.repository';
 
 /** Its own number, and the series' as it is written on the cards (`S1`). */
@@ -57,6 +58,7 @@ export class FinishedReceiptsService {
     private readonly stock: StockEngine,
     private readonly documentPdf: DocumentPdfService,
     private readonly settings: SettingsService,
+    private readonly production: ProductionStoreLink,
   ) {}
 
   async list(q: FinishedReceiptListQuery) {
@@ -81,7 +83,11 @@ export class FinishedReceiptsService {
     return doc;
   }
 
-  async create(dto: CreateFinishedReceiptDto) {
+  /**
+   * The direct way, for models that production does not follow. `counted` are suits the storekeeper counted in a
+   * hand-over from dressing: they are in production by definition, and whoever calls holds their series.
+   */
+  async create(dto: CreateFinishedReceiptDto, from: 'direct' | 'counted' = 'direct') {
     const userId = this.ctx.requireUserId();
     await this.access.require('finished.receive', {
       factoryId: dto.factoryId,
@@ -129,6 +135,11 @@ export class FinishedReceiptsService {
     const sorted = [...dto.lines].sort((a, b) => a.itemId.localeCompare(b.itemId));
 
     return this.tx.run(async () => {
+      if (from === 'direct')
+        await this.production.assertNotStarted(
+          dto.seriesId,
+          items.map((i) => i.parentItemId!),
+        );
       const { number, year } = await this.numbering.next(dto.factoryId, 'FINISHED_RECEIPT');
       const doc = await this.documents.createPosted(
         {
@@ -199,6 +210,7 @@ export class FinishedReceiptsService {
         byUserId: userId,
       });
       await this.stock.reverse({ originalDocumentId: doc.id, reversalDocumentId: rev.id, userId });
+      await this.production.takeBack(doc.id, doc.seriesId, reason);
       const after = await this.documents.setStatus(id, 'REVERSED');
       await this.audit.record({
         action: 'receipts.reverse',

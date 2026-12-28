@@ -208,6 +208,16 @@ enum ProductionMoveKind {
   @@map("production_move_kind")
 }
 
+/// Suits on their way from dressing to the finished goods store.
+enum ProductionHandoverStatus {
+  /// Waiting for the storekeeper's count; its pieces cannot be moved elsewhere.
+  PENDING
+  CONFIRMED
+  CANCELLED
+
+  @@map("production_handover_status")
+}
+
 enum WorkstationKind {
   MACHINE
   TABLE
@@ -219,8 +229,10 @@ enum WorkstationKind {
 // ─────────────── 4.1 Users, roles, dynamic permissions ───────────────
 
 model User {
-  currencyRatesCreated CurrencyRateHistory[] @relation("CurrencyRateCreatedBy")
-  importJobsCreated    ImportJob[]           @relation("ImportJobCreatedBy")
+  productionHandoversSent   ProductionHandover[]  @relation("ProductionHandoverCreatedBy")
+  productionHandoversClosed ProductionHandover[]  @relation("ProductionHandoverClosedBy")
+  currencyRatesCreated      CurrencyRateHistory[] @relation("CurrencyRateCreatedBy")
+  importJobsCreated         ImportJob[]           @relation("ImportJobCreatedBy")
 
   id                 String    @id @default(uuid()) @db.Uuid
   username           String    @unique
@@ -590,6 +602,7 @@ model Warehouse {
   transitLotsFrom     TransitLot[]
   documents           Document[]               @relation("DocumentWarehouse")
   documentsIncoming   Document[]               @relation("DocumentToWarehouse")
+  productionHandovers ProductionHandover[]
 
   @@index([factoryId])
   @@index([kind])
@@ -732,33 +745,35 @@ model Item {
   createdById   String?       @map("created_by_id") @db.Uuid
   updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  base                ItemBase                  @relation(fields: [baseId], references: [id])
-  color               Color?                    @relation(fields: [colorId], references: [id])
-  customer            Customer?                 @relation("ItemCustomer", fields: [customerId], references: [id])
-  design              Design?                   @relation(fields: [designId], references: [id])
-  parentItem          Item?                     @relation("ItemSizeSku", fields: [parentItemId], references: [id])
-  sizeSkus            Item[]                    @relation("ItemSizeSku")
-  createdBy           User?                     @relation("ItemCreatedBy", fields: [createdById], references: [id])
-  locations           ItemLocation[]
-  minLevels           ItemMinLevel[]
-  rolls               Roll[]
-  stockMovements      StockMovement[]
-  stockBalances       StockBalance[]
-  costLayers          CostLayer[]
-  transitLots         TransitLot[]
-  documentLines       DocumentLine[]            @relation("DocumentLineItem")
-  toItemDocumentLines DocumentLine[]            @relation("DocumentLineToItem")
-  receiptPriceLines   ReceiptPriceLine[]
-  salesOrderLines     SalesOrderLine[]
-  salesInvoiceLines   SalesInvoiceLine[]
-  seriesVariances     SeriesVariance[]
-  seriesPlanLines     SeriesPlanLine[]
-  priceListEntries    PriceListEntry[]
-  fabricOrderLines    CustomerFabricOrderLine[]
-  productionMoves     ProductionMove[]
-  productionMoveLines ProductionMoveLine[]
-  productionBalances  ProductionBalance[]
-  productionOutputs   ProductionOutput[]
+  base                    ItemBase                  @relation(fields: [baseId], references: [id])
+  color                   Color?                    @relation(fields: [colorId], references: [id])
+  customer                Customer?                 @relation("ItemCustomer", fields: [customerId], references: [id])
+  design                  Design?                   @relation(fields: [designId], references: [id])
+  parentItem              Item?                     @relation("ItemSizeSku", fields: [parentItemId], references: [id])
+  sizeSkus                Item[]                    @relation("ItemSizeSku")
+  createdBy               User?                     @relation("ItemCreatedBy", fields: [createdById], references: [id])
+  locations               ItemLocation[]
+  minLevels               ItemMinLevel[]
+  rolls                   Roll[]
+  stockMovements          StockMovement[]
+  stockBalances           StockBalance[]
+  costLayers              CostLayer[]
+  transitLots             TransitLot[]
+  documentLines           DocumentLine[]            @relation("DocumentLineItem")
+  toItemDocumentLines     DocumentLine[]            @relation("DocumentLineToItem")
+  receiptPriceLines       ReceiptPriceLine[]
+  salesOrderLines         SalesOrderLine[]
+  salesInvoiceLines       SalesInvoiceLine[]
+  seriesVariances         SeriesVariance[]
+  seriesPlanLines         SeriesPlanLine[]
+  priceListEntries        PriceListEntry[]
+  fabricOrderLines        CustomerFabricOrderLine[]
+  productionMoves         ProductionMove[]
+  productionMoveLines     ProductionMoveLine[]
+  productionBalances      ProductionBalance[]
+  productionOutputs       ProductionOutput[]
+  productionHandovers     ProductionHandover[]
+  productionHandoverLines ProductionHandoverLine[]
 
   @@index([baseId])
   @@index([createdById])
@@ -1146,6 +1161,7 @@ model Document {
   invoice             SalesInvoice?        @relation("InvoiceIssueDocument")
   countCategory       Category?            @relation(fields: [countCategoryId], references: [id])
   customerFabricOrder CustomerFabricOrder? @relation(fields: [customerFabricOrderId], references: [id])
+  productionHandover  ProductionHandover?
 
   @@unique([factoryId, type, year, number])
   @@index([type, status])
@@ -1789,6 +1805,7 @@ model Series {
   productionMoves     ProductionMove[]
   productionBalances  ProductionBalance[]
   productionOutputs   ProductionOutput[]
+  productionHandovers ProductionHandover[]
 
   @@unique([factoryId, no])
   @@index([customerId])
@@ -2172,6 +2189,8 @@ model ProductionMove {
   reversesMoveId  String?            @unique @map("reverses_move_id") @db.Uuid
   /// One press of a button. A press that moves both parts writes one move for each.
   clientRequestId String?            @map("client_request_id") @db.Uuid
+  /// The hand-over to the store that a TO_STORE move belongs to.
+  handoverId      String?            @map("handover_id") @db.Uuid
   createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   createdById     String             @map("created_by_id") @db.Uuid
 
@@ -2183,6 +2202,7 @@ model ProductionMove {
   createdBy  User                 @relation("ProductionMoveCreatedBy", fields: [createdById], references: [id])
   reverses   ProductionMove?      @relation("ProductionMoveReversal", fields: [reversesMoveId], references: [id])
   reversedBy ProductionMove?      @relation("ProductionMoveReversal")
+  handover   ProductionHandover?  @relation(fields: [handoverId], references: [id])
   lines      ProductionMoveLine[]
 
   @@unique([clientRequestId, part])
@@ -2192,7 +2212,60 @@ model ProductionMove {
   @@index([toStageId])
   @@index([supervisorId])
   @@index([createdById])
+  @@index([handoverId])
   @@map("production_moves")
+}
+
+/// PS-19: whole suits sent from dressing to a finished goods store. The storekeeper's count makes the receipt.
+model ProductionHandover {
+  id              String                   @id @default(uuid()) @db.Uuid
+  seriesId        String                   @map("series_id") @db.Uuid
+  /// The style-colour, parent of the size SKUs on the lines.
+  itemId          String                   @map("item_id") @db.Uuid
+  warehouseId     String                   @map("warehouse_id") @db.Uuid
+  status          ProductionHandoverStatus @default(PENDING)
+  /// The finished goods receipt that the count created.
+  documentId      String?                  @unique @map("document_id") @db.Uuid
+  note            String?
+  clientRequestId String                   @unique @map("client_request_id") @db.Uuid
+  createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById     String                   @map("created_by_id") @db.Uuid
+  /// Who counted or cancelled, and when.
+  closedAt        DateTime?                @map("closed_at") @db.Timestamptz(6)
+  closedById      String?                  @map("closed_by_id") @db.Uuid
+
+  series    Series                   @relation(fields: [seriesId], references: [id])
+  item      Item                     @relation(fields: [itemId], references: [id])
+  warehouse Warehouse                @relation(fields: [warehouseId], references: [id])
+  document  Document?                @relation(fields: [documentId], references: [id])
+  createdBy User                     @relation("ProductionHandoverCreatedBy", fields: [createdById], references: [id])
+  closedBy  User?                    @relation("ProductionHandoverClosedBy", fields: [closedById], references: [id])
+  lines     ProductionHandoverLine[]
+  moves     ProductionMove[]
+
+  @@index([seriesId, itemId, status])
+  @@index([warehouseId, status])
+  @@index([itemId])
+  @@index([createdById])
+  @@index([closedById])
+  @@map("production_handovers")
+}
+
+model ProductionHandoverLine {
+  id          String @id @default(uuid()) @db.Uuid
+  handoverId  String @map("handover_id") @db.Uuid
+  /// The size SKU.
+  itemId      String @map("item_id") @db.Uuid
+  qtySent     Int    @map("qty_sent")
+  /// The storekeeper's count, never above what was sent.
+  qtyReceived Int?   @map("qty_received")
+
+  handover ProductionHandover @relation(fields: [handoverId], references: [id])
+  item     Item               @relation(fields: [itemId], references: [id])
+
+  @@unique([handoverId, itemId])
+  @@index([itemId])
+  @@map("production_handover_lines")
 }
 
 /// Append-only (trigger), like its move.

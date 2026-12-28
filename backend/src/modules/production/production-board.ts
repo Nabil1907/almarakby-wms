@@ -43,6 +43,8 @@ export interface BoardCard {
   lateDays: number;
   /** At dressing: pieces of each part still needed to finish the other part's pieces. */
   missing: Partial<Record<ProductionPart, number>>;
+  /** At dressing: suits handed to the store and not counted yet. They are not in `qty` or `sizes`. */
+  waiting: number;
   /** The first step of the stage that is not finished; null when there are no steps or all are done. */
   step: NextStep | null;
 }
@@ -50,6 +52,8 @@ export interface BoardCard {
 export interface BoardRows {
   stages: { id: string; no: number; lateAfterDays: number }[];
   counts: StageCount[];
+  /** Suits that wait for the storekeeper's count. */
+  waiting: { seriesId: string; itemId: string; sizeItemId: string; qty: number }[];
   receivers: {
     seriesId: string;
     itemId: string;
@@ -109,6 +113,7 @@ export function buildCards(rows: BoardRows): BoardCard[] {
       inOrder(list.map((r) => r.part)),
     ]),
   );
+  const waitingOf = groupBy(rows.waiting, (w) => `${model(w)}|${w.sizeItemId}`);
   const receivers = groupBy(rows.receivers, (r) => `${model(r)}|${r.stageId}`);
 
   const cards: BoardCard[] = [];
@@ -132,6 +137,7 @@ export function buildCards(rows: BoardRows): BoardCard[] {
         days: 0,
         lateDays: 0,
         missing: {},
+        waiting: 0,
         step: null,
       });
   }
@@ -142,10 +148,17 @@ export function buildCards(rows: BoardRows): BoardCard[] {
     const { seriesId, itemId, stageId, part } = list[0];
     const stage = stages.get(stageId)!;
     const parts = meets(list[0]) ? (partsOf.get(model(list[0])) ?? [part]) : [part];
+    let waiting = 0;
     const sizes = [...groupBy(list, (c) => c.sizeItemId).values()]
       .map((cells): CardSize => {
+        const held = meets(cells[0])
+          ? sum(
+              (waitingOf.get(`${model(cells[0])}|${cells[0].sizeItemId}`) ?? []).map((w) => w.qty),
+            )
+          : 0;
+        waiting += held;
         const size: CardSize = { itemId: cells[0].sizeItemId, size: cells[0].size };
-        for (const p of parts) size[p] = cells.find((c) => c.part === p)?.qty ?? 0;
+        for (const p of parts) size[p] = (cells.find((c) => c.part === p)?.qty ?? 0) - held;
         return size;
       })
       .sort(bySize);
@@ -177,6 +190,7 @@ export function buildCards(rows: BoardRows): BoardCard[] {
       days,
       lateDays: Math.max(0, days - stage.lateAfterDays),
       missing,
+      waiting,
       step: meets(list[0]) ? null : rows.stepOf(list[0]),
     });
   }

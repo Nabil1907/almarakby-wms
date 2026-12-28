@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FinishedModule } from '../finished/finished.module';
 import { ProductionBoardService } from './production-board.service';
 import { ProductionIntegrityService } from './production-integrity.service';
 import { ProductionMovesController } from './production-moves.controller';
@@ -8,17 +9,29 @@ import { ProductionOutputService } from './production-output.service';
 import { ProductionPeople } from './production-people.service';
 import { ProductionSetupController } from './production-setup.controller';
 import { ProductionSetupService } from './production-setup.service';
+import { ProductionStoreController } from './production-store.controller';
+import { ProductionStoreService } from './production-store.service';
+import { StoreTaskProvider } from './store-task.provider';
 
 /** مراحل التشغيل: every series from cutting to the finished goods store. */
 @Module({
-  controllers: [ProductionSetupController, ProductionMovesController, ProductionOutputController],
+  imports: [FinishedModule],
+  controllers: [
+    ProductionSetupController,
+    ProductionMovesController,
+    ProductionOutputController,
+    ProductionStoreController,
+  ],
   providers: [
     ProductionPeople,
     ProductionSetupService,
     ProductionBoardService,
     ProductionMovesService,
     ProductionOutputService,
+    ProductionStoreService,
     ProductionIntegrityService,
+    StoreTaskProvider,
   ],
+  exports: [StoreTaskProvider],
 })
 export class ProductionModule {}

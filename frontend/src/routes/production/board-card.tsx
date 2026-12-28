@@ -2,6 +2,7 @@ import { Menu } from '@mantine/core';
 import { IconAlertTriangle, IconDotsVertical } from '@tabler/icons-react';
 import { Ltr } from '../../components/doc-no';
 import { S } from '../../i18n';
+import { useAuth } from '../../lib/auth-store';
 import { useItemName, useName } from '../../lib/name';
 import { useAnyPermission, usePermission } from '../../lib/permissions';
 import {
@@ -15,7 +16,7 @@ import { PARTS } from '../../lib/production';
 
 const t = S.prod.board;
 
-export type CardAction = 'card' | 'move' | 'back' | 'waste' | 'count' | 'undo';
+export type CardAction = 'card' | 'move' | 'back' | 'waste' | 'count' | 'undo' | 'store';
 
 /** One model's pieces in one stage. */
 export function BoardCardView({
@@ -36,6 +37,9 @@ export function BoardCardView({
   const canUndo = useAnyPermission(['production.move', 'production.reverse'], scope);
   const stage = stages.find((s) => s.id === c.stageId)!;
   const next = stages.find((s) => s.no === stage.no + 1);
+  const canCancel = usePermission('production.reverse', scope);
+  const me = useAuth().user?.id;
+  const cancel = useProductionChange(() => notifyOk(S.prod.store.cancelled));
   const start = useProductionChange(() => notifyOk(t.started(c.seriesNo)));
   const missing = PARTS.filter((p) => c.missing[p]);
   return (
@@ -69,6 +73,9 @@ export function BoardCardView({
             {t.waiting(piecesOf(c.missing[p]!, [p]))}
           </span>
         ))}
+        {c.waiting > 0 && (
+          <span className="ds-chip tape">{t.atStore(piecesOf(c.waiting, c.parts))}</span>
+        )}
         {!c.started ? (
           <span className="ds-chip tape">{t.notStarted}</span>
         ) : c.lateDays > 0 ? (
@@ -96,6 +103,17 @@ export function BoardCardView({
               </Menu.Item>
             )}
             {canMove && <Menu.Item onClick={() => onAct('waste')}>{S.prod.waste.title}</Menu.Item>}
+            {c.handovers
+              .filter((h) => canCancel || (canMove && h.createdBy.id === me))
+              .map((h) => (
+                <Menu.Item
+                  key={h.id}
+                  disabled={cancel.isPending}
+                  onClick={() => cancel.mutate({ path: `/handovers/${h.id}/cancel`, body: {} })}
+                >
+                  {S.prod.store.cancel(piecesOf(h.qty, c.parts))}
+                </Menu.Item>
+              ))}
             {canUndo && <Menu.Item onClick={() => onAct('undo')}>{S.prod.undo.title}</Menu.Item>}
           </Menu.Dropdown>
         </Menu>
@@ -115,6 +133,11 @@ export function BoardCardView({
       {canMove && c.started && next && (
         <button type="button" className="ds-btn pb-act" onClick={() => onAct('move')}>
           {t.handTo(name(next))}
+        </button>
+      )}
+      {canMove && c.started && !next && c.qty > 0 && (
+        <button type="button" className="ds-btn pb-act" onClick={() => onAct('store')}>
+          {S.prod.store.hand}
         </button>
       )}
     </article>

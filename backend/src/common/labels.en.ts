@@ -227,6 +227,7 @@ export const AUDIT_EVENT_LABELS_EN: Record<string, string> = {
   'stock.set_roll_length': 'Roll length recorded',
   'system.bootstrap': 'System first set up',
   'http.error': 'Failed request',
+  'production.to_store': 'Suits handed to the store',
 };
 
 export { PERMISSION_MODULES };

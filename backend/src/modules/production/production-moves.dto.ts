@@ -30,7 +30,7 @@ export class BoardQuery {
 }
 
 /** A style-colour of a series, and the id of this press of the button. */
-class ModelDto {
+export class ModelDto {
   @IsUUID() seriesId!: string;
   @IsUUID() itemId!: string;
   @IsUUID() clientRequestId!: string;

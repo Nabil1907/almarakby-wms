@@ -28,6 +28,7 @@ const TASK_TYPES = [
   'order.issue',
   'finished_issue.invoice',
   'count.recount',
+  'production.receive',
 ];
 
 /**

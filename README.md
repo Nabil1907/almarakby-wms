@@ -943,6 +943,26 @@ machine or a craftsman takes the craftsman off.
 | POST   | `/production/output`                                      | `production.output`; for an ended week `production.correct` |
 | PUT    | `/production/workstations/:id/worker`                     | `production.output`                                         |
 
+### Dressing and the store
+
+- Jacket and trousers meet at dressing, matched by size. Only whole suits go to the store, in two steps: the supervisor
+  sends them (`production_handovers`, `PENDING`), and the storekeeper counts them. Until then they stay in dressing and
+  cannot be moved, ruined or sent again. The sender, or a holder of `production.reverse`, can cancel.
+- The count creates the finished goods receipt through `FinishedReceiptsService` and the `TO_STORE` moves, in one
+  transaction. What was not counted stays in dressing and the sender is told. Moves between stages never touch the stock.
+- A model that started in production is refused by the direct finished goods receipt (`SERIES_IN_PRODUCTION`). A model that
+  never started is received as before.
+- Reversing that receipt puts the suits back in dressing. In a closed series it is refused, like any other move.
+- A series does not close while a piece is in a stage or waits for the store (`PIECES_IN_PRODUCTION`).
+
+| Method | Path                                | Permission                                                      |
+| ------ | ----------------------------------- | --------------------------------------------------------------- |
+| POST   | `/production/to-store`              | `production.move`; with `receive: true` also `finished.receive` |
+| GET    | `/production/handovers`             | `finished.receive`                                              |
+| GET    | `/production/handovers/:id`         | `finished.receive` of its store, or `production.view`           |
+| POST   | `/production/handovers/:id/receive` | `finished.receive`                                              |
+| POST   | `/production/handovers/:id/cancel`  | `production.move` for one's own, or `production.reverse`        |
+
 ## Assumptions
 
 - **Production stages:** trousers pass the craftsmen stage without steps, output is recorded on the machine (and counts

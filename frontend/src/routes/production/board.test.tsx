@@ -1,6 +1,6 @@
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyLang } from '../../lib/lang';
@@ -29,6 +29,8 @@ const card = (seriesNo: string, no: number, over: object = {}) => ({
   days: 1,
   lateDays: 0,
   missing: {},
+  waiting: 0,
+  handovers: [],
   step: null,
   seriesNo,
   factoryId: 'f1',
@@ -49,6 +51,10 @@ const BOARD = {
     { stageId: 's2', factoryId: 'f1', user: user('c') },
     { stageId: 's2', factoryId: 'f1', user: user('d') },
   ],
+  stores: [
+    { ...ref('w1', 'مخزن أ'), factoryId: 'f1' },
+    { ...ref('w2', 'مخزن ب'), factoryId: 'f2' },
+  ],
   cards: [
     card('S11', 3),
     card('S12', 1, { started: false, since: null }),
@@ -62,7 +68,20 @@ const BOARD = {
       parts: ['JACKET', 'TROUSERS'],
       qty: 10,
       missing: { JACKET: 12 },
-      sizes: [{ itemId: 'z48', size: '48', JACKET: 10, TROUSERS: 22 }],
+      sizes: [
+        { itemId: 'z48', size: '48', JACKET: 10, TROUSERS: 22 },
+        { itemId: 'z50', size: '50', JACKET: 0, TROUSERS: 3 },
+      ],
+      waiting: 6,
+      handovers: [
+        {
+          id: 'h1',
+          qty: 6,
+          warehouse: { ...ref('w1', 'مخزن أ') },
+          createdAt: '2030-01-02T10:00:00Z',
+          createdBy: user('q'),
+        },
+      ],
     }),
   ],
 };
@@ -125,6 +144,8 @@ describe('مراحل التشغيل', () => {
     column('الصنايعية').getByText('خطوة 8 من 11: تحضير كم');
     column('التلبيس').getByText('10 بدلة');
     column('التلبيس').getByText('مستني 12 جاكت');
+    column('التلبيس').getByText('مستني استلام المخزن: 6 بدلة');
+    column('التلبيس').getByText('16');
     column('الترقيم').getByText('مافيش قطع هنا');
   });
 
@@ -176,6 +197,48 @@ describe('مراحل التشغيل', () => {
     });
     await waitFor(() => column('الصنايعية').getByText('5 جاكت'));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('PS-19: hands whole suits to the store, and they wait for its count', async () => {
+    show();
+    fireEvent.click(await screen.findByText('سلّم للمخزن'));
+    const d = await dialog();
+    d.getByText('مخزن أ');
+    expect(d.queryByText('مخزن ب')).toBeNull();
+    expect(d.queryByLabelText(/^50/)).toBeNull();
+    expect(d.queryByRole('checkbox')).toBeNull();
+    d.getByText(/لحد ما أمين المخزن يعدّهم/);
+    fireEvent.click(d.getByText('سلّم 10 بدلة'));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].path).toBe('/production/to-store');
+    expect(calls[0].body).toMatchObject({
+      warehouseId: 'w1',
+      lines: [{ itemId: 'z48', qty: 10 }],
+    });
+    expect(calls[0].body.receive).toBeUndefined();
+  });
+
+  it('PS-19: whoever may also receive does it in one step', async () => {
+    show(all('production.view', 'production.move', 'finished.receive'));
+    fireEvent.click(await screen.findByText('سلّم للمخزن'));
+    const d = await dialog();
+    fireEvent.change(d.getByLabelText('رقم الإذن الورقي'), { target: { value: '55' } });
+    fireEvent.click(d.getByText('سلّم واستلم 10 بدلة'));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].body).toMatchObject({ receive: true, paperSerialNo: '55' });
+  });
+
+  it('PS-19: a hand-over is cancelled from the menu by who may undo for others', async () => {
+    show(all('production.view', 'production.move'));
+    fireEvent.click(await screen.findByLabelText('اختيارات تانية للسري S9'));
+    await screen.findByText('قطع تلفت');
+    expect(screen.queryByText('الغي تسليم 6 بدلة للمخزن')).toBeNull();
+    cleanup();
+    show(all('production.view', 'production.reverse'));
+    fireEvent.click(await screen.findByLabelText('اختيارات تانية للسري S9'));
+    fireEvent.click(await screen.findByText('الغي تسليم 6 بدلة للمخزن'));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].path).toBe('/production/handovers/h1/cancel');
   });
 
   it('rule 17: steps that are not finished warn, and do not block', async () => {

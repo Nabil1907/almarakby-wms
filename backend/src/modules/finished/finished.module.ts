@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { DocumentsModule } from '../documents/documents.module';
 import { SettingsModule } from '../settings/settings.module';
 import { StockModule } from '../stock/stock.module';
+import { ProductionLedger } from '../production/production-ledger.service';
+import { ProductionStoreLink } from '../production/production-store-link.service';
 import { FinishedIssueController } from './finished-issue.controller';
 import { FinishedIssueTaskProvider } from './finished-issue-task.provider';
 import { FinishedIssueService } from './finished-issue.service';
@@ -15,6 +17,8 @@ import { SeriesService } from './series.service';
   imports: [StockModule, DocumentsModule, SettingsModule],
   controllers: [FinishedReceiptsController, SeriesController, FinishedIssueController],
   providers: [
+    ProductionLedger,
+    ProductionStoreLink,
     FinishedReceiptsService,
     SeriesService,
     FinishedIssueService,
@@ -22,6 +26,7 @@ import { SeriesService } from './series.service';
     OrderIssueTaskProvider,
   ],
   exports: [
+    ProductionLedger,
     FinishedReceiptsService,
     SeriesService,
     FinishedIssueService,

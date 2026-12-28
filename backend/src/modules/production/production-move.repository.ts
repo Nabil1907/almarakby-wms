@@ -39,6 +39,7 @@ export interface NewMove {
   note?: string | null;
   reversesMoveId?: string;
   clientRequestId?: string | null;
+  handoverId?: string;
   createdById: string;
   lines: { itemId: string; qty: number }[];
 }
@@ -143,6 +144,26 @@ export class ProductionMoveRepository extends BaseRepository {
       select: moveView,
       orderBy: { seq: 'asc' },
     });
+  }
+
+  /** The moves into the store that a finished goods receipt stands for, unless they were taken back. */
+  findOfReceipt(documentId: string): Promise<MoveRow[]> {
+    return this.db.productionMove.findMany({
+      where: { kind: 'TO_STORE', reversedBy: null, handover: { documentId } },
+      select: moveView,
+      orderBy: { seq: 'asc' },
+    });
+  }
+
+  /** Every piece of a series that is still in a stage, by part. */
+  async findPiecesInside(seriesId: string) {
+    const rows = await this.db.productionBalance.groupBy({
+      by: ['stageId', 'part'],
+      where: { seriesId, qty: { gt: 0 } },
+      _sum: { qty: true },
+      orderBy: { part: 'asc' },
+    });
+    return rows.map((r) => ({ stageId: r.stageId, part: r.part, qty: r._sum.qty ?? 0 }));
   }
 
   /** What is in each stage of a model now, per size. */

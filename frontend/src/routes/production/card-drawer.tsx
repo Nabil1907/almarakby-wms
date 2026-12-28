@@ -56,6 +56,11 @@ export function CardDrawer({ cardRef, onClose }: { cardRef: string; onClose: () 
       >
         <Sizes card={c} sizes={sizes} />
         <Stages card={c} />
+        {c.waiting.map((h) => (
+          <p key={h.id} className="pm-warn" role="status">
+            {S.prod.store.line(piecesOf(h.qty, c.parts), name(h.warehouse), name(h.createdBy))}
+          </p>
+        ))}
         <History card={c} onUndo={setUndoing} />
       </SideDrawer>
       {undoing && <UndoMove data={c} move={undoing} onClose={() => setUndoing(null)} />}

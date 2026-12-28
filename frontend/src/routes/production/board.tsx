@@ -13,6 +13,7 @@ import { BoardCardView, type CardAction } from './board-card';
 import { CardDrawer } from './card-drawer';
 import { CutCountDialog } from './cut-count-dialog';
 import { MoveDialog } from './move-dialog';
+import { StoreDialog } from './store-dialog';
 import { UndoDialog } from './undo-dialog';
 import { WasteDialog } from './waste-dialog';
 
@@ -116,7 +117,7 @@ export function BoardRoute() {
                   <h2>
                     <span className="no">{stage.no}</span>
                     <span className="nm">{name(stage)}</span>
-                    <span className="no">{here.reduce((s, c) => s + c.qty, 0)}</span>
+                    <span className="no">{here.reduce((s, c) => s + c.qty + c.waiting, 0)}</span>
                   </h2>
                   {here.map((c) => (
                     <BoardCardView
@@ -143,6 +144,7 @@ export function BoardRoute() {
         <MoveDialog board={board!} card={card} choose onClose={close} />
       )}
       {card && open.what === 'waste' && <WasteDialog board={board!} card={card} onClose={close} />}
+      {card && open.what === 'store' && <StoreDialog board={board!} card={card} onClose={close} />}
       {card && open.what === 'count' && <CutCountDialog card={card} onClose={close} />}
       {card && open.what === 'undo' && <UndoDialog card={card} onClose={close} />}
       {shown && <CardDrawer cardRef={shown} onClose={() => setShown(null)} />}

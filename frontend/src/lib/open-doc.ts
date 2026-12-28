@@ -57,6 +57,11 @@ export function notificationRoute(
       : '/invoices?tab=waiting';
   if (type === 'receipt.price')
     return documentId ? `/pricing?${done ? 'tab=priced&' : ''}${PARAM}=${documentId}` : '/pricing';
+  // The storekeeper counts suits on the page of the receipts, which the count adds to.
+  if (type === 'production.receive')
+    return documentId && !done
+      ? `/finished/receipts?${PARAM}=count:${documentId}`
+      : '/finished/receipts';
   const page = PAGES[about];
   if (!page) return null;
   if (!documentId) return page;

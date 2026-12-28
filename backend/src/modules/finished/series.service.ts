@@ -21,6 +21,7 @@ import { FactoryRepository } from '../structure/factory.repository';
 import { CustomerFabricOrderRepository } from '../fabric/customer-fabric-order.repository';
 import { ItemRepository } from '../catalog/item.repository';
 import { ProductionMoveRepository } from '../production/production-move.repository';
+import { ProductionStoreLink } from '../production/production-store-link.service';
 import { UserRepository } from '../users/user.repository';
 
 /** Any of these lets a user read a series; a warehouse grant is enough for the series of its factory. */
@@ -47,6 +48,7 @@ export class SeriesService {
     private readonly items: ItemRepository,
     private readonly users: UserRepository,
     private readonly production: ProductionMoveRepository,
+    private readonly inside: ProductionStoreLink,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -363,32 +365,34 @@ export class SeriesService {
         undefined,
         'This series is already closed',
       );
-    const reconciliation = await this.reconciliation(id);
-    const unexplainedItems = reconciliation.filter((r) => r.unexplained !== 0);
-    if (unexplainedItems.length > 0)
-      throw badRequest(
-        'UNEXPLAINED_DIFFERENCE',
-        'فيه فروق لسه من غير تفسير',
-        { items: unexplainedItems.map((r) => r.itemId) },
-        'There are still unexplained differences',
-      );
-    if (reconciliation.some((r) => r.explained.some((e) => e.reason === 'STILL_IN_PRODUCTION')))
-      throw badRequest(
-        'STILL_IN_PRODUCTION',
-        'لسه في كمية في التشغيل',
-        undefined,
-        'Some pieces are still in production',
-      );
-    const fabric = await this.fabricOutstanding(id);
-    const unaccountedFabric = fabric.filter((f) => Number(f.outstanding) !== 0);
-    if (unaccountedFabric.length > 0)
-      throw badRequest(
-        'FABRIC_UNACCOUNTED',
-        'فيه قماش لسه على القص من غير رجوع أو إعدام',
-        { items: unaccountedFabric.map((f) => f.itemId) },
-        'There is still fabric on the cutting floor, neither returned nor written off',
-      );
     return this.tx.run(async () => {
+      // Held from here on: no piece moves between these checks and the closing.
+      await this.inside.assertNothingInside(id);
+      const reconciliation = await this.reconciliation(id);
+      const unexplainedItems = reconciliation.filter((r) => r.unexplained !== 0);
+      if (unexplainedItems.length > 0)
+        throw badRequest(
+          'UNEXPLAINED_DIFFERENCE',
+          'فيه فروق لسه من غير تفسير',
+          { items: unexplainedItems.map((r) => r.itemId) },
+          'There are still unexplained differences',
+        );
+      if (reconciliation.some((r) => r.explained.some((e) => e.reason === 'STILL_IN_PRODUCTION')))
+        throw badRequest(
+          'STILL_IN_PRODUCTION',
+          'لسه في كمية في التشغيل',
+          undefined,
+          'Some pieces are still in production',
+        );
+      const fabric = await this.fabricOutstanding(id);
+      const unaccountedFabric = fabric.filter((f) => Number(f.outstanding) !== 0);
+      if (unaccountedFabric.length > 0)
+        throw badRequest(
+          'FABRIC_UNACCOUNTED',
+          'فيه قماش لسه على القص من غير رجوع أو إعدام',
+          { items: unaccountedFabric.map((f) => f.itemId) },
+          'There is still fabric on the cutting floor, neither returned nor written off',
+        );
       const after = await this.seriesRows.close(id, userId);
       await this.audit.record({
         action: 'series.reconcile',
