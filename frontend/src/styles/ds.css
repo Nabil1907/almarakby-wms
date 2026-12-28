@@ -2166,3 +2166,13 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
     font-weight: 700;
   }
 }
+
+/* Buttons of a table row, one under the other when the row is narrow. */
+.ds-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ds-tbl .ds-actions .ds-btn {
+  white-space: normal;
+}

@@ -275,31 +275,33 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   </td>
                   {canReconcile && !s.isClosed && (
                     <td>
-                      {r.suggestedWaste > 0 && (
-                        <button
-                          type="button"
-                          className="ds-btn sm"
-                          onClick={() => {
-                            setRecording(r.itemId);
-                            setReason('PRODUCTION_WASTE');
-                            setQty(String(r.suggestedWaste));
-                          }}
-                        >
-                          {S.prod.waste.suggest(r.suggestedWaste)}
-                        </button>
-                      )}
-                      {r.unexplained !== 0 && (
-                        <button
-                          type="button"
-                          className="ds-btn ghost sm"
-                          onClick={() => {
-                            setRecording(r.itemId);
-                            setReason('OTHER');
-                          }}
-                        >
-                          {m().recordVariance}
-                        </button>
-                      )}
+                      <div className="ds-actions">
+                        {r.suggestedWaste > 0 && (
+                          <button
+                            type="button"
+                            className="ds-btn sm"
+                            onClick={() => {
+                              setRecording(r.itemId);
+                              setReason('PRODUCTION_WASTE');
+                              setQty(String(r.suggestedWaste));
+                            }}
+                          >
+                            {S.prod.waste.suggest(r.suggestedWaste)}
+                          </button>
+                        )}
+                        {r.unexplained !== 0 && (
+                          <button
+                            type="button"
+                            className="ds-btn ghost sm"
+                            onClick={() => {
+                              setRecording(r.itemId);
+                              setReason('OTHER');
+                            }}
+                          >
+                            {m().recordVariance}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   )}
                 </tr>
