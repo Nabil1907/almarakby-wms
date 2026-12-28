@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { BaseRepository } from '../../prisma/base.repository';
+import type { Week } from './production-days';
 import { factoryRecordsIn, type VisibleScope } from '../rbac/visible-scope';
 
 const view = {
@@ -70,6 +71,23 @@ export class WorkstationRepository extends BaseRepository {
   /** Held until the transaction ends, so who is on the machine changes one at a time. */
   async lock(id: string): Promise<void> {
     await this.db.$queryRaw`SELECT id FROM workstations WHERE id = ${id}::uuid FOR UPDATE`;
+  }
+
+  /** Who was on the machine last in a week. */
+  async findWorkerIn(workstationId: string, week: Week): Promise<string | undefined> {
+    const [row] = await this.db.$queryRaw<{ worker_id: string }[]>`
+      SELECT worker_id FROM workstation_assignments
+      WHERE workstation_id = ${workstationId}::uuid
+        AND from_at < ((${week.to}::date + 1)::timestamp AT TIME ZONE 'Africa/Cairo')
+        AND (to_at IS NULL OR to_at > (${week.from}::date::timestamp AT TIME ZONE 'Africa/Cairo'))
+      ORDER BY from_at DESC LIMIT 1`;
+    return row?.worker_id;
+  }
+
+  async assign(workstationId: string, workerId: string, createdById: string): Promise<void> {
+    await this.db.workstationAssignment.create({
+      data: { workstationId, workerId, createdById, fromAt: new Date() },
+    });
   }
 
   /** Takes the craftsman off: closing the open row is the only change an assignment ever gets. */

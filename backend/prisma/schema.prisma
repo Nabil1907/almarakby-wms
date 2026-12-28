@@ -302,6 +302,7 @@ model User {
   stageSupervisorsCreated     StageSupervisor[]        @relation("StageSupervisorCreatedBy")
   productionMovesReceived     ProductionMove[]         @relation("ProductionMoveSupervisor")
   productionMovesCreated      ProductionMove[]         @relation("ProductionMoveCreatedBy")
+  productionOutputs           ProductionOutput[]       @relation("ProductionOutputCreatedBy")
 
   @@map("users")
 }
@@ -757,6 +758,7 @@ model Item {
   productionMoves     ProductionMove[]
   productionMoveLines ProductionMoveLine[]
   productionBalances  ProductionBalance[]
+  productionOutputs   ProductionOutput[]
 
   @@index([baseId])
   @@index([createdById])
@@ -1786,6 +1788,7 @@ model Series {
   planLines           SeriesPlanLine[]
   productionMoves     ProductionMove[]
   productionBalances  ProductionBalance[]
+  productionOutputs   ProductionOutput[]
 
   @@unique([factoryId, no])
   @@index([customerId])
@@ -2006,9 +2009,10 @@ model ProductionStep {
   createdById String?        @map("created_by_id") @db.Uuid
   updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  stage        ProductionStage @relation(fields: [stageId], references: [id])
-  createdBy    User?           @relation("ProductionStepCreatedBy", fields: [createdById], references: [id])
+  stage        ProductionStage    @relation(fields: [stageId], references: [id])
+  createdBy    User?              @relation("ProductionStepCreatedBy", fields: [createdById], references: [id])
   workstations Workstation[]
+  outputs      ProductionOutput[]
 
   @@index([stageId, part, sortOrder])
   @@index([createdById])
@@ -2031,6 +2035,7 @@ model Workstation {
   step        ProductionStep          @relation(fields: [stepId], references: [id])
   createdBy   User?                   @relation("WorkstationCreatedBy", fields: [createdById], references: [id])
   assignments WorkstationAssignment[]
+  outputs     ProductionOutput[]
 
   @@unique([factoryId, code])
   @@index([stepId])
@@ -2052,6 +2057,7 @@ model Worker {
   factory     Factory                 @relation(fields: [factoryId], references: [id])
   createdBy   User?                   @relation("WorkerCreatedBy", fields: [createdById], references: [id])
   assignments WorkstationAssignment[]
+  outputs     ProductionOutput[]
 
   @@index([factoryId])
   @@index([createdById])
@@ -2102,6 +2108,49 @@ model StageSupervisor {
   @@index([userId])
   @@index([createdById])
   @@map("stage_supervisors")
+}
+
+/// What a craftsman finished on a machine. Append-only (trigger). Who and which step are kept on the row, so putting
+/// somebody else on the machine or giving it another step never rewrites what was made. A lower count is a negative
+/// row that points at the entry it takes from.
+model ProductionOutput {
+  id               String   @id @default(uuid()) @db.Uuid
+  seq              BigInt   @unique @default(autoincrement())
+  workstationId    String   @map("workstation_id") @db.Uuid
+  workerId         String   @map("worker_id") @db.Uuid
+  stepId           String   @map("step_id") @db.Uuid
+  seriesId         String   @map("series_id") @db.Uuid
+  /// The size SKU.
+  itemId           String   @map("item_id") @db.Uuid
+  qty              Int
+  /// Cairo date; it decides the week.
+  workDate         DateTime @map("work_date") @db.Date
+  reversesOutputId String?  @map("reverses_output_id") @db.Uuid
+  note             String?
+  /// One save can write several rows.
+  clientRequestId  String   @map("client_request_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById      String   @map("created_by_id") @db.Uuid
+
+  workstation Workstation        @relation(fields: [workstationId], references: [id])
+  worker      Worker             @relation(fields: [workerId], references: [id])
+  step        ProductionStep     @relation(fields: [stepId], references: [id])
+  series      Series             @relation(fields: [seriesId], references: [id])
+  item        Item               @relation(fields: [itemId], references: [id])
+  createdBy   User               @relation("ProductionOutputCreatedBy", fields: [createdById], references: [id])
+  reverses    ProductionOutput?  @relation("ProductionOutputReversal", fields: [reversesOutputId], references: [id])
+  reversedBy  ProductionOutput[] @relation("ProductionOutputReversal")
+
+  @@index([seriesId, itemId, stepId])
+  @@index([workDate])
+  @@index([workstationId, workDate])
+  @@index([workerId, workDate])
+  @@index([stepId])
+  @@index([itemId])
+  @@index([reversesOutputId])
+  @@index([clientRequestId])
+  @@index([createdById])
+  @@map("production_outputs")
 }
 
 /// Every change of where pieces are in production. Append-only (trigger): a mistake is undone by a REVERSAL.

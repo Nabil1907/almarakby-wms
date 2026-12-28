@@ -37,6 +37,7 @@ import {
   IconArrowBackUpDouble,
   IconLayoutKanban,
   IconListCheck,
+  IconListDetails,
   IconShieldCheck,
   IconTrash,
 } from '@tabler/icons-react';
@@ -195,6 +196,15 @@ export const OPS_NAV: NavEntry[] = [
     to: '/production',
     icon: IconLayoutKanban,
     exact: true,
+    perms: ['production.view'],
+  },
+  {
+    key: 'productionOutput',
+    get label() {
+      return S.prod.nav.output;
+    },
+    to: '/production/output',
+    icon: IconListDetails,
     perms: ['production.view'],
   },
   {

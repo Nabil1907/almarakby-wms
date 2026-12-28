@@ -63,6 +63,7 @@ export function BoardCardView({
         </span>
         <span className="qty">{piecesOf(c.qty, c.parts)}</span>
         {c.supervisor && <span className="mut">{name(c.supervisor)}</span>}
+        {c.step && <span className="mut">{t.step(c.step.no, c.step.of, name(c.step))}</span>}
         {missing.map((p) => (
           <span key={p} className="ds-chip tape">
             {t.waiting(piecesOf(c.missing[p]!, [p]))}

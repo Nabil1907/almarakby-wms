@@ -1,3 +1,4 @@
+import type { StageFlow } from './production-output';
 import { Injectable } from '@nestjs/common';
 import { Prisma, type ProductionMoveKind, type ProductionPart } from '@prisma/client';
 import { BaseRepository } from '../../prisma/base.repository';
@@ -205,6 +206,38 @@ export class ProductionMoveRepository extends BaseRepository {
       JOIN arrivals a ON a.series_id = n.series_id AND a.item_id = n.item_id AND a.part = n.part
         AND a.stage_id = n.stage_id AND a.counted_back >= n.qty
       ORDER BY n.series_id, n.item_id, n.part, n.stage_id, a.seq DESC`;
+  }
+
+  /** Where the pieces of each model are, were ruined, or left for the store: what the output of a step is held to. */
+  findFlows(f: ModelFilter | { factoryId: string }): Promise<StageFlow[]> {
+    const series =
+      'factoryId' in f
+        ? Prisma.sql`NOT s.is_closed AND s.factory_id = ${f.factoryId}::uuid`
+        : seriesWhere(f);
+    const model =
+      'itemId' in f ? Prisma.sql`WHERE i.parent_item_id = ${f.itemId}::uuid` : Prisma.empty;
+    return this.db.$queryRaw<StageFlow[]>`
+      WITH flow AS (
+        SELECT b.series_id, b.item_id, b.part, b.stage_id, b.qty AS here, 0 AS wasted, 0 AS stored
+        FROM production_balances b JOIN series s ON s.id = b.series_id
+        WHERE b.qty > 0 AND ${series}
+        UNION ALL
+        SELECT m.series_id, l.item_id, m.part, m.from_stage_id, 0,
+               CASE WHEN m.kind = 'WASTE' THEN l.qty ELSE 0 END,
+               CASE WHEN m.kind = 'TO_STORE' THEN l.qty ELSE 0 END
+        FROM production_moves m
+        JOIN production_move_lines l ON l.move_id = m.id
+        JOIN series s ON s.id = m.series_id
+        WHERE m.kind IN ('WASTE', 'TO_STORE') AND ${EFFECTIVE} AND ${series}
+      )
+      SELECT x.series_id AS "seriesId", i.parent_item_id AS "itemId", x.item_id AS "sizeItemId",
+             i.size, x.part, st.no AS "stageNo",
+             sum(x.here)::int AS here, sum(x.wasted)::int AS wasted, sum(x.stored)::int AS stored
+      FROM flow x
+      JOIN items i ON i.id = x.item_id
+      JOIN production_stages st ON st.id = x.stage_id
+      ${model}
+      GROUP BY 1, 2, 3, 4, 5, 6`;
   }
 
   /** Who received the last pieces that came to each stage. */

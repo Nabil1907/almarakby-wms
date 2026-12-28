@@ -5,6 +5,7 @@ const arDays = (n: number) =>
 /** "سري واحد", "سريين", "6 سريهات", "12 سري" */
 const arSeries = (n: number) =>
   n === 1 ? 'سري واحد' : n === 2 ? 'سريين' : n <= 10 ? `${n} سريهات` : `${n} سري`;
+const arSteps = (n: number) => (n === 2 ? 'خطوتين' : n <= 10 ? `${n} خطوات` : `${n} خطوة`);
 /** "المكبس" becomes "للمكبس". */
 const arTo = (stage: string) => (stage.startsWith('ال') ? `لل${stage.slice(2)}` : `لـ${stage}`);
 
@@ -348,6 +349,7 @@ export const ar = {
       Location: 'مكان تخزين',
       PriceListEntry: 'سعر بيع',
       ProductionMove: 'حركة تشغيل',
+      ProductionOutput: 'إنتاج مكنة',
       ProductionStage: 'مرحلة تشغيل',
       ProductionStep: 'خطوة تشغيل',
       BrandLogo: 'شعار الشركة',
@@ -1372,7 +1374,7 @@ export const ar = {
     truncated: (n: string) => `ظاهر أول ${n} سطر بس. ضيّق الفلاتر عشان تشوف الباقي.`,
   },
   prod: {
-    nav: { board: 'مراحل التشغيل', machines: 'المكن والصنايعية' },
+    nav: { board: 'مراحل التشغيل', output: 'الإنتاج الأسبوعي', machines: 'المكن والصنايعية' },
     comma: '، ',
     and: ' و',
     pcs: {
@@ -1396,6 +1398,7 @@ export const ar = {
       waiting: (pieces: string) => `مستني ${pieces}`,
       lateBy: (n: number) => `متأخر ${arDays(n)}`,
       since: (n: number) => (n === 0 ? 'من النهارده' : `من ${arDays(n)}`),
+      step: (no: number, of: number, name: string) => `خطوة ${no} من ${of}: ${name}`,
       more: (no: string) => `اختيارات تانية للسري ${no}`,
       sendBack: 'رجّع أو انقل لمرحلة تانية',
       skipTo: 'انقل لمرحلة تانية',
@@ -1418,11 +1421,51 @@ export const ar = {
       whyPh: 'لازم تكتب السبب',
       isBack: 'ده رجوع لمرحلة قبلها، مش تسليم للي بعدها.',
       isSkip: (stages: string) => `كده هتعدّي من غير ${stages}.`,
+      unfinished: (n: number, first: string) =>
+        n === 1
+          ? `لسه خطوة «${first}» ماخلصتش. تقدر تسلّم عادي.`
+          : `لسه ${arSteps(n)} ماخلصوش، أولهم «${first}». تقدر تسلّم عادي.`,
       left: (pieces: string, stage: string) => `هيفضل ${pieces} في ${stage}`,
       nothingLeft: (stage: string) => `مش هيفضل حاجة في ${stage}`,
       confirm: (pieces: string) => `سلّم ${pieces}`,
       confirmBack: (pieces: string) => `رجّع ${pieces}`,
       done: (pieces: string, stage: string) => `${pieces} راحوا ${arTo(stage)}`,
+    },
+    week: {
+      title: 'الأسبوع',
+      range: (from: string, to: string) => `من السبت ${from} إلى الخميس ${to}`,
+      now: 'الأسبوع ده',
+      before: 'الأسبوع اللي قبله',
+      after: 'الأسبوع اللي بعده',
+      back: 'ارجع للأسبوع ده',
+    },
+    output: {
+      title: 'الإنتاج الأسبوعي',
+      sub: 'اكتب العدد في خانة المقاس، ودوس على اسم الصنايعي لو اتغيّر.',
+      subEnded: 'الأسبوع ده خلص.',
+      series: 'السري',
+      step: 'الخطوة',
+      now: 'عليها دلوقتي',
+      total: 'الإجمالي',
+      required: 'المطلوب',
+      choose: 'اختار الصنايعي',
+      moved: 'خطوة قديمة',
+      before: (n: number) => `قبل كده ${n}`,
+      most: (n: number) => `أقصى عدد ${n}`,
+      closed: 'السري ده مقفول، والأرقام للقراية بس.',
+      reason: 'سبب التصحيح',
+      reasonPh: 'اكتب السبب الأول، وبعدها عدّل الأرقام',
+      noSeries: 'مفيش سريهات وصلت المرحلة دي لسه',
+      noOutput: 'مفيش إنتاج متسجل في الأسبوع ده',
+      noMachines: 'لسه مفيش مكن على خطوات المرحلة دي',
+    },
+    worker: {
+      sub: 'الإنتاج اللي هيتسجل من دلوقتي هيتحسب للي تختاره',
+      who: 'مين عليها دلوقتي؟',
+      nobody: 'مفيش حد',
+      none: 'لسه مفيش صنايعية متسجلين في المصنع ده.',
+      done: (name: string, machine: string) => `${name} على ${machine}`,
+      empty: (machine: string) => `${machine} مفيش عليها حد`,
     },
     count: {
       title: 'العدد الفعلي',
@@ -1494,7 +1537,16 @@ export const ar = {
     piecesHint: 'القطع اللي بتمشي في مراحل التشغيل للصنف ده',
     machines: {
       title: 'المكن والصنايعية',
-      sub: 'كل مكنة ليها خطوة ثابتة، والصنايعي بيتبدّل',
+      sub: 'كل مكنة ليها خطوة ثابتة. الصنايعي بيتبدّل، والإنتاج بيتحسب للي كان عليها وقت التسجيل.',
+      change: 'غيّر',
+      choose: 'اختار',
+      made: 'إنتاج الأسبوع',
+      who: 'مين عمل كام',
+      nothing: 'لسه مفيش إنتاج',
+      byWorker: (now: boolean): string =>
+        now ? 'إنتاج كل صنايعي الأسبوع ده' : 'إنتاج كل صنايعي في الأسبوع',
+      total: 'الإجمالي',
+      workedOn: 'اشتغل على',
       tabs: {
         machines: 'المكن',
         workers: 'الصنايعية',

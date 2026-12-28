@@ -1,5 +1,6 @@
 import type { ProductionPart } from '@prisma/client';
 import type { StageCount } from './production-move.repository';
+import type { NextStep } from './production-output';
 import { workingDaysSince } from './production-days';
 
 /** Where jacket and trousers meet. */
@@ -42,6 +43,8 @@ export interface BoardCard {
   lateDays: number;
   /** At dressing: pieces of each part still needed to finish the other part's pieces. */
   missing: Partial<Record<ProductionPart, number>>;
+  /** The first step of the stage that is not finished; null when there are no steps or all are done. */
+  step: NextStep | null;
 }
 
 export interface BoardRows {
@@ -68,6 +71,13 @@ export interface BoardRows {
   }[];
   /** The cutting supervisor of the series' factory, when there is exactly one. */
   cutterOf: (seriesId: string) => PersonName | null;
+  /** The first unfinished step of a part of a model in a stage. */
+  stepOf: (at: {
+    seriesId: string;
+    itemId: string;
+    stageId: string;
+    part: ProductionPart;
+  }) => NextStep | null;
   now: Date;
 }
 
@@ -122,6 +132,7 @@ export function buildCards(rows: BoardRows): BoardCard[] {
         days: 0,
         lateDays: 0,
         missing: {},
+        step: null,
       });
   }
 
@@ -166,6 +177,7 @@ export function buildCards(rows: BoardRows): BoardCard[] {
       days,
       lateDays: Math.max(0, days - stage.lateAfterDays),
       missing,
+      step: meets(list[0]) ? null : rows.stepOf(list[0]),
     });
   }
   return cards;

@@ -37,6 +37,8 @@ export interface BoardCard {
   days: number;
   lateDays: number;
   missing: PartQty;
+  /** The first step of the stage that is not finished. */
+  step: { no: number; of: number; nameAr: string; nameEn: string; open: number } | null;
   seriesNo: string;
   factoryId: string;
   colorHex: string | null;

@@ -191,7 +191,8 @@ The document display number (`F1-R-26/4`) is built in the app (`common/document-
 
 The stock is a ledger: `stock_movements` rows are only ever inserted, and `stock_balances` is a cached
 projection that must always be rebuildable from the ledger. `audit_log` is append-only too, and so are the
-production moves (`production_moves`, `production_move_lines`), whose projection is `production_balances`.
+production moves (`production_moves`, `production_move_lines`), whose projection is `production_balances`, and the
+output of the machines (`production_outputs`).
 
 Migration `20261204111100_append_only_and_constraints` (hand-written SQL) enforces this in the database:
 
@@ -226,7 +227,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO wms_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO wms_app;
 
 -- the ledgers: insert and read only
-REVOKE UPDATE, DELETE, TRUNCATE ON audit_log, stock_movements, production_moves, production_move_lines FROM wms_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON audit_log, stock_movements, production_moves, production_move_lines, production_outputs FROM wms_app;
 
 -- tables created by future migrations get the same grants...
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO wms_app;
@@ -924,6 +925,23 @@ machine or a craftsman takes the craftsman off.
 | POST   | `/production/start`, `/hand-over`, `/cut-count` | `production.move`                          |
 | POST   | `/production/waste`                             | `production.move`                          |
 | POST   | `/production/moves/:id/undo`                    | `production.move`, or `production.reverse` |
+
+### Machines and output
+
+- `production_outputs` is an append-only ledger. Every row keeps the step and the craftsman of that moment, so changing
+  who is on a machine, or its step, never rewrites what was made.
+- The sheet sends the machine's total of the week for a size, and the server stores the difference. More goes to whoever
+  is on the machine now. Less is taken from the newest entries of that box and week, so nobody ends below zero.
+- One step cannot count more of a size than the pieces that reached its stage, over all machines and weeks. A later
+  return lowers that limit without touching what was recorded.
+- Weeks run from Saturday to Friday in Cairo. A week that ended takes `production.correct` and a reason; what is added to
+  it counts for the craftsman who was on the machine last in that week, and is dated on its Thursday.
+
+| Method | Path                                                      | Permission                                                  |
+| ------ | --------------------------------------------------------- | ----------------------------------------------------------- |
+| GET    | `/production/output/weekly`, `/production/output/summary` | `production.view`                                           |
+| POST   | `/production/output`                                      | `production.output`; for an ended week `production.correct` |
+| PUT    | `/production/workstations/:id/worker`                     | `production.output`                                         |
 
 ## Assumptions
 

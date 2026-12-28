@@ -598,15 +598,13 @@ describe('StockEngine (e2e)', () => {
       const snap = await snapshot(raw, [fab.id, acc.id]);
       const body = await expectRejected(
         h.tx(() =>
-          w
-            .doc('REVERSAL')
-            .then((rev) =>
-              h.engine.reverse({
-                originalDocumentId: rd.id,
-                reversalDocumentId: rev.id,
-                userId: w.userId,
-              }),
-            ),
+          w.doc('REVERSAL').then((rev) =>
+            h.engine.reverse({
+              originalDocumentId: rd.id,
+              reversalDocumentId: rev.id,
+              userId: w.userId,
+            }),
+          ),
         ),
         'REVERSE_BLOCKED',
       );
@@ -620,15 +618,13 @@ describe('StockEngine (e2e)', () => {
       await take(accItem2.id, 3); // the layer of this receipt is now partly used
       await expectRejected(
         h.tx(() =>
-          w
-            .doc('REVERSAL')
-            .then((rev) =>
-              h.engine.reverse({
-                originalDocumentId: fresh.id,
-                reversalDocumentId: rev.id,
-                userId: w.userId,
-              }),
-            ),
+          w.doc('REVERSAL').then((rev) =>
+            h.engine.reverse({
+              originalDocumentId: fresh.id,
+              reversalDocumentId: rev.id,
+              userId: w.userId,
+            }),
+          ),
         ),
         'REVERSE_BLOCKED',
       );
@@ -665,15 +661,13 @@ describe('StockEngine (e2e)', () => {
       );
       await expectRejected(
         h.tx(() =>
-          w
-            .doc('REVERSAL')
-            .then((rev) =>
-              h.engine.reverse({
-                originalDocumentId: d.id,
-                reversalDocumentId: rev.id,
-                userId: w.userId,
-              }),
-            ),
+          w.doc('REVERSAL').then((rev) =>
+            h.engine.reverse({
+              originalDocumentId: d.id,
+              reversalDocumentId: rev.id,
+              userId: w.userId,
+            }),
+          ),
         ),
         'REVERSE_UNSUPPORTED',
       );

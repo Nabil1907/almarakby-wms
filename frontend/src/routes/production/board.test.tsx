@@ -29,6 +29,7 @@ const card = (seriesNo: string, no: number, over: object = {}) => ({
   days: 1,
   lateDays: 0,
   missing: {},
+  step: null,
   seriesNo,
   factoryId: 'f1',
   colorHex: '#123456',
@@ -51,7 +52,12 @@ const BOARD = {
   cards: [
     card('S11', 3),
     card('S12', 1, { started: false, since: null }),
-    card('570', 4, { factoryId: 'f2', lateDays: 3, days: 5 }),
+    card('570', 4, {
+      factoryId: 'f2',
+      lateDays: 3,
+      days: 5,
+      step: { no: 8, of: 11, nameAr: 'تحضير كم', nameEn: 'Sleeve', open: 4 },
+    }),
     card('S9', 7, {
       parts: ['JACKET', 'TROUSERS'],
       qty: 10,
@@ -116,6 +122,7 @@ describe('مراحل التشغيل', () => {
     column('المكبس').getByText('سلّم للصنايعية');
     column('القص').getByText('لسه مابدأش');
     column('الصنايعية').getByText('متأخر 3 أيام');
+    column('الصنايعية').getByText('خطوة 8 من 11: تحضير كم');
     column('التلبيس').getByText('10 بدلة');
     column('التلبيس').getByText('مستني 12 جاكت');
     column('الترقيم').getByText('مافيش قطع هنا');
@@ -169,6 +176,13 @@ describe('مراحل التشغيل', () => {
     });
     await waitFor(() => column('الصنايعية').getByText('5 جاكت'));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('rule 17: steps that are not finished warn, and do not block', async () => {
+    show();
+    const c = within((await screen.findByText('570')).closest('article')!);
+    fireEvent.click(c.getByText('سلّم للتشطيب'));
+    (await dialog()).getByText(/لسه 4 خطوات ماخلصوش، أولهم «تحضير كم»/);
   });
 
   it('rule 3: pressing again after a failure sends the same id, a changed form a new one', async () => {

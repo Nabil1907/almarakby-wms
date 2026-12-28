@@ -50,6 +50,22 @@ const MACHINES = [
   machine('M2', 'c', 's6', 'TROUSERS', { kind: 'IRON' }),
 ];
 
+const share = (m: string, stepId: string, worker: { id: string; name: string }, qty: number) => ({
+  factoryId: 'f1',
+  workstation: { id: m, code: m, kind: 'MACHINE' },
+  step: stepId === 'c' ? step('c', 's6', 'TROUSERS', 1) : step(stepId, 's4', 'JACKET', 1),
+  worker,
+  qty,
+});
+const MADE = {
+  week: { from: '2030-01-05', to: '2030-01-11', isCurrent: true },
+  shares: [
+    share('M1', 'a', { id: 'w1', name: 'صنايعي تجريبي' }, 52),
+    share('M1', 'a', { id: 'w2', name: 'صنايعي تاني' }, 48),
+    share('M2', 'c', { id: 'w2', name: 'صنايعي تاني' }, 10),
+  ],
+};
+
 const calls: { method: string; path: string; body: unknown }[] = [];
 beforeEach(() => {
   calls.length = 0;
@@ -65,7 +81,15 @@ beforeEach(() => {
         ? STAGES
         : path.startsWith('/production/workstations')
           ? MACHINES
-          : [];
+          : path.startsWith('/production/workers')
+            ? [
+                { id: 'w1', factoryId: 'f1', name: 'صنايعي تجريبي', isActive: true },
+                { id: 'w2', factoryId: 'f1', name: 'صنايعي تاني', isActive: true },
+                { id: 'w9', factoryId: 'f2', name: 'صنايعي بعيد', isActive: true },
+              ]
+            : path.startsWith('/production/output/summary')
+              ? MADE
+              : [];
       return new Response(JSON.stringify(data), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -105,16 +129,50 @@ describe('المكن والصنايعية', () => {
   it('PS-02: a viewer sees the machines of one group, and no setup', async () => {
     show(inF1('production.view'));
     expect(await screen.findByText('مكنة M1')).toBeTruthy();
-    expect(screen.getByText('صنايعي تجريبي')).toBeTruthy();
+    expect(screen.getAllByText('صنايعي تجريبي')).toBeTruthy();
     expect(screen.queryByText('مكواة M2')).toBeNull();
+    expect(screen.queryByText('غيّر')).toBeNull();
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByText('ضيف مكنة')).toBeNull();
     // Only the parts that have steps get a chip; one factory needs no factory column.
     const chips = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(chips).toEqual(['صنايعية الجاكت', 'المكواة: بنطلون']);
+    expect(chips.filter(Boolean)).toEqual(['صنايعية الجاكت', 'المكواة: بنطلون']);
     expect(screen.queryByText('المصنع')).toBeNull();
     fireEvent.click(screen.getByText('المكواة: بنطلون'));
     expect(await screen.findByText('مكواة M2')).toBeTruthy();
+  });
+
+  it('PS-16: the week of each machine, and of each craftsman on all machines', async () => {
+    show(all('production.view'));
+    expect(await screen.findByText('صنايعي تجريبي 52، صنايعي تاني 48')).toBeTruthy();
+    const section = screen.getByText('إنتاج كل صنايعي الأسبوع ده').closest('section')!;
+    const rows = within(section).getAllByRole('row').slice(1);
+    expect(
+      rows.map((r) =>
+        within(r)
+          .getAllByRole('cell')
+          .map((c) => c.textContent),
+      ),
+    ).toEqual([
+      ['صنايعي تاني', '58', 'مكنة M1 (خطوة a) 48، مكنة M2 (خطوة c) 10'],
+      ['صنايعي تجريبي', '52', 'مكنة M1 (خطوة a) 52'],
+    ]);
+  });
+
+  it('PS-12: two taps put another craftsman of the factory on a machine', async () => {
+    show(all('production.view', 'production.output'));
+    fireEvent.click(await screen.findByText('غيّر'));
+    const d = within(await screen.findByRole('dialog'));
+    const pick = await d.findByText('صنايعي تاني');
+    expect(d.queryByText('صنايعي بعيد')).toBeNull();
+    fireEvent.click(pick);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual({
+      method: 'PUT',
+      path: '/production/workstations/M1/worker',
+      body: { workerId: 'w2' },
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('PS-02: adding a machine sends its factory, number, kind and step', async () => {

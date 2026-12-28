@@ -16,3 +16,24 @@ export function workingDaysSince(arrival: Date, now: Date): number {
   for (let d = from + 1; d <= to; d++) if (weekday(d) !== FRIDAY) days++;
   return days;
 }
+
+/** A week of the paper sheet, as Cairo dates. Friday work counts in the week that is ending. */
+export interface Week {
+  /** Saturday. */
+  from: string;
+  /** Friday. */
+  to: string;
+}
+
+const dayText = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
+
+/** The Saturday to Friday week that holds this date (`2026-12-23`). */
+export function weekOf(date: string): Week {
+  const day = Math.round(Date.parse(`${date}T00:00:00Z`) / DAY);
+  const from = day - ((weekday(day) + 1) % 7);
+  return { from: dayText(from), to: dayText(from + 6) };
+}
+export const weekNow = (): Week => weekOf(cairoDate(new Date()));
+/** The last day on the sheet; what is added to a week that has ended is dated on it. */
+export const thursdayOf = (w: Week) =>
+  dayText(Math.round(Date.parse(`${w.from}T00:00:00Z`) / DAY) + 5);

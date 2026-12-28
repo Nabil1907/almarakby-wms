@@ -5,7 +5,9 @@ import { notFound } from '../../common/errors';
 import { RequestContext } from '../../common/request-context';
 import { AccessService } from '../rbac/access.service';
 import { SeriesRepository } from '../finished/series.repository';
-import { buildCards, type BoardCard } from './production-board';
+import { buildCards, type BoardCard, type BoardRows } from './production-board';
+import { nextStep, reachOf, type StageFlow, type StepTotal } from './production-output';
+import { ProductionOutputRepository } from './production-output.repository';
 import { effective, isUndoable, stageLines } from './production-card';
 import {
   ProductionMoveRepository,
@@ -22,6 +24,7 @@ const VIEW = 'production.view' as const;
 export class ProductionBoardService {
   constructor(
     private readonly moves: ProductionMoveRepository,
+    private readonly outputs: ProductionOutputRepository,
     private readonly stages: ProductionStageRepository,
     private readonly supervisors: StageSupervisorRepository,
     private readonly series: SeriesRepository,
@@ -56,12 +59,14 @@ export class ProductionBoardService {
   }
 
   private async cards(f: ModelFilter) {
-    const [stages, counts, receivers, startedParts, notStarted] = await Promise.all([
+    const [stages, counts, receivers, startedParts, notStarted, flows, totals] = await Promise.all([
       this.stages.findAllWithSteps(),
       this.moves.findCounts(f),
       this.moves.findReceivers(f),
       this.moves.findStartedParts(f),
       this.moves.findNotStarted(f),
+      this.moves.findFlows(f),
+      this.outputs.findStepTotals(f),
     ]);
     const shown = [...counts, ...notStarted];
     const [series, models] = await Promise.all([
@@ -79,6 +84,7 @@ export class ProductionBoardService {
       startedParts,
       notStarted,
       cutterOf: (id) => cutters.get(seriesOf.get(id)!.factoryId) ?? null,
+      stepOf: stepFinder(stages, flows, totals),
       now: new Date(),
     });
     return cards
@@ -216,6 +222,30 @@ const modelName = (m: Model) => ({
   variantNameAr: m.variantNameAr,
   variantNameEn: m.variantNameEn,
 });
+
+/** Rule 17 for any card, from everything that was read for the board. */
+function stepFinder(
+  stages: Awaited<ReturnType<ProductionStageRepository['findAllWithSteps']>>,
+  flows: StageFlow[],
+  totals: StepTotal[],
+): BoardRows['stepOf'] {
+  const flowsOf = new Map<string, StageFlow[]>();
+  for (const f of flows) {
+    const key = `${f.seriesId}|${f.itemId}|${f.part}`;
+    flowsOf.set(key, [...(flowsOf.get(key) ?? []), f]);
+  }
+  const made = new Map(totals.map((t) => [`${t.seriesId}|${t.stepId}|${t.sizeItemId}`, t.qty]));
+  return ({ seriesId, itemId, stageId, part }) => {
+    const stage = stages.find((s) => s.id === stageId)!;
+    const steps = stage.steps.filter((s) => s.part === part && s.isActive);
+    if (steps.length === 0) return null;
+    return nextStep(
+      steps,
+      reachOf(flowsOf.get(`${seriesId}|${itemId}|${part}`) ?? [], stage.no),
+      (stepId, sizeItemId) => made.get(`${seriesId}|${stepId}|${sizeItemId}`) ?? 0,
+    );
+  };
+}
 
 /** The oldest first; what has not started waits at the end. */
 const oldestFirst = (a: BoardCard & { seriesNo: string }, b: BoardCard & { seriesNo: string }) =>

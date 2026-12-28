@@ -112,6 +112,11 @@ export function MoveDialog({
           {back ? t.isBack : t.isSkip(skipped.map((s) => name(s)).join(S.prod.and))}
         </p>
       )}
+      {!back && card.step && (
+        <p className="pm-warn" role="status">
+          {t.unfinished(card.step.open, name(card.step))}
+        </p>
+      )}
       {card.parts.length > 1 && (
         <Choice
           label={t.which}
