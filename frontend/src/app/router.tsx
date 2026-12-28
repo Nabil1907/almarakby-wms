@@ -44,6 +44,7 @@ import { OutsideMakersRoute } from '../routes/outside-makers';
 import { UnclassifiedRoute } from '../routes/unclassified';
 import { DesignsRoute } from '../routes/admin/designs';
 import { FinishedReceiptsRoute } from '../routes/finished-receipts';
+import { BoardRoute } from '../routes/production/board';
 import { MachinesRoute } from '../routes/production/machines';
 import { SeriesRoute } from '../routes/series';
 import { OrdersRoute } from '../routes/orders';
@@ -296,6 +297,14 @@ export const routes: RouteObject[] = [
             element: (
               <Guarded perms={['prices.set', 'price_list.view']}>
                 <PricesRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'production',
+            element: (
+              <Guarded perms={['production.view']}>
+                <BoardRoute />
               </Guarded>
             ),
           },

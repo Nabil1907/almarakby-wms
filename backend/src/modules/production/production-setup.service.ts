@@ -7,9 +7,7 @@ import { isUniqueViolation } from '../../prisma/errors';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
 import { AccessService } from '../rbac/access.service';
-import { PermissionService } from '../rbac/permission.service';
 import { FactoryRepository } from '../structure/factory.repository';
-import { UserRepository } from '../users/user.repository';
 import type {
   CreateStepDto,
   CreateWorkerDto,
@@ -22,6 +20,7 @@ import type {
   UpdateWorkerDto,
   UpdateWorkstationDto,
 } from './production-setup.dto';
+import { ProductionPeople } from './production-people.service';
 import { ProductionStageRepository } from './production-stage.repository';
 import { StageSupervisorRepository } from './stage-supervisor.repository';
 import { WorkerRepository } from './worker.repository';
@@ -46,9 +45,8 @@ export class ProductionSetupService {
     private readonly workers: WorkerRepository,
     private readonly supervisors: StageSupervisorRepository,
     private readonly factories: FactoryRepository,
-    private readonly users: UserRepository,
+    private readonly people: ProductionPeople,
     private readonly access: AccessService,
-    private readonly perms: PermissionService,
     private readonly audit: AuditService,
     private readonly ctx: RequestContext,
   ) {}
@@ -236,11 +234,7 @@ export class ProductionSetupService {
   /** Who can answer for a stage: the users allowed to move work in that factory. */
   async supervisorCandidates(factoryId: string) {
     await this.access.require(SETUP, { factoryId });
-    const holders = await this.users.findIdsHoldingPermission('production.move', new Date());
-    const allowed: string[] = [];
-    for (const id of holders)
-      if (await this.perms.can(id, 'production.move', { factoryId })) allowed.push(id);
-    return this.supervisors.findUsers(allowed);
+    return this.people.holders('production.move', factoryId);
   }
 
   setSupervisor(dto: SetSupervisorDto) {

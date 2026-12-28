@@ -27,6 +27,15 @@ export class StageSupervisorRepository extends BaseRepository {
     });
   }
 
+  /** Who can receive work in the stage: linked to it in that factory, with a working account. */
+  async findReceivers(stageId: string, factoryId: string): Promise<string[]> {
+    const rows = await this.db.stageSupervisor.findMany({
+      where: { stageId, factoryId, isActive: true, user: { isActive: true } },
+      select: { userId: true },
+    });
+    return rows.map((r) => r.userId);
+  }
+
   /** The stages the user answers for in the factory. */
   async findStageIds(factoryId: string, userId: string): Promise<string[]> {
     const rows = await this.db.stageSupervisor.findMany({

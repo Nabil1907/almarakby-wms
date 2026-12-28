@@ -1,0 +1,224 @@
+import { Injectable } from '@nestjs/common';
+import { cairoDate } from '../../common/cairo-time';
+import { formatSeriesNo } from '../../common/document-number';
+import { notFound } from '../../common/errors';
+import { RequestContext } from '../../common/request-context';
+import { AccessService } from '../rbac/access.service';
+import { SeriesRepository } from '../finished/series.repository';
+import { buildCards, type BoardCard } from './production-board';
+import { effective, isUndoable, stageLines } from './production-card';
+import {
+  ProductionMoveRepository,
+  type ModelFilter,
+  type MoveRow,
+} from './production-move.repository';
+import { ProductionStageRepository } from './production-stage.repository';
+import { StageSupervisorRepository } from './stage-supervisor.repository';
+
+const VIEW = 'production.view' as const;
+
+/** What the board and the production card show. Nothing here changes anything. */
+@Injectable()
+export class ProductionBoardService {
+  constructor(
+    private readonly moves: ProductionMoveRepository,
+    private readonly stages: ProductionStageRepository,
+    private readonly supervisors: StageSupervisorRepository,
+    private readonly series: SeriesRepository,
+    private readonly access: AccessService,
+    private readonly ctx: RequestContext,
+  ) {}
+
+  /** Everything the board needs, in one answer. */
+  async board(factoryId?: string) {
+    const scope = await this.access.visible([VIEW], factoryId);
+    const [stages, supervisors, cards] = await Promise.all([
+      this.stages.findAllWithSteps(),
+      this.supervisors.findVisible(scope),
+      this.cards({ scope }),
+    ]);
+    return {
+      stages: stages.map(({ steps: _steps, ...s }) => s),
+      supervisors: supervisors
+        .filter((s) => s.user.isActive)
+        .map((s) => ({
+          stageId: s.stageId,
+          factoryId: s.factoryId,
+          user: { id: s.user.id, fullNameAr: s.user.fullNameAr, fullNameEn: s.user.fullNameEn },
+        })),
+      cards,
+    };
+  }
+
+  /** The cards of a model after a change: the screen puts them in place of the old ones. */
+  modelCards(seriesId: string, itemId: string) {
+    return this.cards({ seriesId, itemId });
+  }
+
+  private async cards(f: ModelFilter) {
+    const [stages, counts, receivers, startedParts, notStarted] = await Promise.all([
+      this.stages.findAllWithSteps(),
+      this.moves.findCounts(f),
+      this.moves.findReceivers(f),
+      this.moves.findStartedParts(f),
+      this.moves.findNotStarted(f),
+    ]);
+    const shown = [...counts, ...notStarted];
+    const [series, models] = await Promise.all([
+      this.moves.findSeriesNames([...new Set(shown.map((r) => r.seriesId))]),
+      this.moves.findModels([...new Set(shown.map((r) => r.itemId))]),
+    ]);
+    const seriesOf = new Map(series.map((s) => [s.id, s]));
+    const modelOf = new Map(models.map((m) => [m.id, m]));
+    const factoryIds = [...new Set(series.map((s) => s.factoryId))];
+    const cutters = await this.cutters(stages[0].id, factoryIds);
+    const cards = buildCards({
+      stages,
+      counts,
+      receivers,
+      startedParts,
+      notStarted,
+      cutterOf: (id) => cutters.get(seriesOf.get(id)!.factoryId) ?? null,
+      now: new Date(),
+    });
+    return cards
+      .map((c) => {
+        const s = seriesOf.get(c.seriesId)!;
+        const m = modelOf.get(c.itemId)!;
+        return {
+          ...c,
+          seriesNo: formatSeriesNo(s.factory.seriesPrefix, s.no),
+          factoryId: s.factoryId,
+          colorHex: m.colorHex ?? m.color?.hex ?? null,
+          model: modelName(m),
+        };
+      })
+      .sort(oldestFirst);
+  }
+
+  /** The cutting supervisor of each factory that has exactly one. */
+  private async cutters(stageId: string, factoryIds: string[]) {
+    if (factoryIds.length === 0) return new Map<string, never>();
+    const links = await this.supervisors.findVisible({
+      factoryIds,
+      warehouseIds: [],
+      warehouseFactoryIds: [],
+    });
+    return new Map(
+      factoryIds.flatMap((factoryId) => {
+        const mine = links.filter(
+          (l) => l.stageId === stageId && l.factoryId === factoryId && l.user.isActive,
+        );
+        if (mine.length !== 1) return [];
+        const { id, fullNameAr, fullNameEn } = mine[0].user;
+        return [[factoryId, { id, fullNameAr, fullNameEn }] as const];
+      }),
+    );
+  }
+
+  // ───────────────────────────── the production card ─────────────────────────────
+
+  /** The card of one model of a series: the paper's seven stages, then every move in order. */
+  async card(seriesId: string, itemId: string) {
+    const [series] = await this.moves.findSeriesNames([seriesId]);
+    if (!series) throw notFound('السري غير موجود', 'Series not found');
+    await this.access.require(VIEW, { factoryId: series.factoryId });
+    const [[model], stages, history, balances, plan] = await Promise.all([
+      this.moves.findModels([itemId]),
+      this.stages.findAllWithSteps(),
+      this.moves.findMoves(seriesId, itemId),
+      this.moves.findBalances(seriesId, itemId),
+      this.series.findPlan(seriesId),
+    ]);
+    const sizeIds = new Set(model?.sizeSkus.map((s) => s.id));
+    const planned = new Map(
+      plan.filter((p) => sizeIds.has(p.itemId)).map((p) => [p.itemId, p.plannedQty]),
+    );
+    if (!model || (planned.size === 0 && history.length === 0))
+      throw notFound('الموديل ده مش في السري', 'This model is not in the series');
+
+    const real = effective(history);
+    const starts = real.filter((m) => m.kind === 'START');
+    const parts = starts.length ? starts.map((m) => m.part) : model.base.productionParts;
+    const cutOf = (skuId: string) =>
+      Object.fromEntries(
+        parts.map((part) => [
+          part,
+          real
+            .filter((m) => m.part === part && (m.kind === 'START' || m.kind === 'ADJUST'))
+            .flatMap((m) => m.lines)
+            .filter((l) => l.itemId === skuId)
+            .reduce((s, l) => s + l.qty, 0),
+        ]),
+      );
+    const started = starts.length > 0;
+    const undo = await this.undoRight(series.factoryId);
+    return {
+      seriesId,
+      itemId,
+      seriesNo: formatSeriesNo(series.factory.seriesPrefix, series.no),
+      isClosed: series.isClosed,
+      factory: {
+        id: series.factory.id,
+        nameAr: series.factory.nameAr,
+        nameEn: series.factory.nameEn,
+      },
+      customer: series.customer,
+      colorHex: model.colorHex ?? model.color?.hex ?? null,
+      model: modelName(model),
+      started,
+      parts,
+      sizes: model.sizeSkus
+        .map((s) => ({
+          itemId: s.id,
+          size: s.size!,
+          planned: planned.get(s.id) ?? 0,
+          cut: started ? cutOf(s.id) : {},
+        }))
+        .sort((a, b) => a.size.localeCompare(b.size, 'en', { numeric: true })),
+      stages: stages.map(({ steps: _steps, ...s }) => s),
+      lines: stageLines(stages, parts, history, balances),
+      moves: history.map((m) => ({
+        id: m.id,
+        part: m.part,
+        kind: m.kind,
+        fromStageId: m.fromStageId,
+        toStageId: m.toStageId,
+        qty: m.lines.reduce((s, l) => s + l.qty, 0),
+        lines: m.lines,
+        note: m.note,
+        supervisor: m.supervisor,
+        createdBy: m.createdBy,
+        createdAt: m.createdAt,
+        undone: !!m.reversedBy,
+        reversesMoveId: m.reversesMoveId,
+        canUndo: !series.isClosed && isUndoable(m, history) && undo(m),
+      })),
+    };
+  }
+
+  /** PS-11: one's own move on the same Cairo day; any other needs `production.reverse`. */
+  async undoRight(factoryId: string): Promise<(m: MoveRow) => boolean> {
+    const [anyone, own] = await Promise.all([
+      this.access.has('production.reverse', { factoryId }),
+      this.access.has('production.move', { factoryId }),
+    ]);
+    const today = cairoDate(new Date());
+    return (m) =>
+      anyone || (own && m.createdById === this.ctx.userId && cairoDate(m.createdAt) === today);
+  }
+}
+
+type Model = Awaited<ReturnType<ProductionMoveRepository['findModels']>>[number];
+const modelName = (m: Model) => ({
+  code: m.code,
+  base: { nameAr: m.base.nameAr, nameEn: m.base.nameEn },
+  variantNameAr: m.variantNameAr,
+  variantNameEn: m.variantNameEn,
+});
+
+/** The oldest first; what has not started waits at the end. */
+const oldestFirst = (a: BoardCard & { seriesNo: string }, b: BoardCard & { seriesNo: string }) =>
+  (a.since?.getTime() ?? Infinity) - (b.since?.getTime() ?? Infinity) ||
+  a.seriesNo.localeCompare(b.seriesNo, 'en', { numeric: true }) ||
+  a.id.localeCompare(b.id);

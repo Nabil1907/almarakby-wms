@@ -35,6 +35,7 @@ import {
   IconKey,
   type Icon,
   IconArrowBackUpDouble,
+  IconLayoutKanban,
   IconListCheck,
   IconShieldCheck,
   IconTrash,
@@ -186,6 +187,16 @@ export const OPS_NAV: NavEntry[] = [
     perms: ['series.view', 'series.reconcile', 'series.manage'],
   },
   'sep',
+  {
+    key: 'production',
+    get label() {
+      return S.prod.nav.board;
+    },
+    to: '/production',
+    icon: IconLayoutKanban,
+    exact: true,
+    perms: ['production.view'],
+  },
   {
     key: 'productionMachines',
     get label() {

@@ -1557,3 +1557,333 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
 .ds-steps li > span:first-child {
   flex: 1;
 }
+
+/* production: the board, one column for each stage */
+.ds-chipbtn.sq {
+  border-radius: var(--r-input);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ds-chipbtn.late {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.ds-chipbtn.late.on {
+  background: var(--warn);
+  color: var(--on-solid);
+}
+.pb-scroll {
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.pb-cols {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(146px, 1fr));
+  gap: 8px;
+  min-width: 1070px;
+}
+.pb-col {
+  background: color-mix(in srgb, var(--line) 75%, var(--bg));
+  border-radius: var(--r-card);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 560px;
+}
+.pb-col.over {
+  outline: 2px dashed var(--tape);
+  outline-offset: -2px;
+}
+.pb-col h2 {
+  margin: 0;
+  padding: 4px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pb-col h2 .nm {
+  flex: 1;
+}
+.pb-col h2 .no {
+  color: var(--muted);
+}
+.pb-none {
+  margin: 0;
+  border: 1.5px dashed var(--muted);
+  border-radius: 12px;
+  padding: 20px 8px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.pb-card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.pb-card[draggable='true'] {
+  cursor: grab;
+}
+.pb-card.late {
+  border-color: var(--warn);
+}
+.pb-open {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  border-radius: 6px;
+}
+.pb-open:focus-visible {
+  outline: 2.5px solid var(--tape);
+  outline-offset: 2px;
+}
+.pb-open .top {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pb-open .sno {
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+.pb-open .sw {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.pb-open .qty {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.pb-open .mut {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.pb-open .ds-chip {
+  white-space: normal;
+}
+.pb-open .ds-chip svg {
+  vertical-align: -2px;
+}
+/* A full touch target in the corner of the card, without making the card taller. */
+.pb-more {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+}
+.pb-more:hover {
+  color: var(--ink);
+}
+.pb-act {
+  justify-content: center;
+  padding-inline: 6px;
+  font-size: 0.88rem;
+  white-space: normal;
+}
+
+/* production: the dialogs of the board */
+.pm-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pm-head b {
+  font-size: 1.3rem;
+}
+.pm-head span {
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+.pm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.pm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pm-label {
+  font-weight: 500;
+}
+.pm-sizes,
+.pm-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pm-size {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 72px;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.pm-size b {
+  color: var(--ink);
+  font-size: 0.94rem;
+}
+.pm-size .ds-input {
+  height: 50px;
+  padding: 0;
+  text-align: center;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.pm-choice button {
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: var(--r-input);
+  border: 2px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.pm-choice button.on {
+  border-color: var(--navy);
+  background: color-mix(in srgb, var(--navy) 10%, var(--surface));
+}
+.pm-left {
+  margin: 0;
+  background: var(--surface2);
+  border-radius: var(--r-input);
+  padding: 11px 14px;
+}
+.pm-warn {
+  margin: 0;
+  background: var(--tape-soft);
+  color: var(--ink);
+  border-radius: var(--r-input);
+  padding: 11px 14px;
+}
+.pm-acts {
+  display: flex;
+  gap: 10px;
+}
+.pm-acts .ds-btn {
+  min-height: 52px;
+}
+.pm-acts .ds-btn[type='submit'] {
+  flex: 1;
+  justify-content: center;
+  font-size: 1.06rem;
+  font-weight: 700;
+}
+
+/* production: the card of one series */
+.ds-dt {
+  flex: 1;
+  min-width: 0;
+}
+.pc-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.pc-sizes > span {
+  background: var(--surface2);
+  border-radius: var(--r-input);
+  padding: 6px 14px;
+  color: var(--muted);
+}
+.pc-sizes b {
+  color: var(--ink);
+}
+.pc-stages table {
+  min-width: 640px;
+}
+.pc-stages th,
+.pc-stages td {
+  text-align: start;
+}
+.pc-stages tbody th {
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+  vertical-align: middle;
+}
+.pc-stages tbody tr:not(.end) td {
+  border-bottom-style: dashed;
+}
+.pc-stages .mut {
+  color: var(--muted);
+}
+.pc-stages .notes {
+  white-space: normal;
+}
+.pc-stages .ds-chip {
+  margin-inline-start: 6px;
+}
+.pc-moves {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pc-moves li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pc-moves li > div {
+  flex: 1;
+}
+.pc-moves b {
+  font-weight: 500;
+  margin-inline-end: 8px;
+}
+.pc-moves small {
+  display: block;
+  color: var(--muted);
+}
+.pc-moves small.note {
+  color: var(--ink);
+}
+.pc-moves .undone b {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+/* All seven stages are read together, so the table never scrolls up and down inside the card. */
+.pc-stages {
+  max-height: none;
+}
+.pc-stages tbody th {
+  padding: 8px 10px;
+}
+.pm-head {
+  line-height: 1.4;
+}
+.pb-menu [role='menuitem'] {
+  min-height: 44px;
+}

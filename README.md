@@ -190,7 +190,8 @@ The document display number (`F1-R-26/4`) is built in the app (`common/document-
 ## Append-only design
 
 The stock is a ledger: `stock_movements` rows are only ever inserted, and `stock_balances` is a cached
-projection that must always be rebuildable from the ledger. `audit_log` is append-only too.
+projection that must always be rebuildable from the ledger. `audit_log` is append-only too, and so are the
+production moves (`production_moves`, `production_move_lines`), whose projection is `production_balances`.
 
 Migration `20261204111100_append_only_and_constraints` (hand-written SQL) enforces this in the database:
 
@@ -224,13 +225,13 @@ GRANT USAGE ON SCHEMA public TO wms_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO wms_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO wms_app;
 
--- the two ledgers: insert and read only
-REVOKE UPDATE, DELETE, TRUNCATE ON audit_log, stock_movements FROM wms_app;
+-- the ledgers: insert and read only
+REVOKE UPDATE, DELETE, TRUNCATE ON audit_log, stock_movements, production_moves, production_move_lines FROM wms_app;
 
 -- tables created by future migrations get the same grants...
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO wms_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO wms_app;
--- ...so re-run the REVOKE above after any migration that recreates these two tables.
+-- ...so re-run the REVOKE above after any migration that creates or recreates one of these tables.
 ```
 
 Point `DATABASE_URL` at `wms_app` for the running API and keep the owner URL for `prisma migrate deploy` only.
@@ -902,6 +903,27 @@ machine or a craftsman takes the craftsman off.
 | POST, PATCH      | `/production/workstations`, `/workstations/:id`, `/workstations/:id/(de)activate` | `production.setup`                |
 | POST, PATCH      | `/production/workers`, `/workers/:id`, `/workers/:id/(de)activate`                | `production.setup`                |
 | GET, PUT         | `/production/supervisors/candidates`, `/production/supervisors`                   | `production.setup`                |
+
+### Board and moves
+
+- `production_moves` with its lines is an append-only ledger of pieces, and `production_balances` says how many pieces
+  of each size and part stand in each stage. Every change goes through `ProductionMoveRepository.append`, which locks
+  the series first, so two people cannot hand over the same pieces. `ProductionIntegrityService.check()` compares the
+  two tables.
+- Every request carries a `clientRequestId`: sending the same one again returns the first answer and moves nothing.
+- Correction is a new move: undo writes a `REVERSAL`. Whoever recorded a move may undo it on the same Cairo day; after
+  that it takes `production.reverse`. Pieces that moved on since must be undone first.
+- A series appears in stage 1 as "not started" until cutting starts. A model with finished goods received the old way
+  stays off the board.
+- Age is counted from when the pieces standing in the stage arrived (first in, first out) and does not count Fridays.
+- Jackets and trousers move on their own and meet as suits in stage 7.
+
+| Method | Path                                            | Permission                                 |
+| ------ | ----------------------------------------------- | ------------------------------------------ |
+| GET    | `/production/board`, `/production/cards/:s/:i`  | `production.view`                          |
+| POST   | `/production/start`, `/hand-over`, `/cut-count` | `production.move`                          |
+| POST   | `/production/waste`                             | `production.move`                          |
+| POST   | `/production/moves/:id/undo`                    | `production.move`, or `production.reverse` |
 
 ## Assumptions
 

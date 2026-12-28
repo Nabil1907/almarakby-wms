@@ -56,6 +56,17 @@ export function formatDate(value: DateInput): string {
   );
 }
 
+/** `17/12`: day and month only, for a table with many dates of the same weeks. */
+export function formatDayMonth(value: DateInput): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'numeric',
+    timeZone: TIME_ZONE,
+  }).formatToParts(new Date(value));
+  const part = (type: string) => parts.find((p) => p.type === type)!.value;
+  return `${part('day')}/${part('month')}`;
+}
+
 export function formatDateTime(value: DateInput): string {
   return latin(
     new Intl.DateTimeFormat(locale(), {

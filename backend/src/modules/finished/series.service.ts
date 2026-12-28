@@ -20,6 +20,7 @@ import { SeriesRepository } from './series.repository';
 import { FactoryRepository } from '../structure/factory.repository';
 import { CustomerFabricOrderRepository } from '../fabric/customer-fabric-order.repository';
 import { ItemRepository } from '../catalog/item.repository';
+import { ProductionMoveRepository } from '../production/production-move.repository';
 import { UserRepository } from '../users/user.repository';
 
 /** Any of these lets a user read a series; a warehouse grant is enough for the series of its factory. */
@@ -45,6 +46,7 @@ export class SeriesService {
     private readonly fabricOrders: CustomerFabricOrderRepository,
     private readonly items: ItemRepository,
     private readonly users: UserRepository,
+    private readonly production: ProductionMoveRepository,
     private readonly ctx: RequestContext,
     private readonly access: AccessService,
     private readonly audit: AuditService,
@@ -126,6 +128,7 @@ export class SeriesService {
     if (series.isClosed)
       throw badRequest('SERIES_CLOSED', 'السري مقفول', undefined, 'This series is closed');
     return this.tx.run(async () => {
+      await this.assertStartedModelsStay(id, dto);
       await this.seriesRows.replacePlan(id, dto.plan);
       await this.audit.record({
         action: 'series.manage',
@@ -137,6 +140,42 @@ export class SeriesService {
       });
       return this.get(id);
     });
+  }
+
+  /** The plan of a model that started may change its counts, but not drop a size: its pieces are being made. */
+  private async assertStartedModelsStay(id: string, dto: SetSeriesPlanDto) {
+    // Held, so that cutting cannot start between this look and the new plan.
+    await this.production.lockSeries(id);
+    const started = await this.production.findStartedItemIds(id);
+    if (started.size === 0) return;
+    const kept = new Set(dto.plan.filter((l) => l.plannedQty > 0).map((l) => l.itemId));
+    const dropped = (await this.seriesRows.findPlanWithModel(id)).filter(
+      (l) =>
+        l.plannedQty > 0 &&
+        !kept.has(l.itemId) &&
+        !!l.item.parentItemId &&
+        started.has(l.item.parentItemId),
+    );
+    if (dropped.length === 0) return;
+    const sizes = dropped.map((l) => l.item.size).join('، ');
+    throw badRequest(
+      'MODEL_IN_PRODUCTION',
+      `الموديل ده بدأ تشغيل، فمينفعش تشيل مقاسات من خطته (${sizes})`,
+      { items: dropped.map((l) => l.itemId) },
+    );
+  }
+
+  /** PS-10: suits that can no longer be completed because pieces were ruined, and that nobody has explained yet. */
+  private async ruinedSuits(seriesId: string): Promise<Map<string, number>> {
+    const byItem = new Map<string, { cut: number; wasted: number }[]>();
+    for (const r of await this.production.findCutAndWaste(seriesId))
+      byItem.set(r.item_id, [...(byItem.get(r.item_id) ?? []), r]);
+    return new Map(
+      [...byItem].map(([itemId, parts]) => [
+        itemId,
+        Math.min(...parts.map((p) => p.cut)) - Math.min(...parts.map((p) => p.cut - p.wasted)),
+      ]),
+    );
   }
 
   private async load(id: string) {
@@ -198,13 +237,25 @@ export class SeriesService {
   async get(id: string) {
     const series = await this.load(id);
     await this.access.visible(VIEW_KEYS, series.factoryId);
-    const [rows, floor] = await Promise.all([this.reconciliation(id), this.fabricOutstanding(id)]);
+    const [rows, floor, ruined] = await Promise.all([
+      this.reconciliation(id),
+      this.fabricOutstanding(id),
+      this.ruinedSuits(id),
+    ]);
     const items = new Map(
       (await this.items.findByIdsWithCategory([...rows, ...floor].map((r) => r.itemId))).map(
         (i) => [i.id, i],
       ),
     );
-    const reconciliation = rows.map((r) => ({ ...r, item: items.get(r.itemId) }));
+    const reconciliation = rows.map((r) => {
+      const known = r.explained.find((e) => e.reason === 'PRODUCTION_WASTE')?.qty ?? 0;
+      return {
+        ...r,
+        item: items.get(r.itemId),
+        /** Offered as a PRODUCTION_WASTE variance; a person records it. */
+        suggestedWaste: Math.max(0, Math.min(r.unexplained, (ruined.get(r.itemId) ?? 0) - known)),
+      };
+    });
     return {
       ...series,
       displayNo: formatSeriesNo(series.factory.seriesPrefix, series.no),

@@ -188,6 +188,26 @@ enum ProductionPart {
   @@map("production_part")
 }
 
+/// How a production move changes the counts of a stage. See ProductionMove.
+enum ProductionMoveKind {
+  /// Into stage 1, with the planned counts.
+  START
+  /// To a later stage. More than one stage ahead skips the ones between, and says why.
+  FORWARD
+  /// To an earlier stage.
+  BACK
+  /// The actual cut count, in stage 1 only. The only signed lines.
+  ADJUST
+  /// Ruined pieces, out of a stage.
+  WASTE
+  /// Out of stage 7 into the finished goods store.
+  TO_STORE
+  /// Undoes one move.
+  REVERSAL
+
+  @@map("production_move_kind")
+}
+
 enum WorkstationKind {
   MACHINE
   TABLE
@@ -280,6 +300,8 @@ model User {
   workstationAssignmentsEnded WorkstationAssignment[]  @relation("WorkstationAssignmentClosedBy")
   supervisedStages            StageSupervisor[]        @relation("StageSupervisorUser")
   stageSupervisorsCreated     StageSupervisor[]        @relation("StageSupervisorCreatedBy")
+  productionMovesReceived     ProductionMove[]         @relation("ProductionMoveSupervisor")
+  productionMovesCreated      ProductionMove[]         @relation("ProductionMoveCreatedBy")
 
   @@map("users")
 }
@@ -732,6 +754,9 @@ model Item {
   seriesPlanLines     SeriesPlanLine[]
   priceListEntries    PriceListEntry[]
   fabricOrderLines    CustomerFabricOrderLine[]
+  productionMoves     ProductionMove[]
+  productionMoveLines ProductionMoveLine[]
+  productionBalances  ProductionBalance[]
 
   @@index([baseId])
   @@index([createdById])
@@ -1759,6 +1784,8 @@ model Series {
   documents           Document[]
   variances           SeriesVariance[]
   planLines           SeriesPlanLine[]
+  productionMoves     ProductionMove[]
+  productionBalances  ProductionBalance[]
 
   @@unique([factoryId, no])
   @@index([customerId])
@@ -1959,6 +1986,9 @@ model ProductionStage {
 
   steps       ProductionStep[]
   supervisors StageSupervisor[]
+  movesFrom   ProductionMove[]    @relation("ProductionMoveFrom")
+  movesTo     ProductionMove[]    @relation("ProductionMoveTo")
+  balances    ProductionBalance[]
 
   @@map("production_stages")
 }
@@ -2072,4 +2102,83 @@ model StageSupervisor {
   @@index([userId])
   @@index([createdById])
   @@map("stage_supervisors")
+}
+
+/// Every change of where pieces are in production. Append-only (trigger): a mistake is undone by a REVERSAL.
+/// A line adds its quantity to `toStage` and takes it from `fromStage`.
+model ProductionMove {
+  id              String             @id @default(uuid()) @db.Uuid
+  /// The order the moves really happened in, also inside one transaction.
+  seq             BigInt             @unique @default(autoincrement())
+  seriesId        String             @map("series_id") @db.Uuid
+  /// The style-colour, parent of the size SKUs on the lines.
+  itemId          String             @map("item_id") @db.Uuid
+  part            ProductionPart
+  kind            ProductionMoveKind
+  fromStageId     String?            @map("from_stage_id") @db.Uuid
+  toStageId       String?            @map("to_stage_id") @db.Uuid
+  /// Who received the pieces.
+  supervisorId    String?            @map("supervisor_id") @db.Uuid
+  note            String?
+  reversesMoveId  String?            @unique @map("reverses_move_id") @db.Uuid
+  /// One press of a button. A press that moves both parts writes one move for each.
+  clientRequestId String?            @map("client_request_id") @db.Uuid
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById     String             @map("created_by_id") @db.Uuid
+
+  series     Series               @relation(fields: [seriesId], references: [id])
+  item       Item                 @relation(fields: [itemId], references: [id])
+  fromStage  ProductionStage?     @relation("ProductionMoveFrom", fields: [fromStageId], references: [id])
+  toStage    ProductionStage?     @relation("ProductionMoveTo", fields: [toStageId], references: [id])
+  supervisor User?                @relation("ProductionMoveSupervisor", fields: [supervisorId], references: [id])
+  createdBy  User                 @relation("ProductionMoveCreatedBy", fields: [createdById], references: [id])
+  reverses   ProductionMove?      @relation("ProductionMoveReversal", fields: [reversesMoveId], references: [id])
+  reversedBy ProductionMove?      @relation("ProductionMoveReversal")
+  lines      ProductionMoveLine[]
+
+  @@unique([clientRequestId, part])
+  @@index([seriesId, itemId, part, seq])
+  @@index([itemId])
+  @@index([fromStageId])
+  @@index([toStageId])
+  @@index([supervisorId])
+  @@index([createdById])
+  @@map("production_moves")
+}
+
+/// Append-only (trigger), like its move.
+model ProductionMoveLine {
+  id     String @id @default(uuid()) @db.Uuid
+  moveId String @map("move_id") @db.Uuid
+  /// The size SKU.
+  itemId String @map("item_id") @db.Uuid
+  /// Above zero, except on an ADJUST and its reversal.
+  qty    Int
+
+  move ProductionMove @relation(fields: [moveId], references: [id])
+  item Item           @relation(fields: [itemId], references: [id])
+
+  @@unique([moveId, itemId])
+  @@index([itemId])
+  @@map("production_move_lines")
+}
+
+/// Pieces of one size and part in one stage now: the sum of the ledger, kept beside it. Never below zero (CHECK).
+model ProductionBalance {
+  id        String         @id @default(uuid()) @db.Uuid
+  seriesId  String         @map("series_id") @db.Uuid
+  itemId    String         @map("item_id") @db.Uuid
+  part      ProductionPart
+  stageId   String         @map("stage_id") @db.Uuid
+  qty       Int            @default(0)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  series Series          @relation(fields: [seriesId], references: [id])
+  item   Item            @relation(fields: [itemId], references: [id])
+  stage  ProductionStage @relation(fields: [stageId], references: [id])
+
+  @@unique([seriesId, itemId, part, stageId])
+  @@index([itemId])
+  @@index([stageId])
+  @@map("production_balances")
 }

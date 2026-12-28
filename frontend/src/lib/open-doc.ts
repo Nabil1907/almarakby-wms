@@ -34,6 +34,7 @@ const PAGES: Record<string, string> = {
   reclassification: '/fabric/unclassified?tab=papers',
   customer_return: '/customer-returns',
   scrap: '/scrap',
+  production: '/production',
 };
 
 /**

@@ -2,6 +2,21 @@
 const arDays = (n: number) =>
   n === 1 ? 'يوم' : n === 2 ? 'يومين' : n >= 3 && n <= 10 ? `${n} أيام` : `${n} يوم`;
 
+/** "سري واحد", "سريين", "6 سريهات", "12 سري" */
+const arSeries = (n: number) =>
+  n === 1 ? 'سري واحد' : n === 2 ? 'سريين' : n <= 10 ? `${n} سريهات` : `${n} سري`;
+/** "المكبس" becomes "للمكبس". */
+const arTo = (stage: string) => (stage.startsWith('ال') ? `لل${stage.slice(2)}` : `لـ${stage}`);
+
+/** What the history of a production card says about one move. */
+export interface MoveWords {
+  n: string;
+  /** A cut count that went down. */
+  less: boolean;
+  from: string;
+  to: string;
+}
+
 /** Arabic UI strings. Enum / permission labels do NOT live here: they come from the API. */
 export const ar = {
   appName: 'نظام المراكبي',
@@ -332,6 +347,7 @@ export const ar = {
       Label: 'ملصق',
       Location: 'مكان تخزين',
       PriceListEntry: 'سعر بيع',
+      ProductionMove: 'حركة تشغيل',
       ProductionStage: 'مرحلة تشغيل',
       ProductionStep: 'خطوة تشغيل',
       BrandLogo: 'شعار الشركة',
@@ -1356,7 +1372,114 @@ export const ar = {
     truncated: (n: string) => `ظاهر أول ${n} سطر بس. ضيّق الفلاتر عشان تشوف الباقي.`,
   },
   prod: {
-    nav: { machines: 'المكن والصنايعية' },
+    nav: { board: 'مراحل التشغيل', machines: 'المكن والصنايعية' },
+    comma: '، ',
+    and: ' و',
+    pcs: {
+      JACKET: (n: number) => `${n} جاكت`,
+      TROUSERS: (n: number) => `${n} بنطلون`,
+      SUIT: (n: number) => `${n} بدلة`,
+    },
+    board: {
+      title: 'مراحل التشغيل',
+      sub: (n: number) =>
+        n === 0
+          ? 'مفيش سريهات تحت التشغيل دلوقتي'
+          : `${arSeries(n)} تحت التشغيل. اسحب الكارت للمرحلة اللي بعدها، أو دوس «سلّم».`,
+      search: 'امسح أو اكتب رقم السري',
+      late: (n: number) => `المتأخر (${n})`,
+      none: 'مافيش قطع هنا',
+      notStarted: 'لسه مابدأش',
+      start: 'ابدأ القص',
+      started: (no: string) => `السري ${no} بدأ قص`,
+      handTo: (stage: string) => `سلّم ${arTo(stage)}`,
+      waiting: (pieces: string) => `مستني ${pieces}`,
+      lateBy: (n: number) => `متأخر ${arDays(n)}`,
+      since: (n: number) => (n === 0 ? 'من النهارده' : `من ${arDays(n)}`),
+      more: (no: string) => `اختيارات تانية للسري ${no}`,
+      sendBack: 'رجّع أو انقل لمرحلة تانية',
+      skipTo: 'انقل لمرحلة تانية',
+    },
+    move: {
+      handTo: (stage: string) => `سلّم ${arTo(stage)}`,
+      backTo: (stage: string) => `رجّع ${arTo(stage)}`,
+      have: (pieces: string, stage: string) => `معاك ${pieces} في ${stage}`,
+      where: 'هتروح فين؟',
+      which: 'إيه اللي هيتحرك؟',
+      howMany: 'كام من كل مقاس؟',
+      of: (n: number) => `من ${n}`,
+      receiver: 'المشرف اللي هيستلم',
+      noReceiver: (stage: string) => `مفيش مشرف متسجل على ${stage} في المصنع ده.`,
+      linkOne: 'سجّل مشرف',
+      askToLink: 'اطلب من مدير المخازن يسجّل واحد.',
+      note: 'ملاحظات',
+      notePh: 'لو فيه حاجة',
+      why: 'السبب',
+      whyPh: 'لازم تكتب السبب',
+      isBack: 'ده رجوع لمرحلة قبلها، مش تسليم للي بعدها.',
+      isSkip: (stages: string) => `كده هتعدّي من غير ${stages}.`,
+      left: (pieces: string, stage: string) => `هيفضل ${pieces} في ${stage}`,
+      nothingLeft: (stage: string) => `مش هيفضل حاجة في ${stage}`,
+      confirm: (pieces: string) => `سلّم ${pieces}`,
+      confirmBack: (pieces: string) => `رجّع ${pieces}`,
+      done: (pieces: string, stage: string) => `${pieces} راحوا ${arTo(stage)}`,
+    },
+    count: {
+      title: 'العدد الفعلي',
+      sub: (part: string) => `اللي اتقص فعلاً من ${part}`,
+      howMany: 'اتقص كام من كل مقاس؟',
+      planned: (n: number) => `الخطة ${n}`,
+      versus: (n: number) =>
+        n === 0 ? 'زي الخطة بالظبط' : n > 0 ? `أكتر من الخطة بـ ${n}` : `أقل من الخطة بـ ${-n}`,
+      confirm: (pieces: string) => `احفظ ${pieces}`,
+    },
+    waste: {
+      title: 'قطع تلفت',
+      sub: (stage: string) => `القطع هتخرج من ${stage} ومش هترجع للتشغيل`,
+      howMany: 'تلف كام من كل مقاس؟',
+      why: 'السبب',
+      whyPh: 'تلفت إزاي؟',
+      confirm: (pieces: string) => `سجّل تلف ${pieces}`,
+      done: (pieces: string) => `اتسجّل تلف ${pieces}`,
+      suggest: (n: number) => `${n} بدلة مش هتكمل بسبب التالف`,
+    },
+    undo: {
+      title: 'تراجع عن آخر حركة',
+      short: 'تراجع',
+      why: 'السبب',
+      whyPh: 'إيه اللي كان غلط؟',
+      confirm: 'تراجع عن الحركة',
+      done: 'الحركة اتلغت',
+      cannot:
+        'مينفعش تتراجع عن الحركة دي. اللي سجّلها بيتراجع عنها في نفس اليوم، وبعد كده مدير المخازن بس، ولو القطع اتحركت بعدها تراجع عن الأحدث الأول.',
+    },
+    moves: {
+      START: (m: MoveWords) => `بدأ قص ${m.n}`,
+      FORWARD: (m: MoveWords) => `سلّم ${m.n} من ${m.from} ${arTo(m.to)}`,
+      BACK: (m: MoveWords) => `رجّع ${m.n} من ${m.from} ${arTo(m.to)}`,
+      ADJUST: (m: MoveWords) => `العدد الفعلي ${m.less ? 'أقل' : 'أكتر'} بـ ${m.n}`,
+      WASTE: (m: MoveWords) => `تلف ${m.n} في ${m.from}`,
+      TO_STORE: (m: MoveWords) => `${m.n} دخلوا المخزن`,
+      REVERSAL: (m: MoveWords) => `إلغاء حركة ${m.n}`,
+    },
+    card: {
+      title: 'كارت التشغيل',
+      own: 'شغل المصنع',
+      size: 'مقاس',
+      cut: (pieces: string) => `اتقص ${pieces}`,
+      stage: 'المرحلة',
+      part: 'الصنف',
+      count: 'العدد',
+      received: 'استلم',
+      delivered: 'سلّم',
+      supervisor: 'المشرف',
+      notes: 'ملاحظات',
+      partial: 'جزء',
+      returned: 'رجع جزء',
+      history: 'كل الحركات بالترتيب',
+      undone: 'اتلغت',
+      to: (name: string) => `استلم: ${name}`,
+    },
     part: { JACKET: 'جاكت', TROUSERS: 'بنطلون' },
     kind: { MACHINE: 'مكنة', TABLE: 'ترابيزة', IRON: 'مكواة' },
     groups: {

@@ -13,6 +13,7 @@ export function SideDrawer({
   title,
   subtitle,
   chip,
+  lead,
   wide,
   footer,
   children,
@@ -22,6 +23,8 @@ export function SideDrawer({
   title: ReactNode;
   subtitle?: ReactNode;
   chip?: ReactNode;
+  /** Before the title: the colour of what is open. */
+  lead?: ReactNode;
   wide?: boolean;
   footer?: ReactNode;
   children: ReactNode;
@@ -42,14 +45,26 @@ export function SideDrawer({
   return createPortal(
     <>
       <div className="ds-dscrim" onClick={onClose} />
-      <aside className={`ds-drawer${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={String(title)}>
+      <aside
+        className={`ds-drawer${wide ? ' wide' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={String(title)}
+      >
         <div className="ds-dh">
-          <div>
+          {lead}
+          <div className="ds-dt">
             <h2>{title}</h2>
             {chip && <div style={{ marginTop: 6 }}>{chip}</div>}
             {subtitle && <p>{subtitle}</p>}
           </div>
-          <button ref={closeRef} type="button" className="ds-x" onClick={onClose} aria-label={S.common.close}>
+          <button
+            ref={closeRef}
+            type="button"
+            className="ds-x"
+            onClick={onClose}
+            aria-label={S.common.close}
+          >
             <IconX size={18} />
           </button>
         </div>

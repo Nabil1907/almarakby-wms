@@ -74,6 +74,23 @@ export const MESSAGES_EN: Record<string, string> = {
     "An active craftsman already has this name. Add the father's name or the surname",
   NOT_A_SUPERVISOR:
     'This user may not hand over work in this factory. Give them the Production Supervisor role first',
+  ALREADY_STARTED: 'Cutting of this model has already started',
+  NOT_TO_START:
+    'This model is not in the plan of the series, or finished goods were already received from it',
+  SAME_STAGE: 'The work is already in this stage',
+  NOTE_REQUIRED: 'Say why in the note',
+  NOT_IN_CUTTING: 'The actual count can be changed only while pieces are still in cutting',
+  NOTHING_LEFT_IN_CUTTING:
+    'That would leave no pieces in cutting. If cutting never began, undo the start',
+  ALREADY_UNDONE: 'This move has already been undone',
+  CANNOT_UNDO_UNDO: 'This is itself an undo. Record the move again if you need it',
+  UNDO_FROM_RECEIPT: 'These pieces are in the store. Undo it from the finished goods receipt',
+  MOVED_ON: 'The pieces have moved since then. Undo the latest move first',
+  REQUEST_REUSED: 'Something went wrong while sending. Refresh the page and try again',
+  QUANTITY_CHANGED: 'The count has changed. Check what is there now and try again',
+  NOT_STAGE_SUPERVISOR: 'The receiver is not a supervisor of this stage',
+  SIZE_NOT_IN_MODEL: 'One of the sizes does not belong to this model',
+  MODEL_IN_PRODUCTION: 'This model is in production, so its sizes cannot be taken out of the plan',
   NAME_AR_REQUIRED: 'The Arabic name is required and must contain Arabic letters',
   NAME_EN_REQUIRED: 'The English name is required',
   VALIDATION: 'Invalid data',
