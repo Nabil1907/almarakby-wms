@@ -358,6 +358,15 @@ describe('production board and moves (e2e)', () => {
     });
   });
 
+  it('text with a null character is a 400 in a body, a list and a query, not a server error', async () => {
+    const { m, s } = await started();
+    const bad = await w.move(s.id, m, 'JACKET', 1, 2, { '48': 1 }, { note: 'أ\0' }).expect(400);
+    expect(bad.body.code).toBe('INVALID_CHARACTER');
+    await w.post('/start', { seriesId: s.id, itemId: m.id, lines: [{ x: '\0' }] }).expect(400);
+    const q = await http(app).get('/reports/craftsmen-output?q=%00').set(w.owner.auth);
+    expect([q.status, q.body.code]).toEqual([400, 'INVALID_CHARACTER']);
+  });
+
   describe('PS-10 waste', () => {
     it('takes pieces out with a reason, tells the owner, and suggests a variance on the series', async () => {
       const { m, s } = await started();

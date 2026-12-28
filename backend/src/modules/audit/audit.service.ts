@@ -33,11 +33,10 @@ export class AuditService {
 
   /**
    * Writes one audit row inside the caller's transaction, so the row and the change
-   * commit or fail together. Takes an advisory lock to keep the hash chain linear.
+   * commit or fail together. It is written last, just before the commit: the lock that keeps
+   * the hash chain linear is shared by the whole system.
    */
   async record(entry: AuditEntry): Promise<void> {
-    const prevHash = await this.log.lockChainAndGetLastHash();
-
     const diff =
       entry.before !== undefined && entry.after !== undefined
         ? keepNamePairs(
@@ -47,9 +46,8 @@ export class AuditService {
           )
         : { before: redact(entry.before ?? null), after: redact(entry.after ?? null) };
 
-    const occurredAt = new Date();
-    const row: HashedAuditRow = {
-      occurredAt: occurredAt.toISOString(),
+    // `redact` copied the values, so what the caller changes later does not matter.
+    const what: Omit<HashedAuditRow, 'occurredAt' | 'prevHash'> = {
       userId: entry.actorUserId ?? this.ctx.userId ?? null,
       viaDelegation: this.ctx.viaDelegation,
       action: entry.action,
@@ -63,9 +61,13 @@ export class AuditService {
       ip: this.ctx.ip ?? null,
       userAgent: this.ctx.userAgent ?? null,
       requestId: this.ctx.requestId ?? null,
-      prevHash,
     };
-    await this.log.append(row, occurredAt, computeAuditHash(row));
+    await this.tx.beforeCommit(async () => {
+      const prevHash = await this.log.lockChainAndGetLastHash();
+      const occurredAt = new Date();
+      const row = { ...what, occurredAt: occurredAt.toISOString(), prevHash };
+      await this.log.append(row, occurredAt, computeAuditHash(row));
+    });
   }
 
   /** For events with no business transaction (a denied request, a failed login). */

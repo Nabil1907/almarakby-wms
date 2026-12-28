@@ -65,6 +65,34 @@ describe('transactions (e2e)', () => {
     expect(numbers).toEqual(numbers.map((_, i) => numbers[0] + i));
   });
 
+  it('an audit entry holds nobody up: two changes that need each other’s rows after it do not lock', async () => {
+    const [tx, audit] = [app.get(TransactionManager), app.get(AuditService)];
+    const key = 990_001;
+    const entityId = randomUUID();
+    const entry = (n: number) =>
+      audit.record({ action: 'test.order', entityType: 'T', entityId, after: { n } });
+    const lock = () => tx.client.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(${key})`);
+    const pause = () => new Promise((r) => setTimeout(r, 150));
+    await Promise.all([
+      tx.run(async () => {
+        await lock();
+        await pause();
+        await entry(1);
+      }),
+      tx.run(async () => {
+        const after = { n: 2 };
+        await audit.record({ action: 'test.order', entityType: 'T', entityId, after });
+        after.n = 99; // Changed after it was recorded.
+        await entry(3);
+        await lock();
+      }),
+    ]);
+    const rows = await raw.auditLog.findMany({ where: { entityId }, orderBy: { id: 'asc' } });
+    // Each in the order it was recorded, as it was then.
+    expect(rows.map((r) => (r.after as { n: number }).n)).toEqual([1, 2, 3]);
+    expect((await audit.verifyFull()).ok).toBe(true);
+  });
+
   it('a posting that fails at its last step leaves no movement, stock, audit entry or used number', async () => {
     const id = await draft();
     const state = async () => ({
