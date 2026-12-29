@@ -141,13 +141,14 @@ export class ReceiptRepository extends BaseRepository {
   }
 
   /** Another receipt of the same supplier or customer with this invoice number, reversed ones aside. */
-  findSameInvoice(doc: Document) {
+  async findSameInvoice(doc: Document) {
+    if (!doc.supplierInvoiceNo?.trim()) return null;
     return this.db.document.findFirst({
       where: {
         id: { not: doc.id },
         type: 'RECEIPT',
         status: { not: 'REVERSED' },
-        supplierInvoiceNo: { equals: doc.supplierInvoiceNo ?? undefined, mode: 'insensitive' },
+        supplierInvoiceNo: { equals: doc.supplierInvoiceNo, mode: 'insensitive' },
         ...(doc.supplierId ? { supplierId: doc.supplierId } : { customerId: doc.customerId }),
       },
     });

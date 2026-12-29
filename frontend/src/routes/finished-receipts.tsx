@@ -228,8 +228,11 @@ function NewFinishedReceipt({ onClose }: { onClose: () => void }) {
   const [tried, setTried] = useState(false);
   const { data: seriesList } = useSeriesList({ factoryId, status: 'open' });
 
-  const factory = (tree?.factories ?? []).find((f) => f.id === factoryId);
-  const warehouses = (factory?.warehouses ?? []).filter((w) => w.kind === 'FINISHED');
+  const finishedStores = (id: string) =>
+    ((tree?.factories ?? []).find((f) => f.id === id)?.warehouses ?? []).filter(
+      (w) => w.kind === 'FINISHED',
+    );
+  const warehouses = finishedStores(factoryId);
   const styleColors = useMemo(() => (items?.items ?? []).filter((i) => !i.parentItemId), [items]);
   const sizes = useMemo(
     () => (items?.items ?? []).filter((i) => i.parentItemId === styleColorId),
@@ -294,8 +297,11 @@ function NewFinishedReceipt({ onClose }: { onClose: () => void }) {
             className="ds-input"
             value={factoryId}
             onChange={(e) => {
-              setFactoryId(e.target.value);
-              setWarehouseId('');
+              const id = e.target.value;
+              const stores = finishedStores(id);
+              setFactoryId(id);
+              // The only finished-goods store of the factory needs no second click.
+              setWarehouseId(stores.length === 1 ? stores[0].id : '');
               setSeriesId('');
             }}
           >

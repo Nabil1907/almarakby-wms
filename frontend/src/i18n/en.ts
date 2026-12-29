@@ -136,8 +136,7 @@ export const en: Dict = {
   },
   login: {
     title: 'Sign in',
-    heroTitle: 'Warehouse Management System',
-    heroSubtitle: 'Track fabric, rolls, and balances across both factories, in real time.',
+    heroTitle: 'Factory Management System',
     username: 'Username',
     password: 'Password',
     submit: 'Sign in',
@@ -169,7 +168,7 @@ export const en: Dict = {
     signOut: 'Sign out',
   },
   home: {
-    title: 'Welcome to the Almarakby warehouse system',
+    title: 'Welcome to the Almarakby factory system',
     subtitle: 'The operational screens are under construction.',
     quick: 'Quick actions',
     newReceipt: 'New receipt',
@@ -395,7 +394,7 @@ export const en: Dict = {
     result_: { SUCCESS: 'Success', DENIED: 'Denied', FAILED: 'Failed' },
   },
   ds: {
-    brand: 'Almarakby Warehouses',
+    brand: 'Almarakby Factories',
     allFactories: 'All factories',
     adminSub: 'Administration',
     exit: 'Sign out',
@@ -454,6 +453,8 @@ export const en: Dict = {
     notifications: 'Notifications',
     noNotifications: 'No notifications',
     taskDone: 'Done',
+    unread: 'Unread',
+    unreadCount: (n: string) => `${n} unread`,
     markAllRead: 'Mark all as read',
     rc: {
       reverse: 'Reverse the document',
@@ -905,6 +906,9 @@ export const en: Dict = {
       none: 'No results',
       addNew: '+ Add new',
       pickWarehouse: 'Choose the warehouse',
+      pickFactory: 'Choose the factory',
+      factoryFirst: 'Choose the factory first',
+      factoryOf: (label: string) => `Factory · ${label}`,
     },
     opItems: {
       subtitle: 'Search by name or code',

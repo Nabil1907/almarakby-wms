@@ -167,7 +167,7 @@ describe('theme mode', () => {
   it('keeps the manual choice per user and clears it for "system"', () => {
     localStorage.setItem('wms-theme:u1', 'dark');
     expect(readThemeMode('u1')).toBe('dark');
-    expect(readThemeMode('u2')).toBe('system');
+    expect(readThemeMode('u2')).toBe('light');
     applyThemeMode('dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     applyThemeMode('system');

@@ -9,8 +9,7 @@ import { SideDrawer } from '../components/side-drawer';
 import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
 import { formatNumber } from '../lib/format';
-import { useTree } from '../lib/master-data';
-import { useName } from '../lib/name';
+import { useStoreFilters } from '../lib/warehouses';
 import { notifyOk } from '../lib/notify';
 import { usePermission } from '../lib/permissions';
 import {
@@ -31,8 +30,6 @@ const TYPES = Object.keys(MOVE_TONE);
 /** سجل الحركة: the ledger, green for in and red for out; a row opens its document summary. */
 export function MovesRoute() {
   const f = useUrlFilters();
-  const name = useName();
-  const { data: tree } = useTree('true');
   const canExport = usePermission('export.excel');
   const [doc, setDoc] = useState<DocRef | null>(null);
   const page = Number(f.get('page') || 1);
@@ -45,10 +42,7 @@ export function MovesRoute() {
   };
   const { data, isLoading, error } = useMoves(params);
   const docId = f.get('doc');
-  const factories = tree?.factories ?? [];
-  const warehouses = factories
-    .filter((x) => !f.get('factoryId') || x.id === f.get('factoryId'))
-    .flatMap((x) => x.warehouses);
+  const storeFilters = useStoreFilters(f.get);
   const cols = useMoveCols();
   const total = data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE));
@@ -69,18 +63,7 @@ export function MovesRoute() {
         searchPlaceholder={t().searchMoves}
         onExport={canExport ? () => void exportXlsx() : undefined}
         filters={[
-          {
-            key: 'factoryId',
-            label: t().factory,
-            allLabel: t().allFactories,
-            options: factories.map((x) => ({ value: x.id, label: name(x) })),
-          },
-          {
-            key: 'warehouseId',
-            label: t().warehouse,
-            allLabel: t().allWarehouses,
-            options: warehouses.map((w) => ({ value: w.id, label: name(w) })),
-          },
+          ...storeFilters,
           {
             key: 'type',
             label: t().cols.type,

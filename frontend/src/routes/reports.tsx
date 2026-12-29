@@ -7,7 +7,7 @@ import { S } from '../i18n';
 import { formatDate, formatMoney, formatNumber, formatQty } from '../lib/format';
 import { useLang } from '../lib/lang';
 import { useTree } from '../lib/master-data';
-import { useName } from '../lib/name';
+import { useStoreFilters } from '../lib/warehouses';
 import { usePermission } from '../lib/permissions';
 import {
   reportQuery,
@@ -25,7 +25,6 @@ const DAYS = ['30', '60', '90', '180', '365'];
 export function ReportsRoute() {
   const f = useUrlFilters();
   const lang = useLang();
-  const name = useName();
   const t = S.rep;
   const canExport = usePermission('export.excel');
   const { data: list, error: listError } = useReportList();
@@ -36,6 +35,7 @@ export function ReportsRoute() {
   const warehouses = factories
     .filter((x) => !f.get('factoryId') || x.id === f.get('factoryId'))
     .flatMap((x) => x.warehouses);
+  const storeFilters = useStoreFilters(f.get);
   // A filter left over from another report is not sent, and not shown either.
   const params: Record<string, string> = {
     factoryId: has('factory') ? f.get('factoryId') : '',
@@ -79,28 +79,9 @@ export function ReportsRoute() {
         }
       : undefined;
 
-  const filters: FilterDef[] = [
-    ...(has('factory')
-      ? [
-          {
-            key: 'factoryId',
-            label: S.stk.factory,
-            allLabel: S.stk.allFactories,
-            options: factories.map((x) => ({ value: x.id, label: name(x) })),
-          },
-        ]
-      : []),
-    ...(has('warehouse')
-      ? [
-          {
-            key: 'warehouseId',
-            label: S.stk.warehouse,
-            allLabel: S.stk.allWarehouses,
-            options: warehouses.map((w) => ({ value: w.id, label: name(w) })),
-          },
-        ]
-      : []),
-  ];
+  const filters: FilterDef[] = storeFilters.filter((x) =>
+    has(x.key === 'factoryId' ? 'factory' : 'warehouse'),
+  );
   /** What was chosen, for the printed page, where the filters themselves are not shown. */
   const chosen = [
     ...filters.map((x) => x.options.find((o) => o.value === params[x.key])?.label),

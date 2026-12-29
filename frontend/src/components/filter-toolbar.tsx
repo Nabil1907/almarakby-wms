@@ -9,18 +9,24 @@ export interface FilterDef {
   options: { value: string; label: string }[];
   /** Label of the "no filter" option (default: الكل) */
   allLabel?: string;
+  /** Other filters that go when this one changes. */
+  clears?: string[];
+  disabled?: boolean;
+  /** Shown when the URL has none, e.g. the factory of the store in it. */
+  implied?: string;
 }
 
 /** Filters live in the URL query, so a filtered page can be shared. */
 export function useUrlFilters() {
   const [params, setParams] = useSearchParams();
   const get = (key: string) => params.get(key) ?? '';
-  const set = (key: string, value: string) =>
+  const set = (key: string, value: string, clears: string[] = []) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
         if (value) next.set(key, value);
         else next.delete(key);
+        clears.forEach((k) => next.delete(k));
         return next;
       },
       { replace: true },
@@ -61,7 +67,12 @@ export function FilterToolbar({
       {filters.map((f) => (
         <label key={f.key} className="ds-fsel">
           <span>{f.label}</span>
-          <select className="ds-input" value={get(f.key)} onChange={(e) => set(f.key, e.target.value)}>
+          <select
+            className="ds-input"
+            value={get(f.key) || (f.implied ?? '')}
+            disabled={f.disabled}
+            onChange={(e) => set(f.key, e.target.value, f.clears)}
+          >
             <option value="">{f.allLabel ?? S.ds.all}</option>
             {f.options.map((o) => (
               <option key={o.value} value={o.value}>

@@ -179,7 +179,7 @@ export function ReceiptFormRoute() {
   // Checked before anything is saved, so that a missing number does not leave a draft behind.
   const missing = [
     !partyId && (isCustomerMaterial ? m().customer : m().supplier),
-    !invoiceNo.trim() && invoiceLabel,
+    isCustomerMaterial && !invoiceNo.trim() && invoiceLabel,
   ].filter((x): x is string => !!x);
   const [tried, setTried] = useState(false);
   const saveAndSubmit = async () => {
@@ -224,11 +224,14 @@ export function ReceiptFormRoute() {
                   setOrderId('');
                 }}
               />
-              <Field label={invoiceLabel} required>
+              <Field
+                label={isCustomerMaterial ? invoiceLabel : `${invoiceLabel} (${S.fab.m.optional})`}
+                required={isCustomerMaterial}
+              >
                 <input
                   className="ds-input"
                   dir="ltr"
-                  required
+                  required={isCustomerMaterial}
                   value={invoiceNo}
                   onChange={(e) => setInvoiceNo(e.target.value)}
                 />

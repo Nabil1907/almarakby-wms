@@ -9,8 +9,9 @@ import { useRollScan } from '../components/roll-scan';
 import { S } from '../i18n';
 import { api } from '../lib/api';
 import { formatNumber, formatQty } from '../lib/format';
-import { qs, useTree, usePaged, type ItemRow, type Party } from '../lib/master-data';
+import { qs, usePaged, type ItemRow, type Party } from '../lib/master-data';
 import { useItemName, useName } from '../lib/name';
+import { useStoreFilters } from '../lib/warehouses';
 import { itemKind, useRefName, useRolls, type RollRow } from '../lib/stock';
 
 const t = () => S.stk;
@@ -24,7 +25,6 @@ export function RollsRoute() {
   const refName = useRefName();
   const itemName = useItemName();
   const { openRoll } = useRollScan();
-  const { data: tree } = useTree('true');
   const { data: items } = useQuery({
     queryKey: ['md', 'items-filter'],
     queryFn: () => api<{ items: ItemRow[] }>(`/items${qs({ pageSize: 200 })}`),
@@ -34,6 +34,7 @@ export function RollsRoute() {
   const { data, isLoading, error } = useRolls({
     q: f.get('q'),
     itemId: f.get('itemId'),
+    factoryId: f.get('factoryId'),
     warehouseId: f.get('warehouseId'),
     status: f.get('status'),
     remnant: f.get('remnant'),
@@ -41,7 +42,7 @@ export function RollsRoute() {
     owner: f.get('owner'),
     page,
   });
-  const warehouses = (tree?.factories ?? []).flatMap((x) => x.warehouses);
+  const storeFilters = useStoreFilters(f.get);
   const cols: Col<RollRow>[] = [
     {
       id: 'code',
@@ -114,12 +115,7 @@ export function RollsRoute() {
       <FilterToolbar
         searchPlaceholder={t().searchRolls}
         filters={[
-          {
-            key: 'warehouseId',
-            label: t().warehouse,
-            allLabel: t().allWarehouses,
-            options: warehouses.map((w) => ({ value: w.id, label: name(w) })),
-          },
+          ...storeFilters,
           {
             key: 'itemId',
             label: t().cols.item,

@@ -2,7 +2,6 @@ import type { FormEventHandler, ReactNode } from 'react';
 import { S } from '../i18n';
 import { WithName } from '../routes/home-name';
 import { BrandLogo } from './brand-logo';
-import { LangSwitch } from './lang-switch';
 
 /** The card of the pages outside the app's own shell (login, change password): the brand beside one form. */
 export function AuthShell({
@@ -23,19 +22,15 @@ export function AuthShell({
         <aside className="ds-lbrand">
           <div className="ds-lbrand-top">
             <BrandLogo width={150} on="dark-bg" />
-            <h2 style={{ margin: '26px 0 8px', fontSize: '1.3rem', color: 'var(--side-strong)' }}>
+            <h2 style={{ margin: '26px 0 0', fontSize: '1.3rem', color: 'var(--side-strong)' }}>
               {S.login.heroTitle}
             </h2>
-            <p style={{ margin: 0, lineHeight: 1.7 }}>{S.login.heroSubtitle}</p>
           </div>
           <div className="ds-lbrand-foot">
             <WithName>{S.ds.brand}</WithName>
           </div>
         </aside>
         <form className="ds-lform" onSubmit={onSubmit}>
-          <div style={{ display: 'flex' }}>
-            <LangSwitch />
-          </div>
           <h1>{title}</h1>
           <p className="ds-muted">
             <WithName>{S.ds.brand}</WithName>

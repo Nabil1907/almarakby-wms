@@ -15,9 +15,9 @@ import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
 import { formatDateTime, formatQty } from '../lib/format';
 import { useOpenDoc } from '../lib/open-doc';
-import { useTree } from '../lib/master-data';
 import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName, type Named } from '../lib/name';
+import { useStoreFilters } from '../lib/warehouses';
 import { notifyError, notifyOk } from '../lib/notify';
 import { usePermission } from '../lib/permissions';
 import { fetchBlob, itemKind, openBlob } from '../lib/stock';
@@ -53,8 +53,6 @@ function Place({ at, of }: { at?: Named | null; of?: Named | null }) {
 export function TransfersRoute() {
   const f = useUrlFilters();
   const navigate = useNavigate();
-  const name = useName();
-  const { data: tree } = useTree('true');
   const [open, setOpen] = useOpenDoc();
   const { data, isLoading, error } = useTransfers({
     factoryId: f.get('factoryId'),
@@ -62,9 +60,7 @@ export function TransfersRoute() {
     status: f.get('status'),
   });
   const rows = data ?? [];
-  const warehouses = (tree?.factories ?? []).flatMap((x) =>
-    x.warehouses.map((w) => ({ value: w.id, label: `${name(x)} · ${name(w)}` })),
-  );
+  const storeFilters = useStoreFilters(f.get);
 
   const cols: Col<TransferRow>[] = [
     {
@@ -112,17 +108,7 @@ export function TransfersRoute() {
           </Can>
         }
       />
-      <FilterToolbar
-        searchKey={null}
-        filters={[
-          {
-            key: 'warehouseId',
-            label: m().warehouse,
-            allLabel: m().allWarehouses,
-            options: warehouses,
-          },
-        ]}
-      />
+      <FilterToolbar searchKey={null} filters={[...storeFilters]} />
       <DataTable
         columns={cols}
         rows={rows}

@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { S } from '../i18n';
 import { api } from '../lib/api';
 import { qs, useTree, type ItemRow, type Paged, type Party } from '../lib/master-data';
 import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName } from '../lib/name';
 import { usePermission, useScopes } from '../lib/permissions';
+import { useStoreName, type Store } from '../lib/warehouses';
 import { ItemCell } from './item-cell';
 
 const t = S.md.pickers;
@@ -129,6 +130,94 @@ export function ItemPicker({
   );
 }
 
+const LAST_FACTORY = 'wms.lastFactory';
+const readLastFactory = () => {
+  try {
+    return localStorage.getItem(LAST_FACTORY) ?? '';
+  } catch {
+    return '';
+  }
+};
+const saveLastFactory = (id: string) => {
+  try {
+    localStorage.setItem(LAST_FACTORY, id);
+  } catch {
+    /* no storage */
+  }
+};
+
+/**
+ * A warehouse in two steps: the factory, then the kind of store in it. Someone who reaches one factory only is not
+ * asked for it, and the factory used last is there already.
+ */
+function StoreSteps({
+  stores,
+  factories,
+  value,
+  onChange,
+  label,
+  placeholder = t.pickWarehouse,
+}: {
+  stores: Store[];
+  factories: { id: string; nameAr: string; nameEn?: string | null }[];
+  value: string;
+  onChange: (id: string) => void;
+  label?: string;
+  placeholder?: string;
+}) {
+  const name = useName();
+  const kindName = useStoreName();
+  const [picked, setPicked] = useState(readLastFactory);
+  const reach = factories.filter((f) => stores.some((s) => s.factoryId === f.id));
+  const factoryId =
+    stores.find((s) => s.id === value)?.factoryId ??
+    (reach.length === 1 ? reach[0].id : reach.some((f) => f.id === picked) ? picked : '');
+  const here = stores.filter((s) => s.factoryId === factoryId);
+  const pickFactory = (id: string) => {
+    setPicked(id);
+    if (id) saveLastFactory(id);
+    const next = stores.filter((s) => s.factoryId === id);
+    // The only store that fits needs no second click.
+    onChange(next.length === 1 ? next[0].id : '');
+  };
+  return (
+    <div className="ds-lbl">
+      {label && <span>{label}</span>}
+      <div className="ds-storesteps">
+        {reach.length > 1 && (
+          <select
+            className="ds-input"
+            aria-label={t.factoryOf(label ?? S.md.warehouse)}
+            value={factoryId}
+            onChange={(e) => pickFactory(e.target.value)}
+          >
+            <option value="">{t.pickFactory}</option>
+            {reach.map((f) => (
+              <option key={f.id} value={f.id}>
+                {name(f)}
+              </option>
+            ))}
+          </select>
+        )}
+        <select
+          className="ds-input"
+          aria-label={label ?? placeholder}
+          value={value}
+          disabled={!factoryId}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">{factoryId ? placeholder : t.factoryFirst}</option>
+          {here.map((s) => (
+            <option key={s.id} value={s.id}>
+              {kindName(s, here)}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
 /** Warehouses from /structure/tree, so only what the user's scopes reach; optionally one kind. */
 export function WarehousePicker({
   value,
@@ -136,7 +225,7 @@ export function WarehousePicker({
   kind,
   factoryId,
   label,
-  placeholder = t.pickWarehouse,
+  placeholder,
 }: {
   value: string;
   onChange: (id: string) => void;
@@ -147,32 +236,20 @@ export function WarehousePicker({
   placeholder?: string;
 }) {
   const { data } = useTree('true');
-  const name = useName();
   const kinds = kind ? ([] as string[]).concat(kind) : null;
-  const options = useMemo(
-    () =>
-      (data?.factories ?? []).flatMap((f) =>
-        f.warehouses
-          .filter(
-            (w) => (!kinds || kinds.includes(w.kind)) && (!factoryId || w.factoryId === factoryId),
-          )
-          .map((w) => ({ id: w.id, label: `${name(w)} · ${name(f)}` })),
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, kinds?.join(), factoryId, name],
-  );
+  const factories = data?.factories ?? [];
+  const stores = factories
+    .flatMap((f) => f.warehouses)
+    .filter((w) => (!kinds || kinds.includes(w.kind)) && (!factoryId || w.factoryId === factoryId));
   return (
-    <label className="ds-lbl">
-      {label && <span>{label}</span>}
-      <select className="ds-input" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{placeholder}</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <StoreSteps
+      stores={stores}
+      factories={factories}
+      value={value}
+      onChange={onChange}
+      label={label}
+      placeholder={placeholder}
+    />
   );
 }
 
@@ -189,20 +266,14 @@ export function DestinationPicker({
   except?: string;
 }) {
   const { data } = useScopes();
-  const name = useName();
-  const factoryName = (id: string) => name(data?.factories.find((f) => f.id === id));
   return (
-    <label className="ds-lbl">
-      <span>{label}</span>
-      <select className="ds-input" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{t.pickWarehouse}</option>
-        {(data?.warehouses ?? [])
-          .filter((w) => w.id !== except)
-          .map((w) => (
-            <option key={w.id} value={w.id}>{`${name(w)} · ${factoryName(w.factoryId)}`}</option>
-          ))}
-      </select>
-    </label>
+    <StoreSteps
+      stores={(data?.warehouses ?? []).filter((w) => w.id !== except)}
+      factories={data?.factories ?? []}
+      value={value}
+      onChange={onChange}
+      label={label}
+    />
   );
 }
 

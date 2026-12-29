@@ -81,3 +81,14 @@ export function formatEgp(value: number | string): string {
   const n = formatNumber(value, { maximumFractionDigits: 0 });
   return getLang() === 'en' ? `EGP ${n}` : `${n} ج`;
 }
+
+/** "5 minutes ago"; from the second day on the date itself says more. */
+export function formatAgo(value: DateInput, now = Date.now()): string {
+  const minutes = Math.round((now - new Date(value).getTime()) / 60_000);
+  if (minutes >= 24 * 60) return formatDateTime(value);
+  const ago = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' });
+  if (minutes < 1) return latin(ago.format(0, 'second'));
+  return latin(
+    minutes < 60 ? ago.format(-minutes, 'minute') : ago.format(-Math.round(minutes / 60), 'hour'),
+  );
+}

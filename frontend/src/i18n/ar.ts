@@ -29,7 +29,7 @@ export const ar = {
     listSep: '،',
   },
   /** The browser tab inside the system; the public page has its own (`publicHome.pageTitle`). */
-  systemTitle: 'نظام مخازن المراكبي',
+  systemTitle: 'نظام مصانع المراكبي',
   publicHome: {
     pageTitle: 'المراكبي | بدل رجالية',
     skip: 'انتقل إلى المحتوى',
@@ -145,8 +145,7 @@ export const ar = {
   },
   login: {
     title: 'تسجيل الدخول',
-    heroTitle: 'نظام إدارة المخازن',
-    heroSubtitle: 'تتبّع الأقمشة والأتواب والأرصدة في المصنعين، لحظة بلحظة.',
+    heroTitle: 'نظام إدارة المصنع',
     username: 'اسم المستخدم',
     password: 'كلمة المرور',
     submit: 'دخول',
@@ -178,7 +177,7 @@ export const ar = {
     signOut: 'خروج',
   },
   home: {
-    title: 'مرحبًا بك في نظام مخازن المراكبي',
+    title: 'مرحبًا بك في نظام مصانع المراكبي',
     subtitle: 'الشاشات التشغيلية قيد الإنشاء.',
     quick: 'إجراءات سريعة',
     newReceipt: 'استلام جديد',
@@ -403,7 +402,7 @@ export const ar = {
     result_: { SUCCESS: 'نجاح', DENIED: 'مرفوض', FAILED: 'فشل' },
   },
   ds: {
-    brand: 'مخازن المراكبي',
+    brand: 'مصانع المراكبي',
     allFactories: 'كل المصانع',
     adminSub: 'الإدارة',
     exit: 'خروج',
@@ -462,6 +461,8 @@ export const ar = {
     notifications: 'الإشعارات',
     noNotifications: 'مفيش إشعارات',
     taskDone: 'تم',
+    unread: 'جديد',
+    unreadCount: (n: string) => `${n} جديد`,
     markAllRead: 'علّم الكل مقروء',
     rc: {
       reverse: 'عكس المستند',
@@ -895,6 +896,9 @@ export const ar = {
       none: 'مفيش نتائج',
       addNew: '+ ضيف جديد',
       pickWarehouse: 'اختار المخزن',
+      pickFactory: 'اختار المصنع',
+      factoryFirst: 'اختار المصنع الأول',
+      factoryOf: (label: string) => `المصنع · ${label}`,
     },
     opItems: {
       subtitle: 'ابحث بالاسم أو الكود',

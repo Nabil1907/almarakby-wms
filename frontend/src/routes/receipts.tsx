@@ -16,9 +16,9 @@ import { StatusChip } from '../components/status-chip';
 import { S } from '../i18n';
 import { useAuth } from '../lib/auth-store';
 import { formatDateTime, formatQty } from '../lib/format';
-import { useTree } from '../lib/master-data';
 import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName } from '../lib/name';
+import { useStoreFilters } from '../lib/warehouses';
 import { notifyError, notifyOk } from '../lib/notify';
 import { usePermission } from '../lib/permissions';
 import {
@@ -40,7 +40,6 @@ export function ReceiptsRoute() {
   const f = useUrlFilters();
   const navigate = useNavigate();
   const name = useName();
-  const { data: tree } = useTree('true');
   const [open, setOpen] = useOpenDoc();
   const page = Number(f.get('page') || 1);
   const { data, isLoading, error } = useReceipts({
@@ -51,7 +50,7 @@ export function ReceiptsRoute() {
     page,
   });
   const rows = data?.items ?? [];
-  const warehouses = (tree?.factories ?? []).flatMap((x) => x.warehouses);
+  const storeFilters = useStoreFilters(f.get);
 
   const cols: Col<ReceiptRow>[] = [
     {
@@ -98,14 +97,7 @@ export function ReceiptsRoute() {
       />
       <FilterToolbar
         searchPlaceholder={joinList([m().supplier, m().invoice])}
-        filters={[
-          {
-            key: 'warehouseId',
-            label: m().warehouse,
-            allLabel: m().allWarehouses,
-            options: warehouses.map((w) => ({ value: w.id, label: name(w) })),
-          },
-        ]}
+        filters={[...storeFilters]}
       />
       <DataTable
         columns={cols}

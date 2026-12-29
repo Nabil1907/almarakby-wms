@@ -390,7 +390,7 @@ describe('opening balance upload errors', () => {
     );
     const date = await screen.findByLabelText(/تاريخ بدء التشغيل/);
     await waitFor(() => expect(date).toHaveValue('2026-12-01'));
-    expect(screen.getByRole('option', { name: /مخزن الأقمشة/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'خامات العملاء' })).toBeInTheDocument();
     expect(container.querySelector('input[type="file"]')).toBeNull();
     fireEvent.change(date, { target: { value: '2026-12-20' } });
     fireEvent.click(screen.getByRole('button', { name: 'احفظ التاريخ' }));
