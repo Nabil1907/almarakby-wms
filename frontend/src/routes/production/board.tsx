@@ -95,7 +95,7 @@ export function BoardRoute() {
         <button
           type="button"
           aria-pressed={onlyLate}
-          className={`ds-chipbtn sq late${onlyLate ? ' on' : ''}`}
+          className={`ds-chipbtn sq late${onlyLate ? ' on' : ''}${late.length ? '' : ' none'}`}
           onClick={() => set('late', onlyLate ? '' : '1')}
         >
           <IconAlertTriangle size={18} aria-hidden /> {t.late(late.length)}
@@ -124,7 +124,7 @@ export function BoardRoute() {
                   <section
                     key={stage.id}
                     aria-label={name(stage)}
-                    className={`pb-col${over === stage.id ? ' over' : ''}${stage.id === phoneStage ? ' one' : ''}`}
+                    className={`pb-col${over === stage.id ? ' over' : ''}${stage.id === phoneStage ? ' one' : ''}${here.some((c) => c.lateDays > 0) ? ' haslate' : ''}`}
                     onDragOver={(e) => {
                       if (!drag || drag.stageId === stage.id) return;
                       e.preventDefault();

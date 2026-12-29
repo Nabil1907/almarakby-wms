@@ -1,6 +1,6 @@
 import { MantineProvider } from '@mantine/core';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { S } from '../i18n';
@@ -33,6 +33,8 @@ it('everybody, even without a single permission, can reach the change password p
       </MantineProvider>
     </QueryClientProvider>,
   );
+  // Under the person's name, at the end of the top bar.
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(S.menu.account) }));
   const link = screen.getByRole('link', { name: S.changePassword.link });
   expect(link.getAttribute('href')).toBe('/change-password');
   expect(screen.getByRole('button', { name: S.ds.exit })).toBeTruthy();

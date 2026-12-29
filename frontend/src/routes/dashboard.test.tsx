@@ -1,6 +1,6 @@
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { OperationsLayout } from '../app/layouts';
@@ -63,7 +63,10 @@ function show(at: string, keys: string[], tasks = TASKS) {
 }
 const nav = () => screen.getByRole('complementary');
 const badge = (label: string) =>
-  within(within(nav()).getByText(label).closest('a')!).queryByText(/^\d+$/)?.textContent;
+  within(within(nav()).getByText(label).closest<HTMLElement>('a, button')!).queryByText(/^\d+$/)
+    ?.textContent;
+const openSection = (label: string) =>
+  fireEvent.click(within(nav()).getByRole('button', { name: new RegExp(label) }));
 
 beforeEach(() => applyLang('ar'));
 afterEach(() => vi.unstubAllGlobals());
@@ -72,9 +75,13 @@ it('the badges, the card and both lists show the same tasks', async () => {
   show('/', ['receipts.create', 'transfers.create']);
   expect(await screen.findByText('مهمة F1-T-26/2')).toBeInTheDocument();
   expect(screen.getAllByText('مصنع الوراق').length).toBeGreaterThanOrEqual(TASKS.length);
-  expect(badge('الرئيسية')).toBe('3');
-  expect(badge('الموافقات والقرارات')).toBe('3');
+  expect(badge('الموافقات')).toBe('3');
+  // A section carries the sum of its pages, and each page inside it its own.
+  expect(badge('المشتريات')).toBe('1');
+  expect(badge('المخازن')).toBe('2');
+  openSection('المشتريات');
   expect(badge('الاستلامات')).toBe('1');
+  openSection('المخازن');
   expect(badge('التحويلات')).toBe('2');
   const card = screen.getByText('مستني قرارك').closest('a, button, div')!;
   expect(card.parentElement).toHaveTextContent('3');
@@ -83,7 +90,7 @@ it('the badges, the card and both lists show the same tasks', async () => {
 it('the approvals page lists them too, for a user with no approval permission', async () => {
   show('/approvals', ['receipts.create'], [task('receipt.returned', 'r', 'F1-R-26/9')]);
   expect(await screen.findByText('مهمة F1-R-26/9')).toBeInTheDocument();
-  expect(badge('الموافقات والقرارات')).toBe('1');
+  expect(badge('الموافقات')).toBe('1');
 });
 
 it('no tasks, no badges; and only the buttons the user may use', async () => {
@@ -92,5 +99,5 @@ it('no tasks, no badges; and only the buttons the user may use', async () => {
   expect(screen.queryByRole('button', { name: 'استلام جديد' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'تحويل جديد' })).toBeNull();
   expect(screen.queryByText('طلب بيع جديد')).toBeNull();
-  expect(badge('الرئيسية')).toBeUndefined();
+  expect(badge('الموافقات')).toBeUndefined();
 });

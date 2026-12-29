@@ -31,6 +31,9 @@ import {
   IconTags,
   IconUsers,
   IconUserShield,
+  IconBuildingWarehouse,
+  IconDatabase,
+  IconTruckDelivery,
   IconListSearch,
   IconKey,
   type Icon,
@@ -502,6 +505,125 @@ export function visibleNav(
   }
   if (out[out.length - 1] === 'sep') out.pop();
   return out;
+}
+
+/** One entry of the side menu: a name for a group of pages. The pages keep their own permissions. */
+export interface NavSection {
+  key: string;
+  label: string;
+  icon: Icon;
+  /** Keys of the pages, in the order the panel shows them. */
+  pages: readonly string[];
+}
+
+export const OPS_SECTIONS: NavSection[] = [
+  {
+    key: 's-buying',
+    get label() {
+      return S.menu.buying;
+    },
+    icon: IconTruckDelivery,
+    pages: ['receipts', 'pricing', 'supplierReturns', 'supplierAccounts'],
+  },
+  {
+    key: 's-fabric',
+    get label() {
+      return S.menu.fabric;
+    },
+    icon: IconScissors,
+    pages: ['fabricIssues', 'cuttingReturns', 'rolls', 'fabricOrders', 'unclassified'],
+  },
+  {
+    key: 's-production',
+    get label() {
+      return S.menu.production;
+    },
+    icon: IconNeedleThread,
+    pages: [
+      'production',
+      'productionOutput',
+      'productionMachines',
+      'series',
+      'makers',
+      'finishedReceipts',
+    ],
+  },
+  {
+    key: 's-sales',
+    get label() {
+      return S.menu.sales;
+    },
+    icon: IconReceipt,
+    pages: ['orders', 'invoices', 'customerReturns', 'prices', 'customerAccounts'],
+  },
+  {
+    key: 's-stores',
+    get label() {
+      return S.menu.stores;
+    },
+    icon: IconBuildingWarehouse,
+    pages: ['stock', 'transfers', 'counts', 'scrap', 'moves', 'opening'],
+  },
+  {
+    key: 's-reports',
+    get label() {
+      return S.rep.title;
+    },
+    icon: IconReportAnalytics,
+    pages: ['reports'],
+  },
+  {
+    key: 's-data',
+    get label() {
+      return S.menu.data;
+    },
+    icon: IconDatabase,
+    pages: ['items', 'parties'],
+  },
+];
+
+export const ADMIN_SECTIONS: NavSection[] = [
+  {
+    key: 's-people',
+    get label() {
+      return S.nav.users;
+    },
+    icon: IconUsers,
+    pages: ['users', 'roles', 'delegations', 'audit'],
+  },
+  {
+    key: 's-master',
+    get label() {
+      return S.menu.data;
+    },
+    icon: IconDatabase,
+    pages: ['structure', 'a-items', 'designs', 'units', 'currencies'],
+  },
+  {
+    key: 's-system',
+    get label() {
+      return S.menu.system;
+    },
+    icon: IconSettings,
+    pages: ['settings', 'import', 'integrity'],
+  },
+];
+
+export interface MenuSection extends Omit<NavSection, 'pages'> {
+  pages: NavItem[];
+}
+
+/** The sections that hold at least one of the pages this person may see. */
+export function menuSections(sections: NavSection[], visible: NavEntry[]): MenuSection[] {
+  const byKey = new Map(visible.flatMap((e) => (e === 'sep' ? [] : [[e.key, e] as const])));
+  return sections
+    .map((s) => ({
+      key: s.key,
+      label: s.label,
+      icon: s.icon,
+      pages: s.pages.flatMap((k) => byKey.get(k) ?? []),
+    }))
+    .filter((s) => s.pages.length > 0);
 }
 
 export const isActive = (item: NavItem, pathname: string) =>

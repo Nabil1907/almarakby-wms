@@ -111,8 +111,9 @@ export interface ProductionCard {
 const BOARD_KEY = [...PROD_KEY, 'board'] as const;
 
 /** Also asked again when the window comes back: others are moving the same pieces. */
-export const useBoard = () =>
+export const useBoard = (enabled = true) =>
   useQuery({
+    enabled,
     queryKey: BOARD_KEY,
     queryFn: () => api<Board>('/production/board'),
     refetchOnWindowFocus: 'always',
