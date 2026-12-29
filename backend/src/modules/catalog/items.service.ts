@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { buildSearchText } from '../../common/arabic-search';
 import { buildFabricCode } from '../../common/fabric-code';
 import { parseCustomerMaterialCode } from '../../common/customer-material-code';
+import type { PermissionKey } from '../../common/permissions';
 import { badRequest, conflict, notFound } from '../../common/errors';
 import { RequestContext } from '../../common/request-context';
 import { TransactionManager } from '../../prisma/transaction-manager';
@@ -22,6 +23,7 @@ import { ItemBaseRepository } from './item-base.repository';
 import { WarehouseRepository } from '../structure/warehouse.repository';
 import { LocationRepository } from '../structure/location.repository';
 import { ColorRepository } from './color.repository';
+import { CartelaRepository } from '../cartelas/cartela.repository';
 import { PartyRepository } from '../parties/party.repository';
 
 const ACTION = 'items.manage' as const;
@@ -36,6 +38,7 @@ export class ItemsService {
     private readonly locations: LocationRepository,
     private readonly colors: ColorRepository,
     private readonly parties: PartyRepository,
+    private readonly cartelas: CartelaRepository,
     private readonly audit: AuditService,
     private readonly access: AccessService,
     private readonly perms: PermissionService,
@@ -100,7 +103,7 @@ export class ItemsService {
   }
 
   /** A new variant under a base, with a generated code `{base}-{NN}`. */
-  create(baseId: string, dto: CreateItemDto) {
+  create(baseId: string, dto: CreateItemDto, action: PermissionKey = ACTION) {
     return this.tx.run(async () => {
       await this.bases.lock(baseId);
       const base = await this.bases.findById(baseId);
@@ -137,7 +140,7 @@ export class ItemsService {
         createdById: this.ctx.userId,
       });
       await this.audit.record({
-        action: ACTION,
+        action,
         entityType: 'Item',
         entityId: after.id,
         before: null,
@@ -160,7 +163,14 @@ export class ItemsService {
       const designNo = dto.designNo !== undefined ? dto.designNo : before.designNo;
       const after = await this.items.update(id, {
         ...dto,
-        searchText: buildSearchText(variantNameAr, variantNameEn, before.code, designNo),
+        searchText: buildSearchText(
+          variantNameAr,
+          variantNameEn,
+          before.code,
+          designNo,
+          // Swatch cards lead to it by their own codes, whatever it is called now.
+          ...(await this.cartelas.codesOf(id)),
+        ),
       });
       const { base: _b, ...beforeRow } = before;
       await this.audit.record({

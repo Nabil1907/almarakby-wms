@@ -69,6 +69,7 @@ export const ROLE_DEFS: readonly RoleDef[] = [
       'production.output',
       'production.setup',
       'production.reverse',
+      'items.add',
       'items.edit_location',
       'export.excel',
       'imports.run',
@@ -95,6 +96,7 @@ export const ROLE_DEFS: readonly RoleDef[] = [
       'rolls.set_length',
       'customer_returns.create',
       'scrap.create',
+      'items.add',
     ],
   },
   {
@@ -164,6 +166,8 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'production.setup',
     'production.reverse',
     'production.correct',
+    'items.add',
+    'items.complete',
   ],
   purchasing_sales: ['imports.run'],
   warehouse_manager: [
@@ -187,8 +191,10 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'production.output',
     'production.setup',
     'production.reverse',
+    'items.add',
   ],
   storekeeper: [
+    'items.add',
     'finished.receive',
     'finished.issue',
     'fabric.issue',

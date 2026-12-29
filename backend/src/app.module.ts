@@ -12,6 +12,7 @@ import { MetaModule } from './meta/meta.module';
 import { ApprovalsModule } from './modules/approvals/approvals.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { CartelasModule } from './modules/cartelas/cartelas.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { CostingModule } from './modules/costing/costing.module';
 import { GoodsNotesModule } from './modules/goods-notes/goods-notes.module';
@@ -69,6 +70,7 @@ import { RedisModule } from './redis/redis.module';
     UsageModule,
     StructureModule,
     CatalogModule,
+    CartelasModule,
     ImportsModule,
     LabelsModule,
     PartiesModule,

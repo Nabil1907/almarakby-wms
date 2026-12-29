@@ -1725,6 +1725,52 @@ export const en: Dict = {
         'Stages and steps are the same for every factory, so only someone responsible for all factories edits them',
     },
   },
+  cart: {
+    nav: 'Swatch cards',
+    title: 'Swatch cards',
+    subtitle: 'Cards the store received on, waiting for somebody to say which fabric each one is',
+    tabWaiting: 'Waiting for an item',
+    tabDone: 'Settled',
+    newCard: 'New swatch card',
+    newCardHint:
+      'For fabric that has no item yet. Type the code, take a picture, and receive on it',
+    code: 'Card code',
+    codeHint: 'Exactly as written on it',
+    photo: 'Picture',
+    photoOf: (code: string) => `Picture of card ${code}`,
+    takePhoto: 'Take a picture',
+    otherPhoto: 'Another picture',
+    photoHint:
+      'Fill the picture with the cloth, in good light. Without one it cannot be compared with the others',
+    add: 'Add',
+    addAnyway: 'No, add it as new',
+    use: 'Use it',
+    sameCode: 'This code is already there',
+    looksLike: 'It looks like a card that is already there. Is it this one?',
+    looksLikeHint:
+      'Only a suggestion from the picture. Plain dark colours can look the same, so check for yourself',
+    cardNo: (code: string) => `Card ${code}`,
+    added: (code: string) => `Card ${code} was added`,
+    newItem: 'New item',
+    newItemHint: 'A new colour or size of an item we have',
+    itemAdded: 'The item was added',
+    existingItem: 'Existing item',
+    base: 'Base item',
+    color: 'Colour',
+    itemCode: 'Item code',
+    itemCodeHint: 'Left empty, it takes the next number',
+    addedBy: 'Added by',
+    addedAt: 'Date',
+    settleHint: 'Say which fabric it is. The card code and picture are kept',
+    completeHint: 'The rolls received on it stay where they are and take the new name',
+    linkHint:
+      'The rolls received on it move to this item on a reclassification paper, with new roll numbers',
+    linkedPapers: (docs: string) =>
+      `The card is linked. Reclassification ${docs} is waiting for approval`,
+    settled: 'The card has its item now',
+    measureHint:
+      "If a roll was not measured, leave the measured length empty and the supplier's is used. Or enter the weight",
+  },
   cyc: {
     nav: {
       counts: 'Stock counts',

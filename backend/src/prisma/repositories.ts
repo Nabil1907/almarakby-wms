@@ -3,6 +3,7 @@ import { ApprovalRepository } from '../modules/approvals/approval.repository';
 import { AttachmentRepository } from '../modules/documents/attachment.repository';
 import { AuditRepository } from '../modules/audit/audit.repository';
 import { BalanceRepository } from '../modules/stock/balance.repository';
+import { CartelaRepository } from '../modules/cartelas/cartela.repository';
 import { CategoryRepository } from '../modules/catalog/category.repository';
 import { ColorRepository } from '../modules/catalog/color.repository';
 import { CostLayerRepository } from '../modules/stock/cost-layer.repository';
@@ -67,6 +68,7 @@ export const REPOSITORIES = [
   AttachmentRepository,
   AuditRepository,
   BalanceRepository,
+  CartelaRepository,
   CategoryRepository,
   ColorRepository,
   CostLayerRepository,

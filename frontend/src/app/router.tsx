@@ -41,6 +41,7 @@ import { FabricIssueNewRoute, FabricIssuesRoute } from '../routes/fabric-issues'
 import { CuttingReturnNewRoute, CuttingReturnsRoute } from '../routes/cutting-returns';
 import { SupplierReturnNewRoute, SupplierReturnsRoute } from '../routes/supplier-returns';
 import { OutsideMakersRoute } from '../routes/outside-makers';
+import { CartelasRoute } from '../routes/cartelas';
 import { UnclassifiedRoute } from '../routes/unclassified';
 import { DesignsRoute } from '../routes/admin/designs';
 import { FinishedReceiptsRoute } from '../routes/finished-receipts';
@@ -394,6 +395,14 @@ export const routes: RouteObject[] = [
             element: (
               <Guarded perms={['fabric.issue']}>
                 <OutsideMakersRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'cartelas',
+            element: (
+              <Guarded perms={['items.complete']}>
+                <CartelasRoute />
               </Guarded>
             ),
           },

@@ -1,8 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { S } from '../i18n';
-import { api, apiBlob } from '../lib/api';
+import { api } from '../lib/api';
 import { authStore } from '../lib/auth-store';
+import { useBlobUrl } from '../lib/blob-url';
 import { useName } from '../lib/name';
 import { notifyOk } from '../lib/notify';
 import { uploadFile } from '../lib/stock';
@@ -18,21 +18,7 @@ export interface PersonRef {
 export function Avatar({ person, size = 42 }: { person: PersonRef | null; size?: number }) {
   const name = useName();
   const photoId = person?.photoId;
-  const { data: blob } = useQuery({
-    queryKey: ['user-photo', photoId],
-    queryFn: () => apiBlob(`/user-photos/${photoId}`),
-    enabled: !!photoId,
-    // A new picture has a new id.
-    staleTime: Infinity,
-    retry: false,
-  });
-  const [src, setSrc] = useState<string>();
-  useEffect(() => {
-    if (!blob) return setSrc(undefined);
-    const url = URL.createObjectURL(blob);
-    setSrc(url);
-    return () => URL.revokeObjectURL(url);
-  }, [blob]);
+  const src = useBlobUrl(photoId ? `/user-photos/${photoId}` : null);
   return (
     <span
       className="ds-ava"

@@ -31,6 +31,8 @@ export class ItemRepository extends BaseRepository {
     const include = {
       base: { include: baseInclude, omit: { searchText: true } },
       customer: { select: { nameAr: true, nameEn: true } },
+      // The codes on its swatch cards: what the storekeeper has in hand.
+      cartelas: { select: { code: true } },
     } as const;
 
     if (q.q) {
@@ -93,6 +95,19 @@ export class ItemRepository extends BaseRepository {
             },
           },
         },
+      },
+      omit: { searchText: true },
+    });
+  }
+
+  /** One item as the list shows it. */
+  findRow(id: string) {
+    return this.db.item.findUnique({
+      where: { id },
+      include: {
+        base: { include: baseInclude, omit: { searchText: true } },
+        customer: { select: { nameAr: true, nameEn: true } },
+        cartelas: { select: { code: true } },
       },
       omit: { searchText: true },
     });

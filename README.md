@@ -332,6 +332,16 @@ Backend only so far (the admin screens come next). Every write is audited in its
 | `POST/PATCH /currencies`, `POST /currencies/:code/(de)activate`, `GET/PUT /settings`                                       | `settings.manage`                                                   |
 | `GET /import/:type/template`, `POST /import/:type/validate`, `POST /import/:jobId/commit`, `GET /import/jobs`              | `imports.run` + `items.manage` (items) / `parties.manage` (parties) |
 
+### Endpoints for cartelas (fabric that arrives before its item exists)
+
+| Endpoint                                                                         | Permission       |
+| -------------------------------------------------------------------------------- | ---------------- |
+| `POST /cartelas/matches`, `POST /cartelas`, `POST /items`                        | `items.add`      |
+| `GET /cartelas?state=`, `POST /cartelas/:id/complete`, `POST /cartelas/:id/link` | `items.complete` |
+| `GET /cartela-photos/:photoId`                                                   | logged in        |
+
+The photo comparison only suggests; a person always chooses. After an upgrade, run `db:grants` so the roles get the two new keys.
+
 ## Arabic and English names (Sprint 3, Part A, backend)
 
 Migration `20261206090000_sprint3_bilingual_names`: every person and master record has an Arabic **and** an English

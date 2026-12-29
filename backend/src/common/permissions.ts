@@ -303,6 +303,16 @@ export const PERMISSIONS = {
 
   // master data
   'items.manage': { module: 'master_data', nameAr: 'إدارة الأصناف', nameEn: 'Manage items' },
+  'items.add': {
+    module: 'master_data',
+    nameAr: 'إضافة كارتلة أو صنف جديد',
+    nameEn: 'Add a new swatch card or item',
+  },
+  'items.complete': {
+    module: 'master_data',
+    nameAr: 'تحديد الصنف الحقيقي للكارتلة',
+    nameEn: 'Give a swatch card its real item',
+  },
   'items.edit_location': {
     module: 'master_data',
     nameAr: 'تعديل أماكن الأصناف',

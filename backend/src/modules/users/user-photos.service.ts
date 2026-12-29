@@ -2,8 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import sharp from 'sharp';
-import { badRequest, notFound } from '../../common/errors';
+import { notFound } from '../../common/errors';
+import { cleanPicture } from '../../common/pictures';
 import { uploadsDir } from '../../common/uploads';
 import { TransactionManager } from '../../prisma/transaction-manager';
 import { AuditService } from '../audit/audit.service';
@@ -11,18 +11,6 @@ import { UserRepository } from './user.repository';
 
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const SIDE = 256;
-/** A small file can still unpack into a huge picture. */
-const MAX_PIXELS = 50_000_000;
-
-/** By the first bytes: the name and the type the browser sends prove nothing. */
-function isPicture(b: Buffer): boolean {
-  const jpeg = b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
-  const png = b
-    .subarray(0, 8)
-    .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  const webp = b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP';
-  return jpeg || png || webp;
-}
 
 /**
  * صورة المستخدم. What is kept is never the uploaded file but a small square made from it, which carries none of
@@ -39,7 +27,7 @@ export class UserPhotosService {
   ) {}
 
   async set(userId: string, file: Buffer) {
-    const picture = await this.square(file);
+    const picture = await cleanPicture(file, { width: SIDE, height: SIDE, fit: 'cover' });
     const photoId = randomUUID();
     await mkdir(uploadsDir('avatars'), { recursive: true });
     await writeFile(this.pathOf(photoId), picture);
@@ -62,26 +50,6 @@ export class UserPhotosService {
       if (content) return content;
     }
     throw notFound('الصورة غير موجودة', 'Picture not found');
-  }
-
-  private async square(file: Buffer): Promise<Buffer> {
-    const refused = () =>
-      badRequest(
-        'INVALID_FILE_TYPE',
-        'الصورة لازم تكون JPG أو PNG أو WebP سليمة',
-        undefined,
-        'The picture must be a valid JPG, PNG or WebP',
-      );
-    if (!isPicture(file)) throw refused();
-    try {
-      return await sharp(file, { limitInputPixels: MAX_PIXELS })
-        .rotate() // as the phone held it: that note goes away with the rest of the hidden data
-        .resize(SIDE, SIDE, { fit: 'cover' })
-        .webp({ quality: 82 })
-        .toBuffer();
-    } catch {
-      throw refused();
-    }
   }
 
   private async replace(userId: string, photoId: string | null) {
