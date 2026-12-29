@@ -146,7 +146,7 @@ describe('receipt form: live unit conversion', () => {
     await authStore.restore();
     render(wrap(<ReceiptFormRoute />, perm('receipts.create')));
 
-    const warehouseSelect = await screen.findByText('مخزن الأقمشة · المصنع الأول');
+    const warehouseSelect = await screen.findByRole('option', { name: 'أقمشة' });
     const select = warehouseSelect.closest('select') as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'w2' } });
 
@@ -177,7 +177,7 @@ describe('receipt form: live unit conversion', () => {
     stub();
     await authStore.restore();
     render(wrap(<ReceiptFormRoute />, perm('receipts.create')));
-    const store = (await screen.findByText('مخزن الأقمشة · المصنع الأول')).closest('select')!;
+    const store = (await screen.findByRole('option', { name: 'أقمشة' })).closest('select')!;
     fireEvent.change(store, { target: { value: 'w1' } });
     expect(await screen.findByText('BH-01')).toBeInTheDocument();
     expect(screen.queryByText('OF-C1')).toBeNull();
@@ -194,9 +194,9 @@ describe('receipt form: live unit conversion', () => {
     stub();
     await authStore.restore();
     render(wrap(<ReceiptFormRoute />, perm('receipts.create')));
-    const store = (await screen.findByText('مخزن الأقمشة · المصنع الأول')).closest('select')!;
+    const store = (await screen.findByRole('option', { name: 'أقمشة' })).closest('select')!;
     fireEvent.change(store, { target: { value: 'w1' } });
-    expect(screen.getByLabelText(/رقم فاتورة المورد/)).toBeRequired();
+    expect(screen.getByLabelText(/رقم فاتورة المورد/)).not.toBeRequired();
     fireEvent.change(store, { target: { value: 'w3' } });
     expect(screen.getByLabelText(/رقم الإذن/)).toBeRequired();
     const customer = (await screen.findByText('عميل بخامته')).closest('select')!;

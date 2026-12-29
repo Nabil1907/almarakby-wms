@@ -263,6 +263,7 @@ export function Shell({
               )}
             </aside>
           )}
+          {!phone && <div className={`ds-navscrim${opened ? ' on' : ''}`} aria-hidden />}
           <div className="ds-main">
             <div className="ds-topbar">
               {phone && <BrandLogo kind="shield" height={30} />}

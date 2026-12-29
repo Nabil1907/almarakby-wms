@@ -11,6 +11,8 @@ export interface PickerItem {
   hex: string;
   kind?: ItemKind;
   category?: string;
+  /** Other codes it is known by: those on its swatch cards. */
+  aka?: string[];
   /** Available quantity text parts */
   available?: number;
   unit?: string;
@@ -35,7 +37,9 @@ export function ItemPickerPanel({
     return items.filter(
       (i) =>
         (!cat || i.category === cat) &&
-        words.every((w) => normalizeSearch(`${i.name} ${i.code}`).includes(w)),
+        words.every((w) =>
+          normalizeSearch(`${i.name} ${i.code} ${i.aka?.join(' ') ?? ''}`).includes(w),
+        ),
     );
   }, [items, q, cat]);
   return (
@@ -79,7 +83,12 @@ export function ItemPickerPanel({
                   </small>
                 )}
               </div>
-              <button type="button" className="ds-btn sm" disabled={done} onClick={() => onAdd(i.code)}>
+              <button
+                type="button"
+                className="ds-btn sm"
+                disabled={done}
+                onClick={() => onAdd(i.code)}
+              >
                 {done ? `✓ ${S.ds.added}` : S.ds.add}
               </button>
             </div>

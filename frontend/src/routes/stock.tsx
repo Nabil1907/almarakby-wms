@@ -16,9 +16,10 @@ import { useItemDetail } from '../components/item-editors';
 import { stockValue, unpricedNote } from '../components/stock-value';
 import { S } from '../i18n';
 import { formatDateTime, formatNumber, formatQty } from '../lib/format';
-import { useCategories, useTree } from '../lib/master-data';
+import { useCategories } from '../lib/master-data';
 import { ownerLabel } from '../lib/item-owner';
 import { useName } from '../lib/name';
+import { useStoreFilters } from '../lib/warehouses';
 import {
   moveTypeLabel,
   itemKind,
@@ -42,7 +43,6 @@ export function StockRoute() {
   const name = useName();
   const refName = useRefName();
   const { data: cats } = useCategories();
-  const { data: tree } = useTree('true');
   const [open, setOpen] = useState<StockRow | null>(null);
   const page = Number(f.get('page') || 1);
   const params = {
@@ -56,15 +56,7 @@ export function StockRoute() {
   };
   const { data, isLoading, error } = useStock(params);
   const rows = data?.items ?? [];
-  const factories = tree?.factories ?? [];
-  const warehouses = factories
-    .filter((x) => !f.get('factoryId') || x.id === f.get('factoryId'))
-    .flatMap((x) =>
-      x.warehouses.map((w) => ({
-        value: w.id,
-        label: f.get('factoryId') ? name(w) : `${name(x)} · ${name(w)}`,
-      })),
-    );
+  const storeFilters = useStoreFilters(f.get);
   const showValue =
     rows.some((r) => hasValue(r.value)) ||
     (data?.factoryValues ?? []).some((v) => hasValue(v.value));
@@ -171,18 +163,7 @@ export function StockRoute() {
       <FilterToolbar
         searchPlaceholder={t().searchStock}
         filters={[
-          {
-            key: 'factoryId',
-            label: t().factory,
-            allLabel: t().allFactories,
-            options: factories.map((x) => ({ value: x.id, label: name(x) })),
-          },
-          {
-            key: 'warehouseId',
-            label: t().warehouse,
-            allLabel: t().allWarehouses,
-            options: warehouses,
-          },
+          ...storeFilters,
           {
             key: 'categoryId',
             label: t().category,

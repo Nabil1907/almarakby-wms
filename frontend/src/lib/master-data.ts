@@ -62,6 +62,8 @@ export interface ItemRow {
   customerId?: string | null;
   customer?: OwnedItem['customer'];
   fabricOrigin?: OwnedItem['fabricOrigin'];
+  /** The codes on the supplier's swatch cards of this fabric. */
+  cartelas?: { code: string }[];
 }
 export interface BaseRow {
   id: string;

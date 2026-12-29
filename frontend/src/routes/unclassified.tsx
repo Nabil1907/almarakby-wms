@@ -14,8 +14,9 @@ import { createPaper, paperTotal, usePapers, useUnclassified, type Paper } from 
 import { useOpenDoc } from '../lib/open-doc';
 import { formatNumber, formatQty } from '../lib/format';
 import { ownerLabel } from '../lib/item-owner';
-import { useTree, type ItemRow } from '../lib/master-data';
+import { type ItemRow } from '../lib/master-data';
 import { useItemName, useName } from '../lib/name';
+import { useStoreFilters } from '../lib/warehouses';
 import { notifyOk } from '../lib/notify';
 import { useAnyPermission } from '../lib/permissions';
 import { itemKind, useRefName, useRolls, type RollRow } from '../lib/stock';
@@ -61,13 +62,14 @@ function Rolls() {
   const name = useName();
   const refName = useRefName();
   const mayAsk = useAnyPermission(['stock.reclassify']);
-  const { data: tree } = useTree('true');
+  const storeFilters = useStoreFilters(f.get);
   const [picked, setPicked] = useState<RollRow[]>([]);
   const [classifying, setClassifying] = useState(false);
   const { data, isLoading, error } = useRolls({
     owner: 'unknown',
     status: 'AVAILABLE',
     q: f.get('q'),
+    factoryId: f.get('factoryId'),
     warehouseId: f.get('warehouseId'),
     pageSize: 200,
   });
@@ -126,18 +128,7 @@ function Rolls() {
   ];
   return (
     <>
-      <FilterToolbar
-        searchPlaceholder={S.stk.searchRolls}
-        filters={[
-          {
-            key: 'warehouseId',
-            label: m.warehouse,
-            options: (tree?.factories ?? []).flatMap((x) =>
-              x.warehouses.map((w) => ({ value: w.id, label: `${name(w)} · ${name(x)}` })),
-            ),
-          },
-        ]}
-      >
+      <FilterToolbar searchPlaceholder={S.stk.searchRolls} filters={[...storeFilters]}>
         {picked.length > 0 && (
           <>
             <span>{m.picked(formatNumber(picked.length))}</span>

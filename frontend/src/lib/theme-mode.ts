@@ -3,9 +3,10 @@ import { useCallback, useEffect, useState } from 'react';
 export type ThemeMode = 'system' | 'light' | 'dark';
 const key = (userId?: string) => `wms-theme:${userId ?? 'anon'}`;
 
+/** Light until the person chooses otherwise, whatever the computer is set to. */
 export function readThemeMode(userId?: string): ThemeMode {
   const v = typeof localStorage !== 'undefined' ? localStorage.getItem(key(userId)) : null;
-  return v === 'light' || v === 'dark' ? v : 'system';
+  return v === 'system' || v === 'dark' ? v : 'light';
 }
 
 /** `system` removes the override so the OS setting decides (tokens.css). */
@@ -23,8 +24,7 @@ export function useThemeMode(userId?: string) {
   useEffect(() => applyThemeMode(mode), [mode]);
   const set = useCallback(
     (next: ThemeMode) => {
-      if (next === 'system') localStorage.removeItem(key(userId));
-      else localStorage.setItem(key(userId), next);
+      localStorage.setItem(key(userId), next);
       setMode(next);
     },
     [userId],

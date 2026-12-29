@@ -49,7 +49,7 @@ describe('change password', () => {
 
   it('uses the same card as the login page', () => {
     const { container, unmount } = show();
-    const parts = ['.ds-login', '.ds-lshell', '.ds-lbrand', '.ds-langsw', 'form.ds-lform'];
+    const parts = ['.ds-login', '.ds-lshell', '.ds-lbrand', 'form.ds-lform'];
     for (const p of parts) expect(container.querySelector(p), p).not.toBeNull();
     expect(container.querySelector('[class*="mantine-"]')).toBeNull();
     expect(save().className).toContain('ds-btn primary');

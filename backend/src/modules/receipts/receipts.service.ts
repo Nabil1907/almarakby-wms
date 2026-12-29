@@ -325,14 +325,13 @@ export class ReceiptsService {
           'The order is not this customer’s in this factory',
         );
     }
-    if (!doc.supplierInvoiceNo?.trim())
+    // A supplier's truck may come before its invoice; a customer's own reference is still asked for.
+    if (isCustomerMaterial && !doc.supplierInvoiceNo?.trim())
       throw badRequest(
         'INVOICE_REQUIRED',
-        isCustomerMaterial ? 'رقم الإذن / المرجع مطلوب' : 'رقم فاتورة المورد مطلوب',
+        'رقم الإذن / المرجع مطلوب',
         undefined,
-        isCustomerMaterial
-          ? 'A reference number is required'
-          : 'A supplier invoice number is required',
+        'A reference number is required',
       );
     if ((await this.settings.getAll())['pilot.requirePaperSerial'] && !doc.paperSerialNo?.trim())
       throw badRequest(

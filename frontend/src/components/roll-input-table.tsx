@@ -20,6 +20,9 @@ const dec = (v: string) => {
   }
 };
 
+/** A roll nobody measured is as long as the supplier wrote on it. */
+export const measuredOf = (r: RollRow): string => r.measured.trim() || r.supplierLength.trim();
+
 /** Difference between the measured and the supplier's length; negative = shortage. */
 export function rollDiff(r: RollRow): Decimal | null {
   const s = dec(r.supplierLength);
@@ -46,7 +49,7 @@ export function RollInputTable({
   const totals = rows.reduce(
     (a, r) => ({
       sup: a.sup.plus(dec(r.supplierLength) ?? 0),
-      act: a.act.plus(dec(r.measured) ?? 0),
+      act: a.act.plus((r.weight?.trim() ? null : dec(measuredOf(r))) ?? 0),
     }),
     { sup: new Decimal(0), act: new Decimal(0) },
   );
@@ -100,6 +103,7 @@ export function RollInputTable({
                       dir="ltr"
                       inputMode="decimal"
                       value={r.measured}
+                      placeholder={r.weight ? undefined : r.supplierLength}
                       aria-label={S.ds.measuredLength}
                       disabled={!!r.weight}
                       onChange={(e) => set(i, { measured: e.target.value })}

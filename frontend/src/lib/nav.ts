@@ -2,6 +2,7 @@ import {
   IconArrowBackUp,
   IconArrowsExchange,
   IconClipboardList,
+  IconColorSwatch,
   IconHelpCircle,
   IconNeedleThread,
   IconPalette,
@@ -97,6 +98,15 @@ export const OPS_NAV: NavEntry[] = [
     to: '/receipts',
     icon: IconPackageImport,
     perms: ['receipts.create', 'receipts.confirm', 'receipts.price'],
+  },
+  {
+    key: 'cartelas',
+    get label() {
+      return S.cart.nav;
+    },
+    to: '/cartelas',
+    icon: IconColorSwatch,
+    perms: ['items.complete'],
   },
   {
     key: 'pricing',
@@ -523,7 +533,7 @@ export const OPS_SECTIONS: NavSection[] = [
       return S.menu.buying;
     },
     icon: IconTruckDelivery,
-    pages: ['receipts', 'pricing', 'supplierReturns', 'supplierAccounts'],
+    pages: ['receipts', 'cartelas', 'pricing', 'supplierReturns', 'supplierAccounts'],
   },
   {
     key: 's-fabric',

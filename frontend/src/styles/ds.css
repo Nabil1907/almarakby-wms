@@ -129,6 +129,11 @@
   display: grid;
   grid-template-columns: var(--menuw) minmax(0, 1fr);
   min-height: 100vh;
+  transition: grid-template-columns 0.18s ease;
+}
+/* The page keeps its place whether or not it is long enough to scroll. */
+html:has(.ds-app) {
+  scrollbar-gutter: stable;
 }
 .ds-app.beside {
   --menuw: calc(var(--rail) + var(--panel));
@@ -238,7 +243,39 @@
   position: absolute;
   inset-block: 0;
   inset-inline-start: var(--rail);
-  box-shadow: 0 0 32px rgba(16, 26, 51, 0.16);
+  animation: ds-panelin 0.18s ease;
+}
+@keyframes ds-panelin {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from, 16px));
+  }
+}
+[dir='ltr'] .ds-panelnav.over {
+  --from: -16px;
+}
+/* Dims the page while a section is open over it; a click there closes the section. */
+.ds-navscrim {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+.ds-navscrim.on {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-app,
+  .ds-navscrim {
+    transition: none;
+  }
+  .ds-panelnav.over {
+    animation: none;
+  }
 }
 .ds-panelnav .hd {
   display: flex;
@@ -1202,6 +1239,20 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   font-size: 0.9rem;
   margin-inline-start: auto;
 }
+.ds-cartela {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+}
+.ds-cartela img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .ds-prow {
   display: flex;
   gap: 10px;
@@ -1716,13 +1767,15 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   position: absolute;
   inset-inline-end: 0;
   top: calc(100% + 6px);
-  width: min(380px, calc(100vw - 24px));
-  max-height: 420px;
-  overflow: auto;
+  width: min(400px, calc(100vw - 24px));
+  max-height: min(520px, calc(100vh - 90px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line2);
   border-radius: var(--r-card);
-  box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.15));
+  box-shadow: 0 2px 8px rgba(16, 26, 51, 0.08);
   z-index: 100;
 }
 /* The bell is not at the edge of a phone: the list takes the width of the screen, not of the bell. */
@@ -1734,38 +1787,98 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
     width: auto;
   }
 }
-.ds-notif-row {
+.ds-notif-hd {
+  flex: none;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  text-align: start;
-  padding: 10px 12px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-  color: var(--ink);
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 4px 14px;
+  border-bottom: 1px solid var(--line2);
+  background: var(--head);
+}
+.ds-notif-pop .ds-badge {
+  position: static;
+  height: 20px;
+  font-size: 0.75rem;
 }
 .ds-notif-all {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  margin-inline-start: auto;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--navy);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ds-notif-all:hover {
+  background: var(--tint);
+}
+.ds-notif-list {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.ds-notif-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
   width: 100%;
-  padding: 8px 12px;
-  text-align: end;
+  text-align: start;
+  padding: 12px 14px;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.8rem;
   cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+.ds-notif-row:last-child {
+  border-bottom: 0;
 }
 .ds-notif-row:hover {
   background: var(--hover);
 }
-.ds-notif-row.unread {
-  background: var(--hover);
+.ds-notif-row .ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface2);
+  color: var(--muted);
+}
+.ds-notif-row .txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.5;
+}
+.ds-notif-row.unread .ttl {
+  font-weight: 600;
+}
+.ds-notif-row.unread .ico {
+  background: var(--tint);
+  color: var(--navy);
+}
+.ds-notif-row .dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--focus);
 }
 .ds-notif-row small {
   display: flex;
@@ -1773,9 +1886,8 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   gap: 8px;
   color: var(--muted);
 }
-.ds-notif-row.done b {
+.ds-notif-row.done .ttl {
   color: var(--muted);
-  font-weight: 400;
 }
 .ds-notif-done {
   color: var(--ok);
@@ -2484,4 +2596,12 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   .ds-main table input:not([type='checkbox'], [type='radio'], [type='number']) {
     min-width: 120px;
   }
+}
+
+/* a warehouse in two steps: the factory, then its store */
+.ds-storesteps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
 }

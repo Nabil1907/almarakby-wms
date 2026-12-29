@@ -8,7 +8,8 @@ import { ItemPickerPanel, type PickerItem } from '../components/item-picker-pane
 import { PageHeader } from '../components/page-header';
 import { PartyPicker, WarehousePicker } from '../components/pickers';
 import { QtyInput } from '../components/qty-input';
-import { RollInputTable, type RollRow } from '../components/roll-input-table';
+import { NewCartela, NewItem } from '../components/receipt-new-item';
+import { measuredOf, RollInputTable, type RollRow } from '../components/roll-input-table';
 import { S } from '../i18n';
 import { formatNumber } from '../lib/format';
 import { useFabricOrders } from '../lib/fabric';
@@ -17,6 +18,7 @@ import { useTree } from '../lib/master-data';
 import { ownerLabel } from '../lib/item-owner';
 import { useItemName, useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
+import { usePermission } from '../lib/permissions';
 import {
   createReceipt,
   submitReceipt,
@@ -114,6 +116,7 @@ export function ReceiptFormRoute() {
         .map((i) => ({
           code: i.code,
           name: itemName(i),
+          aka: i.cartelas?.map((c) => c.code),
           hex: i.colorHex ?? '#8a93a3',
           kind: itemKind(i.base.category.code),
         })),
@@ -121,9 +124,13 @@ export function ReceiptFormRoute() {
   );
   const addedCodes = lines.map((l) => l.item.code);
 
+  const canAddItems = usePermission('items.add');
+  const [adding, setAdding] = useState<'cartela' | 'item' | null>(null);
+  const putItem = (item: ItemRow) =>
+    setLines((ls) => (ls.some((l) => l.item.id === item.id) ? ls : [...ls, toFormLine(item)]));
   const addItem = (code: string) => {
     const item = (itemPage?.items ?? []).find((i) => i.code === code);
-    if (item) setLines([...lines, toFormLine(item)]);
+    if (item) putItem(item);
   };
   const removeItem = (code: string) => setLines(lines.filter((l) => l.item.code !== code));
   const setLine = (code: string, patch: Partial<FormLine>) =>
@@ -144,13 +151,13 @@ export function ReceiptFormRoute() {
         ? {
             itemId: l.item.id,
             rolls: l.rolls
-              .filter((r) => r.measured.trim() !== '' || r.weight?.trim())
+              .filter((r) => measuredOf(r) !== '' || r.weight?.trim())
               .map((r) => ({
                 lot: r.lot || null,
                 supplierLength: r.supplierLength || null,
                 ...(r.weight?.trim()
                   ? { weightKg: r.weight.trim() }
-                  : { actualLength: r.measured }),
+                  : { actualLength: measuredOf(r) }),
               })),
           }
         : {
@@ -179,7 +186,7 @@ export function ReceiptFormRoute() {
   // Checked before anything is saved, so that a missing number does not leave a draft behind.
   const missing = [
     !partyId && (isCustomerMaterial ? m().customer : m().supplier),
-    !invoiceNo.trim() && invoiceLabel,
+    isCustomerMaterial && !invoiceNo.trim() && invoiceLabel,
   ].filter((x): x is string => !!x);
   const [tried, setTried] = useState(false);
   const saveAndSubmit = async () => {
@@ -224,11 +231,14 @@ export function ReceiptFormRoute() {
                   setOrderId('');
                 }}
               />
-              <Field label={invoiceLabel} required>
+              <Field
+                label={isCustomerMaterial ? invoiceLabel : `${invoiceLabel} (${S.fab.m.optional})`}
+                required={isCustomerMaterial}
+              >
                 <input
                   className="ds-input"
                   dir="ltr"
-                  required
+                  required={isCustomerMaterial}
                   value={invoiceNo}
                   onChange={(e) => setInvoiceNo(e.target.value)}
                 />
@@ -305,7 +315,7 @@ export function ReceiptFormRoute() {
                       onChange={(rolls) => setLine(l.item.code, { rolls })}
                       unit={name(l.item.base.stockUnit)}
                     />
-                    <small className="ds-muted">{S.cyc.kg.orWeight}</small>
+                    <small className="ds-muted">{S.cart.measureHint}</small>
                   </>
                 ) : (
                   <div className="ds-two">
@@ -333,7 +343,27 @@ export function ReceiptFormRoute() {
         }
         picker={
           warehouseId ? (
-            <ItemPickerPanel items={pickerItems} added={addedCodes} onAdd={addItem} />
+            <>
+              {canAddItems && (
+                <div className="ds-row wrap" style={{ marginBottom: 10 }}>
+                  {['FABRIC', 'CUSTOMER_MATERIAL'].includes(warehouse?.kind ?? '') && (
+                    <button
+                      type="button"
+                      className="ds-btn sm primary"
+                      // A customer's card belongs to that customer.
+                      disabled={isCustomerMaterial && !partyId}
+                      onClick={() => setAdding('cartela')}
+                    >
+                      {`+ ${S.cart.newCard}`}
+                    </button>
+                  )}
+                  <button type="button" className="ds-btn sm" onClick={() => setAdding('item')}>
+                    {`+ ${S.cart.newItem}`}
+                  </button>
+                </div>
+              )}
+              <ItemPickerPanel items={pickerItems} added={addedCodes} onAdd={addItem} />
+            </>
           ) : undefined
         }
         summary={
@@ -370,6 +400,20 @@ export function ReceiptFormRoute() {
           </>
         }
       />
+      {adding === 'cartela' && (
+        <NewCartela
+          customerId={isCustomerMaterial ? partyId || null : null}
+          onPick={putItem}
+          onClose={() => setAdding(null)}
+        />
+      )}
+      {adding === 'item' && (
+        <NewItem
+          trackingMode={warehouse?.kind === 'ACCESSORY' ? 'QUANTITY' : 'ROLL'}
+          onPick={putItem}
+          onClose={() => setAdding(null)}
+        />
+      )}
     </>
   );
 }

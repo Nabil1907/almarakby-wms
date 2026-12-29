@@ -289,9 +289,14 @@ export function useRefName(): (
 }
 
 /** multipart/form-data upload with the access token (the JSON helper cannot send files). */
-export async function uploadFile<T>(path: string, file: File): Promise<T> {
+export async function uploadFile<T>(
+  path: string,
+  file: File | null,
+  fields: Record<string, string> = {},
+): Promise<T> {
   const form = new FormData();
-  form.append('file', file);
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  if (file) form.append('file', file);
   const res = await fetch(`${API_URL}${path}`, {
     method: 'POST',
     body: form,

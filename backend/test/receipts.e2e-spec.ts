@@ -316,6 +316,27 @@ describe('receipts (e2e)', () => {
     expect((decision?.shortageSnapshot as unknown[]).length).toBeGreaterThan(0);
   });
 
+  it('a truck without its invoice is received, and two of them are not taken for the same invoice', async () => {
+    for (let i = 0; i < 2; i++) {
+      const f = await fabricFixture();
+      const draft = (
+        await createDraft(keeper.auth, {
+          factoryId: w.f1.id,
+          warehouseId: f.wh.id,
+          supplierId: supplier.id,
+          supplierInvoiceNo: null,
+          lines: [{ itemId: f.item.id, rolls: [{ supplierLength: '50', actualLength: '50' }] }],
+        })
+      ).body;
+      const sent = await http(app)
+        .post(`/receipts/${draft.id}/submit`)
+        .set(keeper.auth)
+        .send({})
+        .expect(200);
+      expect(sent.body.status).toBe('PENDING_CONFIRM');
+    }
+  });
+
   it('duplicate invoice: refused without the override, accepted with it and a reason', async () => {
     const f1 = await fabricFixture();
     const f2 = await fabricFixture();

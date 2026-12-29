@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { S } from '../i18n';
 import { ApiError } from '../lib/api';
 import { authStore, useAuth } from '../lib/auth-store';
-import { getLang } from '../lib/lang';
+import { applyLang, getLang } from '../lib/lang';
+import { applyThemeMode, readThemeMode } from '../lib/theme-mode';
 import { AuthShell } from '../components/auth-shell';
 
 export function LoginRoute() {
@@ -13,6 +14,13 @@ export function LoginRoute() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // The page is always in Arabic; the person's own language comes back with signing in.
+  useEffect(() => {
+    if (status !== 'anonymous') return;
+    applyLang('ar');
+    applyThemeMode(readThemeMode());
+  }, [status]);
 
   if (status === 'authenticated') {
     const from = (location.state as { from?: string } | null)?.from;

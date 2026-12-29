@@ -281,6 +281,7 @@ model User {
   unitsCreated                Unit[]                   @relation("UnitCreatedBy")
   itemBasesCreated            ItemBase[]               @relation("ItemBaseCreatedBy")
   itemsCreated                Item[]                   @relation("ItemCreatedBy")
+  cartelasCreated             Cartela[]                @relation("CartelaCreatedBy")
   itemMinLevelsCreated        ItemMinLevel[]           @relation("ItemMinLevelCreatedBy")
   customersCreated            Customer[]               @relation("CustomerCreatedBy")
   suppliersCreated            Supplier[]               @relation("SupplierCreatedBy")
@@ -774,6 +775,7 @@ model Item {
   productionOutputs       ProductionOutput[]
   productionHandovers     ProductionHandover[]
   productionHandoverLines ProductionHandoverLine[]
+  cartelas                Cartela[]
 
   @@index([baseId])
   @@index([createdById])
@@ -784,6 +786,30 @@ model Item {
   @@index([designNo])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "items_search_trgm_idx")
   @@map("items")
+}
+
+/// A supplier's swatch card as it came off the truck: the code written on it by hand and its picture.
+/// Until somebody says which fabric it is, `item` is a placeholder made with the card.
+model Cartela {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// As written on the card.
+  code        String
+  /// The code without spaces, letter case or Arabic digits: one card, however it is typed.
+  key         String   @unique
+  itemId      String   @map("item_id") @db.Uuid
+  isWaiting   Boolean  @default(true) @map("is_waiting")
+  /// Names the file `cartelas/<photo_id>.webp` in the uploads.
+  photoId     String?  @unique @map("photo_id") @db.Uuid
+  /// The picture in numbers (see cartela-print.ts), to find a card that looks like it.
+  print       Json?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String   @map("created_by_id") @db.Uuid
+
+  item      Item @relation(fields: [itemId], references: [id])
+  createdBy User @relation("CartelaCreatedBy", fields: [createdById], references: [id])
+
+  @@index([itemId])
+  @@map("cartelas")
 }
 
 /// The factory's fixed palette (codes 01-24), seeded from the factory's Excel journal.
