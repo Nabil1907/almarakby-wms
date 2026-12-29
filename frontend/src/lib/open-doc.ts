@@ -34,6 +34,7 @@ const PAGES: Record<string, string> = {
   reclassification: '/fabric/unclassified?tab=papers',
   customer_return: '/customer-returns',
   scrap: '/scrap',
+  production: '/production',
 };
 
 /**
@@ -56,6 +57,12 @@ export function notificationRoute(
       : '/invoices?tab=waiting';
   if (type === 'receipt.price')
     return documentId ? `/pricing?${done ? 'tab=priced&' : ''}${PARAM}=${documentId}` : '/pricing';
+  // The storekeeper counts suits on the page of the receipts, which the count adds to.
+  if (type === 'production.receive')
+    return documentId && !done
+      ? `/finished/receipts?${PARAM}=count:${documentId}`
+      : '/finished/receipts';
+  if (type === 'production.late') return '/production?late=1';
   const page = PAGES[about];
   if (!page) return null;
   if (!documentId) return page;

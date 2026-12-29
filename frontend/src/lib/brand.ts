@@ -6,7 +6,8 @@ import { API_URL } from './api';
  * replacing it in /admin/settings changes what this URL serves immediately, no deploy needed.
  */
 export function useBrand() {
-  const logoUrl = (variant: 'dark' | 'light', shield = false) => `${API_URL}/brand/logo?variant=${variant}${shield ? '&shield=true' : ''}`;
+  const logoUrl = (variant: 'dark' | 'light', shield = false) =>
+    `${API_URL}/brand/logo?variant=${variant}${shield ? '&shield=true' : ''}`;
   return {
     /** Full logo (shield + wordmark), black-on-light. */
     logoDark: logoUrl('dark'),

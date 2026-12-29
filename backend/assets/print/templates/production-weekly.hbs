@@ -1,0 +1,63 @@
+{{!-- page: A4 landscape --}}
+{{!-- الإنتاج الأسبوعي. Not part of the approved print pack: the factory's own weekly sheets of the craftsmen, the
+     finishing and the ironing, built from the pack's header, grid and classes. A table for each part, a row for each
+     machine and series. A box with nothing in it stays empty, to be written by hand. Counts only, never a value. --}}
+<style>
+  table.grid.week-part { margin-top: 2.5mm; table-layout: fixed; }
+  table.grid.week-part tbody td { height: {{#if tall}}8.6mm{{else}}7mm{{/if}}; padding-top: .4mm; padding-bottom: .4mm; line-height: 1.2; }
+  .week-part tr { break-inside: avoid; }
+  .week-part td.who { font-size: 8.5pt; }
+  .week-part td.who .m { color: var(--ink-2); }
+  .week-part td.who b { font-weight: 500; }
+  .week-end .signs { margin-top: 1mm; }
+  .week-end .foot { margin-top: 3mm; }
+</style>
+{{> header titleAr=doc.titleAr titleEn="Weekly Production"}}
+<section class="meta c3">
+  <div class="field"><span class="k">من السبت</span><span class="v num">{{doc.from}}</span></div>
+  <div class="field"><span class="k">إلى الخميس</span><span class="v num">{{doc.to}}</span></div>
+  <div class="field"><span class="k">الفرع</span><span class="v">{{doc.factory}}</span></div>
+</section>
+{{#each tables}}
+<table class="grid week-part">
+  <colgroup>
+    <col style="width:7mm"><col style="width:26mm"><col style="width:52mm"><col style="width:19mm">
+    {{#each @root.sizes}}<col>{{/each}}<col style="width:18mm">
+  </colgroup>
+  <thead>
+    <tr>
+      <th rowspan="2" colspan="2">{{title}}<span class="en">{{titleEn}}</span></th>
+      <th rowspan="2">المكنة والصنايعي<span class="en">Machine and craftsman</span></th>
+      <th rowspan="2">السري<span class="en">Series</span></th>
+      <th colspan="{{@root.sizes.length}}">المقاسات<span class="en">Sizes</span></th>
+      <th rowspan="2">الإجمالي<span class="en">Total</span></th>
+    </tr>
+    <tr>{{#each @root.sizes}}<th class="sz num">{{this}}</th>{{/each}}</tr>
+  </thead>
+  <tbody>
+    {{#each rows}}
+    <tr>
+      <td class="n">{{no}}</td>
+      <td class="c">{{step}}</td>
+      <td class="who"><span class="m">{{machine}}</span>{{#each workers}}{{#if @index}}، {{else}} · {{/if}}<b>{{this}}</b>{{/each}}</td>
+      <td class="c num">{{series}}</td>
+      {{#each @root.sizes}}<td class="sz num">{{lookup ../bySize this}}</td>{{/each}}
+      <td class="c num"><b>{{#if series}}{{rowTotal bySize}}{{/if}}</b></td>
+    </tr>
+    {{/each}}
+    {{#each (blank rows 5)}}<tr class="empty"><td>.</td><td></td><td></td><td></td>{{#each @root.sizes}}<td></td>{{/each}}<td></td></tr>{{/each}}
+  </tbody>
+  <tfoot><tr>
+    <td colspan="4" class="label">الإجمالي</td>
+    <td colspan="{{@root.sizes.length}}"></td>
+    <td class="num">{{total}}</td>
+  </tr></tfoot>
+</table>
+{{/each}}
+<div class="week-end">
+<section class="signs c2">
+  <div class="sign"><div class="line"></div><div class="who">المشرف</div></div>
+  <div class="sign"><div class="line"></div><div class="who">الاعتماد</div></div>
+</section>
+{{> footer}}
+</div>

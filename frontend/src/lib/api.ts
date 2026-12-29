@@ -23,7 +23,8 @@ export class ApiError extends Error {
 
   /** The message in the UI language; falls back to the other language, then to `message`. */
   localized(lang: 'ar' | 'en'): string {
-    const [first, second] = lang === 'en' ? [this.messageEn, this.messageAr] : [this.messageAr, this.messageEn];
+    const [first, second] =
+      lang === 'en' ? [this.messageEn, this.messageAr] : [this.messageAr, this.messageEn];
     return first || second || this.message;
   }
 }
@@ -31,7 +32,13 @@ export class ApiError extends Error {
 export interface SessionPayload {
   accessToken: string;
   expiresIn: number;
-  user: { id: string; username: string; fullNameAr: string; fullNameEn: string; mustChangePassword: boolean };
+  user: {
+    id: string;
+    username: string;
+    fullNameAr: string;
+    fullNameEn: string;
+    mustChangePassword: boolean;
+  };
 }
 
 // The access token lives in memory only: never in localStorage or sessionStorage.
@@ -82,7 +89,8 @@ export function refreshSession(): Promise<SessionPayload | null> {
   if (refreshing) return refreshing;
 
   const run = async (): Promise<SessionPayload | null> => {
-    if (typeof navigator === 'undefined' || !navigator.locks || !refreshChannel) return doRefreshRequest();
+    if (typeof navigator === 'undefined' || !navigator.locks || !refreshChannel)
+      return doRefreshRequest();
 
     // `ifAvailable: true` never queues: a tab that cannot grab the lock finds out immediately
     // (lock === null) and waits for the broadcast instead of calling the API itself.
@@ -90,7 +98,10 @@ export function refreshSession(): Promise<SessionPayload | null> {
       void navigator.locks.request(REFRESH_LOCK, { ifAvailable: true }, async (lock) => {
         if (lock) {
           const result = await doRefreshRequest();
-          refreshChannel.postMessage({ type: 'refreshed', payload: result } satisfies RefreshMessage);
+          refreshChannel.postMessage({
+            type: 'refreshed',
+            payload: result,
+          } satisfies RefreshMessage);
           resolve(result);
           return;
         }
@@ -134,7 +145,14 @@ async function send(path: string, opts: RequestOptions, retried: boolean): Promi
       body: json !== undefined ? JSON.stringify(json) : undefined,
     });
   } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', 'تعذر الاتصال بالخادم', undefined, 'تعذر الاتصال بالخادم', 'Could not reach the server');
+    throw new ApiError(
+      0,
+      'NETWORK_ERROR',
+      'تعذر الاتصال بالخادم',
+      undefined,
+      'تعذر الاتصال بالخادم',
+      'Could not reach the server',
+    );
   }
   // 401 on a normal call: refresh once, then retry once. Auth endpoints never retry.
   if (res.status === 401 && !retried && !path.startsWith('/auth/')) {
@@ -147,7 +165,14 @@ async function send(path: string, opts: RequestOptions, retried: boolean): Promi
 async function toError(res: Response): Promise<ApiError> {
   const body: unknown = await res.json().catch(() => undefined);
   const e = (body ?? {}) as Partial<ApiErrorBody>;
-  return new ApiError(res.status, e.code ?? 'UNKNOWN', e.messageAr ?? e.message ?? '', e.details, e.messageAr ?? e.message, e.messageEn);
+  return new ApiError(
+    res.status,
+    e.code ?? 'UNKNOWN',
+    e.messageAr ?? e.message ?? '',
+    e.details,
+    e.messageAr ?? e.message,
+    e.messageEn,
+  );
 }
 
 export async function api<T = void>(path: string, opts: RequestOptions = {}): Promise<T> {

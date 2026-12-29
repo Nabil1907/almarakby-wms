@@ -37,6 +37,8 @@ export interface SeriesReconciliationRow {
   received: number;
   unexplained: number;
   explained: { reason: VarianceReason; qty: number }[];
+  /** Suits that can no longer be completed because pieces were ruined, and that nobody recorded yet. */
+  suggestedWaste: number;
 }
 /** Fabric cut for a series; `outstanding` is still at cutting. */
 export interface SeriesFabricRow {

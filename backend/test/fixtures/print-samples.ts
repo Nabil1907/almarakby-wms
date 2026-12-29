@@ -10,7 +10,7 @@ const common = {
 const copy = (labelAr: string, labelEn: string) => ({ labelAr, labelEn });
 /** A copy with no name on it. */
 const plain = copy('', '');
-const suitSizes = [44, 46, 48, 50, 52, 54, 56, 58, 60, 62];
+const suitSizes = [44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64];
 const shirtSizes = Array.from({ length: 16 }, (_, i) => 38 + i * 2);
 
 const invoiceLines = [

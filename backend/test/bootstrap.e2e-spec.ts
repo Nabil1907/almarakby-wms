@@ -55,6 +55,8 @@ describe('bootstrap: an empty database with an admin and the owner', () => {
         'CurrencyRateHistory',
         'Customer',
         'Permission',
+        'ProductionStage',
+        'ProductionStep',
         'Role',
         'RolePermission',
         'Setting',

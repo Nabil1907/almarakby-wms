@@ -74,6 +74,8 @@ export interface BaseRow {
   stockUnitId: string;
   purchaseUnitId: string;
   purchaseFactor: string;
+  /** Finished goods: the pieces followed in production. */
+  productionParts: ('JACKET' | 'TROUSERS')[];
   isActive: boolean;
   category: Category;
   stockUnit: Unit;

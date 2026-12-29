@@ -33,6 +33,10 @@ import { OverrideRepository } from '../modules/rbac/override.repository';
 import { PartyRepository } from '../modules/parties/party.repository';
 import { PermissionRepository } from '../modules/rbac/permission.repository';
 import { PriceListRepository } from '../modules/sales/price-list.repository';
+import { ProductionHandoverRepository } from '../modules/production/production-handover.repository';
+import { ProductionMoveRepository } from '../modules/production/production-move.repository';
+import { ProductionOutputRepository } from '../modules/production/production-output.repository';
+import { ProductionStageRepository } from '../modules/production/production-stage.repository';
 import { ReceiptPriceRepository } from '../modules/costing/receipt-price.repository';
 import { ReceiptRepository } from '../modules/receipts/receipt.repository';
 import { ReclassificationRepository } from '../modules/stock/reclassification/reclassification.repository';
@@ -41,6 +45,7 @@ import { RoleRepository } from '../modules/rbac/role.repository';
 import { RollRepository } from '../modules/stock/roll.repository';
 import { SalesOrderRepository } from '../modules/sales/sales-order.repository';
 import { SeriesRepository } from '../modules/finished/series.repository';
+import { StageSupervisorRepository } from '../modules/production/stage-supervisor.repository';
 import { SessionRepository } from '../modules/auth/session.repository';
 import { SettingRepository } from '../modules/settings/setting.repository';
 import { StockIntegrityRepository } from '../modules/stock/stock-integrity.repository';
@@ -51,6 +56,8 @@ import { UnitRepository } from '../modules/catalog/unit.repository';
 import { UsageRepository } from '../modules/usage/usage.repository';
 import { UserRepository } from '../modules/users/user.repository';
 import { UserRoleRepository } from '../modules/users/user-role.repository';
+import { WorkerRepository } from '../modules/production/worker.repository';
+import { WorkstationRepository } from '../modules/production/workstation.repository';
 import { WarehouseRepository } from '../modules/structure/warehouse.repository';
 
 /** Every repository. PrismaModule provides them globally; they depend on nothing but the TransactionManager. */
@@ -90,6 +97,10 @@ export const REPOSITORIES = [
   PartyRepository,
   PermissionRepository,
   PriceListRepository,
+  ProductionHandoverRepository,
+  ProductionMoveRepository,
+  ProductionOutputRepository,
+  ProductionStageRepository,
   ReceiptPriceRepository,
   ReceiptRepository,
   ReclassificationRepository,
@@ -100,6 +111,7 @@ export const REPOSITORIES = [
   SeriesRepository,
   SessionRepository,
   SettingRepository,
+  StageSupervisorRepository,
   StockIntegrityRepository,
   SupplierReturnRepository,
   TransferRepository,
@@ -109,4 +121,6 @@ export const REPOSITORIES = [
   UserRepository,
   UserRoleRepository,
   WarehouseRepository,
+  WorkerRepository,
+  WorkstationRepository,
 ];

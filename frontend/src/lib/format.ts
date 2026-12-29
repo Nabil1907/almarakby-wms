@@ -56,6 +56,16 @@ export function formatDate(value: DateInput): string {
   );
 }
 
+/** "12/17", "17 Dec": without the year, for a table with many dates of the same weeks. */
+export function formatDayMonth(value: DateInput): string {
+  const en = getLang() === 'en';
+  return new Intl.DateTimeFormat(en ? 'en-GB' : 'en-US', {
+    day: 'numeric',
+    month: en ? 'short' : 'numeric',
+    timeZone: TIME_ZONE,
+  }).format(new Date(value));
+}
+
 export function formatDateTime(value: DateInput): string {
   return latin(
     new Intl.DateTimeFormat(locale(), {

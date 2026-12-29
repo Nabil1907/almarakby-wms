@@ -285,6 +285,65 @@ export interface TransferPrintData {
   finishedLines: SizedPrintLine[];
 }
 
+interface ProductionPaper {
+  company: PrintCompany;
+  printedBy: string;
+  printedAt: string;
+  copies: PrintCopy[];
+}
+
+/** كارت التشغيل: a page for each size. What is null or missing is left empty, to be written by hand. */
+export interface ProductionCardPrintData extends ProductionPaper {
+  /** An SVG of the series number, for the scanners. */
+  barcode: string;
+  doc: {
+    number: string;
+    seriesNo: string;
+    factory: string;
+    model: string;
+    customer: string;
+  };
+  pages: {
+    size: string;
+    planned: number;
+    stages: {
+      ordinal: string;
+      name: string;
+      lines: {
+        part: string;
+        count: number | null;
+        received: string | null;
+        delivered: string | null;
+        partial: boolean;
+        returned: boolean;
+        supervisor?: string;
+        notes: string;
+      }[];
+    }[];
+  }[];
+}
+
+/** الإنتاج الأسبوعي: a table for each part, a row for each machine and series. */
+export interface ProductionWeeklyPrintData extends ProductionPaper {
+  sizes: string[];
+  /** One table alone has room for taller rows. */
+  tall: boolean;
+  doc: { titleAr: string; number: string; from: string; to: string; factory: string };
+  tables: {
+    title: string;
+    titleEn: string;
+    total: number | null;
+    rows: {
+      no: number | null;
+      step: string;
+      machine: string;
+      workers: string[];
+      series: string | null;
+      bySize: Record<string, number>;
+    }[];
+  }[];
+}
+
 /** Finished goods keep the approved wording (pieces); fabric names its unit on every line. */
 function pricedLines(lines: PricedPrintLine[]) {
   if (!lines.some((l) => l.unit)) return { lines };
@@ -357,6 +416,14 @@ export class DocumentPdfService {
       ...data,
       ...withUnits(data.lines, (l) => l.meters),
     });
+  }
+
+  renderProductionCard(data: ProductionCardPrintData): Promise<Buffer> {
+    return this.renderer.renderPdf('production-card', data as unknown as Record<string, unknown>);
+  }
+
+  renderProductionWeekly(data: ProductionWeeklyPrintData): Promise<Buffer> {
+    return this.renderer.renderPdf('production-weekly', data as unknown as Record<string, unknown>);
   }
 
   renderFinishedReceipt(data: FinishedReceiptPrintData): Promise<Buffer> {

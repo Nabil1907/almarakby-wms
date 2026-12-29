@@ -4,9 +4,12 @@ import ExcelJS from 'exceljs';
 import { normalizeSearch } from '../../common/arabic-search';
 import { cairoDate } from '../../common/cairo-time';
 import { badRequest, notFound } from '../../common/errors';
+import { ENUM_LABELS } from '../../common/labels.ar';
+import { ENUM_LABELS_EN } from '../../common/labels.en';
 import { RequestContext } from '../../common/request-context';
 import { AccessService } from '../rbac/access.service';
 import { PermissionService } from '../rbac/permission.service';
+import { ProductionBoardService } from '../production/production-board.service';
 import { docNoOf, loadScope } from '../stock/stock-view';
 import { WarehouseRepository } from '../structure/warehouse.repository';
 import { REPORTS, type ReportColumn, type ReportDefinition } from './report-catalog';
@@ -31,6 +34,7 @@ const DECIMALS: Partial<Record<ReportColumn['type'], number>> = { qty: 3, money:
 export class ReportsService {
   constructor(
     private readonly reports: ReportRepository,
+    private readonly production: ProductionBoardService,
     private readonly warehouses: WarehouseRepository,
     private readonly perms: PermissionService,
     private readonly access: AccessService,
@@ -62,7 +66,10 @@ export class ReportsService {
         'The start date is after the end date',
       );
     const { scope, seesPrice, seesAnyPrice } = await this.scopeOf(q);
-    const raw = await this.reports.run(report.key, scope);
+    const raw =
+      report.key === 'series-in-production'
+        ? await this.inProduction(scope)
+        : await this.reports.run(report.key, scope);
     const truncated = raw.length > MAX_ROWS;
     // Without a price anywhere the column is not there at all, instead of standing empty.
     const columns = report.columns.filter((c) => c.type !== 'money' || seesAnyPrice);
@@ -75,6 +82,35 @@ export class ReportsService {
     const { columns, rows, totals } = await this.run(key, q);
     const report = REPORTS.find((r) => r.key === key)!;
     return toExcel(report, columns, rows, totals, q.lang ?? 'ar');
+  }
+
+  /** PS-24: the cards of the board as rows. Suits the store has not counted yet are still in production. */
+  private async inProduction({ factoryIds, search }: ReportScope): Promise<RawRow[]> {
+    const cards = await this.production.running(factoryIds);
+    const both = (parts: string[], labels: Record<string, string>, and: string) =>
+      parts.map((p) => labels[p]).join(and);
+    return cards
+      .map((c) => ({
+        series: c.seriesNo,
+        factoryAr: c.factory.nameAr,
+        factoryEn: c.factory.nameEn,
+        code: c.model.code,
+        itemAr: `${c.model.base.nameAr} ${c.model.variantNameAr}`,
+        itemEn: `${c.model.base.nameEn} ${c.model.variantNameEn}`,
+        partAr: both(c.parts, ENUM_LABELS.ProductionPart, ' و'),
+        partEn: both(c.parts, ENUM_LABELS_EN.ProductionPart, ' and '),
+        stageAr: c.stage.nameAr,
+        stageEn: c.stage.nameEn,
+        count: c.qty + c.waiting,
+        days: c.days,
+        lateAr: c.lateDays ? 'متأخر' : 'لأ',
+        lateEn: c.lateDays ? 'Late' : 'No',
+      }))
+      .filter(
+        (r) =>
+          !search ||
+          normalizeSearch(`${r.series} ${r.code} ${r.itemAr} ${r.itemEn}`).includes(search),
+      );
   }
 
   /** 403 when it is not the caller's, 404 when there is no such place. */

@@ -27,6 +27,7 @@ import {
   type SeriesRow,
   type VarianceReason,
 } from '../lib/finished';
+import { cardLink } from '../lib/production-board';
 import { formatDateTime, formatQty } from '../lib/format';
 import { useCustomers, useTree } from '../lib/master-data';
 import { useItemName, useName } from '../lib/name';
@@ -141,6 +142,11 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     s ? { factoryId: s.factoryId } : undefined,
   );
   const canPlan = usePermission('series.manage', s ? { factoryId: s.factoryId } : undefined);
+  const seesProduction = usePermission(
+    'production.view',
+    s ? { factoryId: s.factoryId } : undefined,
+  );
+  const navigate = useNavigate();
   const [planning, setPlanning] = useState(false);
   const [recording, setRecording] = useState<string | null>(null);
   const [reason, setReason] = useState<VarianceReason>('OTHER');
@@ -151,6 +157,14 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
 
   if (!s) return <DrawerPending onClose={onClose} error={error} />;
 
+  /** One of the sizes of each model of the series. */
+  const models = [
+    ...new Map(
+      s.reconciliation.flatMap((r) =>
+        r.item?.parentItemId ? [[r.item.parentItemId, r.item] as const] : [],
+      ),
+    ).values(),
+  ];
   const refresh = () => qc.invalidateQueries({ queryKey: ['series'] });
 
   return (
@@ -209,6 +223,21 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           {m().planSet}
         </button>
       )}
+      {seesProduction && models.length > 0 && (
+        <div className="ds-row" style={{ marginTop: 10 }}>
+          {models.map((i) => (
+            <button
+              key={i.parentItemId}
+              type="button"
+              className="ds-btn sm"
+              onClick={() => navigate(cardLink(s.id, i.parentItemId!))}
+            >
+              {S.prod.card.title}
+              {models.length > 1 && ` · ${itemName(i)}`}
+            </button>
+          ))}
+        </div>
+      )}
       {planning && (
         <PlanEditor
           series={s}
@@ -246,18 +275,33 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   </td>
                   {canReconcile && !s.isClosed && (
                     <td>
-                      {r.unexplained !== 0 && (
-                        <button
-                          type="button"
-                          className="ds-btn ghost sm"
-                          onClick={() => {
-                            setRecording(r.itemId);
-                            setReason('OTHER');
-                          }}
-                        >
-                          {m().recordVariance}
-                        </button>
-                      )}
+                      <div className="ds-actions">
+                        {r.suggestedWaste > 0 && (
+                          <button
+                            type="button"
+                            className="ds-btn sm"
+                            onClick={() => {
+                              setRecording(r.itemId);
+                              setReason('PRODUCTION_WASTE');
+                              setQty(String(r.suggestedWaste));
+                            }}
+                          >
+                            {S.prod.waste.suggest(r.suggestedWaste)}
+                          </button>
+                        )}
+                        {r.unexplained !== 0 && (
+                          <button
+                            type="button"
+                            className="ds-btn ghost sm"
+                            onClick={() => {
+                              setRecording(r.itemId);
+                              setReason('OTHER');
+                            }}
+                          >
+                            {m().recordVariance}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   )}
                 </tr>

@@ -773,7 +773,19 @@ describe('daily work by role (e2e)', () => {
         itemId: o.parent.id,
         targetSets: 1,
       }).expect(201);
-      expect(body.sizes).toEqual(['44', '46', '48', '50', '52', '54', '56', '58', '60', '62']);
+      expect(body.sizes).toEqual([
+        '44',
+        '46',
+        '48',
+        '50',
+        '52',
+        '54',
+        '56',
+        '58',
+        '60',
+        '62',
+        '64',
+      ]);
       expect(body.stockBySize).toEqual({ '50': 10 });
     });
 

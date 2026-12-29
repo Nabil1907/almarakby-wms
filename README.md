@@ -74,7 +74,7 @@ Log in at http://localhost:5173/login. The sidebar shows only what the user's pe
 | `pnpm db:migrate`                  | `prisma migrate deploy` (apply committed migrations)                                                                                                                                                 |
 | `pnpm db:migrate:dev`              | `prisma migrate dev` (create a new migration while developing)                                                                                                                                       |
 | `pnpm db:seed`                     | System data and the `admin` and `owner` users, nothing else. Safe to run twice                                                                                                                       |
-| `pnpm db:grants`                   | Adds new permission keys to the roles of a running system, and nothing else. Safe to run twice                                                                                                       |
+| `pnpm db:grants`                   | Adds to a running system what a new version brought: permission keys, missing built-in roles, and the production stages with their steps. Changes nothing that is there. Safe to run twice           |
 | `pnpm db:seed:demo`                | Adds the demo data (see "Demo data (optional)"). Never runs on its own                                                                                                                               |
 | `pnpm db:reset`                    | Drop, migrate and `db:seed` (**destroys the dev database**)                                                                                                                                          |
 | `pnpm db:reset:clean --yes`        | The same, but the owner keeps the same username and password; also clears `backend/uploads` and the app's own Redis keys. Refuses in production, or when the database or Redis is not on `localhost` |
@@ -190,7 +190,9 @@ The document display number (`F1-R-26/4`) is built in the app (`common/document-
 ## Append-only design
 
 The stock is a ledger: `stock_movements` rows are only ever inserted, and `stock_balances` is a cached
-projection that must always be rebuildable from the ledger. `audit_log` is append-only too.
+projection that must always be rebuildable from the ledger. `audit_log` is append-only too, and so are the
+production moves (`production_moves`, `production_move_lines`), whose projection is `production_balances`, and the
+output of the machines (`production_outputs`).
 
 Migration `20261204111100_append_only_and_constraints` (hand-written SQL) enforces this in the database:
 
@@ -224,13 +226,13 @@ GRANT USAGE ON SCHEMA public TO wms_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO wms_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO wms_app;
 
--- the two ledgers: insert and read only
-REVOKE UPDATE, DELETE, TRUNCATE ON audit_log, stock_movements FROM wms_app;
+-- the ledgers: insert and read only
+REVOKE UPDATE, DELETE, TRUNCATE ON audit_log, stock_movements, production_moves, production_move_lines, production_outputs FROM wms_app;
 
 -- tables created by future migrations get the same grants...
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO wms_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO wms_app;
--- ...so re-run the REVOKE above after any migration that recreates these two tables.
+-- ...so re-run the REVOKE above after any migration that creates or recreates one of these tables.
 ```
 
 Point `DATABASE_URL` at `wms_app` for the running API and keep the owner URL for `prisma migrate deploy` only.
@@ -600,6 +602,7 @@ The queries go in a repository (see Architecture). Add a new permission key in `
 - categories, units, colors 001 to 024, and currencies with starting rates
 - the reserved "unknown owner" customer, which is hidden from customer lists
 - approval rules and default settings (company name, logo, print copies)
+- the seven production stages and their steps
 - the first audit entry, `system.bootstrap`, and the `admin` and `owner` users
 
 Size grids and fabric origins are fixed in the code. Running it again changes no admin edits: the `super_admin` role
@@ -872,8 +875,119 @@ purpose to test the detector itself).
   supplier returns) doesn't exist yet — this was a backend-only pass, consistent with prior sprints'
   backend-first delivery for brand-new modules.
 
+## Production stages (مراحل التشغيل)
+
+Follows every open series from cutting to the finished goods store. The design is in `docs/design/production-stages/`;
+story numbers (PS-xx) appear in the commit messages and test names. Everything lives in `backend/src/modules/production`
+and `frontend/src/routes/production`, behind the `production.*` permissions, which are scoped by factory.
+
+### Setup
+
+- **Stages and steps** are one list for the company: seven stages in a fixed order, seeded by `pnpm db:seed` and
+  `pnpm db:grants`, which only add what is missing. Names, late limits and steps are edited on the screen, by someone
+  who holds `production.setup` for all factories. Only stages 4 to 6 (craftsmen, finishing, ironing) have steps.
+- **Machines** (`Workstation`: machine, table or iron) belong to a factory and have one step. The code is unique in the
+  factory and never changes.
+- **Craftsmen** (`Worker`) are a name in a factory, without an account. Who is on a machine is a row in
+  `workstation_assignments`; a partial unique index allows one open row per machine.
+- **Stage supervisors** are existing users who hold `production.move` in the factory.
+- `ItemBase.productionParts` says which pieces of a finished item are followed (jacket, trousers or both).
+
+Nothing here is deleted, only stopped. A step cannot be stopped while an active machine works on it, and stopping a
+machine or a craftsman takes the craftsman off.
+
+| Method           | Path                                                                              | Permission                        |
+| ---------------- | --------------------------------------------------------------------------------- | --------------------------------- |
+| GET              | `/production/stages`, `/workstations`, `/workers`, `/supervisors`                 | `production.view`                 |
+| PATCH            | `/production/stages/:id`                                                          | `production.setup`, all factories |
+| POST, PATCH, PUT | `/production/steps`, `/steps/:id`, `/steps/:id/(de)activate`, `/steps/order`      | `production.setup`, all factories |
+| POST, PATCH      | `/production/workstations`, `/workstations/:id`, `/workstations/:id/(de)activate` | `production.setup`                |
+| POST, PATCH      | `/production/workers`, `/workers/:id`, `/workers/:id/(de)activate`                | `production.setup`                |
+| GET, PUT         | `/production/supervisors/candidates`, `/production/supervisors`                   | `production.setup`                |
+
+### Board and moves
+
+- `production_moves` with its lines is an append-only ledger of pieces, and `production_balances` says how many pieces
+  of each size and part stand in each stage. Every change goes through `ProductionMoveRepository.append`, which locks
+  the series first, so two people cannot hand over the same pieces. `ProductionIntegrityService.check()` compares the
+  two tables.
+- Every request carries a `clientRequestId`: sending the same one again returns the first answer and moves nothing.
+- Correction is a new move: undo writes a `REVERSAL`. Whoever recorded a move may undo it on the same Cairo day; after
+  that it takes `production.reverse`. Pieces that moved on since must be undone first.
+- A series appears in stage 1 as "not started" until cutting starts. A model with finished goods received the old way
+  stays off the board.
+- Age is counted from when the pieces standing in the stage arrived (first in, first out) and does not count Fridays.
+- Jackets and trousers move on their own and meet as suits in stage 7.
+
+| Method | Path                                            | Permission                                 |
+| ------ | ----------------------------------------------- | ------------------------------------------ |
+| GET    | `/production/board`, `/production/cards/:s/:i`  | `production.view`                          |
+| POST   | `/production/start`, `/hand-over`, `/cut-count` | `production.move`                          |
+| POST   | `/production/waste`                             | `production.move`                          |
+| POST   | `/production/moves/:id/undo`                    | `production.move`, or `production.reverse` |
+
+### Machines and output
+
+- `production_outputs` is an append-only ledger. Every row keeps the step and the craftsman of that moment, so changing
+  who is on a machine, or its step, never rewrites what was made.
+- The sheet sends the machine's total of the week for a size, and the server stores the difference. More goes to whoever
+  is on the machine now. Less is taken from the newest entries of that box and week, so nobody ends below zero.
+- One step cannot count more of a size than the pieces that reached its stage, over all machines and weeks. A later
+  return lowers that limit without touching what was recorded.
+- Weeks run from Saturday to Friday in Cairo. A week that ended takes `production.correct` and a reason; what is added to
+  it counts for the craftsman who was on the machine last in that week, and is dated on its Thursday.
+
+| Method | Path                                                      | Permission                                                  |
+| ------ | --------------------------------------------------------- | ----------------------------------------------------------- |
+| GET    | `/production/output/weekly`, `/production/output/summary` | `production.view`                                           |
+| POST   | `/production/output`                                      | `production.output`; for an ended week `production.correct` |
+| PUT    | `/production/workstations/:id/worker`                     | `production.output`                                         |
+
+### Dressing and the store
+
+- Jacket and trousers meet at dressing, matched by size. Only whole suits go to the store, in two steps: the supervisor
+  sends them (`production_handovers`, `PENDING`), and the storekeeper counts them. Until then they stay in dressing and
+  cannot be moved, ruined or sent again. The sender, or a holder of `production.reverse`, can cancel.
+- The count creates the finished goods receipt through `FinishedReceiptsService` and the `TO_STORE` moves, in one
+  transaction. What was not counted stays in dressing and the sender is told. Moves between stages never touch the stock.
+- A model that started in production is refused by the direct finished goods receipt (`SERIES_IN_PRODUCTION`). A model that
+  never started is received as before.
+- Reversing that receipt puts the suits back in dressing. In a closed series it is refused, like any other move.
+- A series does not close while a piece is in a stage or waits for the store (`PIECES_IN_PRODUCTION`).
+
+| Method | Path                                | Permission                                                      |
+| ------ | ----------------------------------- | --------------------------------------------------------------- |
+| POST   | `/production/to-store`              | `production.move`; with `receive: true` also `finished.receive` |
+| GET    | `/production/handovers`             | `finished.receive`                                              |
+| GET    | `/production/handovers/:id`         | `finished.receive` of its store, or `production.view`           |
+| POST   | `/production/handovers/:id/receive` | `finished.receive`                                              |
+| POST   | `/production/handovers/:id/cancel`  | `production.move` for one's own, or `production.reverse`        |
+
+### Papers, morning notice, reports and phone
+
+- The production card (a page for each size, with a Code 128 barcode of the series number) and the weekly sheet of a stage
+  (all its series; `blank=1` prints it empty) are `production-card.hbs` and `production-weekly.hbs` in
+  `backend/assets/print/templates`. Their copies are `print.copies.PRODUCTION_CARD` and `print.copies.PRODUCTION_WEEKLY`,
+  one copy each. The approved series card is unchanged.
+- `ProductionLateJob` runs at 08:00 Cairo every day but Friday (BullMQ; not in tests or with `STOCK_JOBS=off`). Holders of
+  `production.reverse`, without the technical admin, get one notification a day with the number of late cards in their
+  factories, and none when nothing is late. The same run logs an error if a balance does not match its moves.
+- Reports `craftsmen-output` and `series-in-production` are in the reports page (`reports.view`), with Excel.
+- Up to 600px the board shows one stage at a time, and the weekly sheet becomes a list of machines for the running week.
+
+| Method | Path                                           | Permission        |
+| ------ | ---------------------------------------------- | ----------------- |
+| GET    | `/production/cards/:seriesId/:itemId/pdf`      | `production.view` |
+| GET    | `/production/output/weekly/pdf?stageId=&week=` | `production.view` |
+
 ## Assumptions
 
+- **Production stages:** trousers pass the craftsmen stage without steps, output is recorded on the machine (and counts
+  for whoever is on it), and craftsmen are not paid by the piece, so no screen, print or response of the feature carries
+  a price, cost or wage.
+  Also assumed: «البنات» on the craftsmen's sheet is step 11 of the jacket (if it only means the hand-over to finishing,
+  stop the step in setup); every stage supervisor has an account; the late limits are the ones in setup and Friday is the
+  day off; the storekeeper counts before suits enter stock; a finished item is a jacket and trousers unless set otherwise.
 - **NestJS 11, not 12.** Nest 12 is ESM-only, which breaks Jest (NestJS default) and cannot be `require`d on Node 20.
   **Mantine 8, not 9:** Mantine 9 requires React 19; the spec says React 18.
 - **Prisma 6**, with the seed configured in `package.json#prisma` (deprecated in Prisma 7, which changes the config model).

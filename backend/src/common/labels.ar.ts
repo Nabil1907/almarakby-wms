@@ -7,6 +7,7 @@ export const PERMISSION_MODULE_LABELS: Record<PermissionModule, string> = {
   receipts: 'الاستلام',
   sales: 'المبيعات',
   finished: 'المنتج التام',
+  production: 'مراحل التشغيل',
   fabric: 'حركة الأقمشة',
   transfers: 'التحويلات',
   counts: 'الجرد',
@@ -74,6 +75,8 @@ export const ENUM_LABELS: { [E in EnumName]: Record<string, string> } = {
     FABRIC_ISSUE: 'إذن صرف قماش',
     CUTTING_RETURN: 'رجوع بواقي من القص',
   },
+  ProductionPart: { JACKET: 'جاكت', TROUSERS: 'بنطلون' },
+  WorkstationKind: { MACHINE: 'مكنة', TABLE: 'ترابيزة', IRON: 'مكواة' },
   ApprovalDecision: { PENDING: 'قيد الانتظار', APPROVED: 'تم الاعتماد', REJECTED: 'مرفوض' },
   LandedCostMethod: { BY_QTY: 'حسب الكمية', BY_VALUE: 'حسب القيمة', MANUAL: 'يدوي' },
   NotificationChannel: { IN_APP: 'داخل النظام', WHATSAPP: 'واتساب' },
@@ -220,6 +223,7 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   'stock.set_roll_length': 'تسجيل طول توب',
   'system.bootstrap': 'تجهيز النظام لأول مرة',
   'http.error': 'طلب فاشل',
+  'production.to_store': 'تسليم بدل للمخزن',
 };
 
 export { PERMISSION_MODULES };

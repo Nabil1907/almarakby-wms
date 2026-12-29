@@ -59,6 +59,8 @@ export class UpdateSettingsDto {
   @IsOptional() @IsString() @MaxLength(2000) 'print.copies.DELIVERY_NOTE'?: string;
   @IsOptional() @IsString() @MaxLength(2000) 'print.copies.FINISHED_RECEIPT'?: string;
   @IsOptional() @IsString() @MaxLength(2000) 'print.copies.TRANSFER'?: string;
+  @IsOptional() @IsString() @MaxLength(2000) 'print.copies.PRODUCTION_CARD'?: string;
+  @IsOptional() @IsString() @MaxLength(2000) 'print.copies.PRODUCTION_WEEKLY'?: string;
   @IsOptional() @IsBoolean() 'pilot.requirePaperSerial'?: boolean;
   @IsOptional() @IsBoolean() 'customerAccounts.enabled'?: boolean;
 }

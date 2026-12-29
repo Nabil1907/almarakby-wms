@@ -29,8 +29,12 @@ import { useTree } from '../lib/master-data';
 import { useItemName, useName } from '../lib/name';
 import { notifyError, notifyOk } from '../lib/notify';
 import { usePermission } from '../lib/permissions';
+import { CountDialog } from './production/count-dialog';
+import { WaitingSuits } from './production/waiting-suits';
 
 const m = () => S.fin.m;
+/** `count:<hand-over>` asks to count the suits that production handed over. */
+const COUNT = 'count:';
 
 export function FinishedReceiptsRoute() {
   const f = useUrlFilters();
@@ -87,6 +91,7 @@ export function FinishedReceiptsRoute() {
           </Can>
         }
       />
+      <WaitingSuits onCount={(id) => setOpen(`${COUNT}${id}`)} />
       <FilterToolbar
         searchKey={null}
         filters={[
@@ -106,7 +111,12 @@ export function FinishedReceiptsRoute() {
         error={error}
         onOpen={(r) => setOpen(r.id)}
       />
-      {open && <FinishedReceiptDrawer id={open} onClose={() => setOpen(null)} />}
+      {open?.startsWith(COUNT) && (
+        <CountDialog id={open.slice(COUNT.length)} onDone={setOpen} onClose={() => setOpen(null)} />
+      )}
+      {open && !open.startsWith(COUNT) && (
+        <FinishedReceiptDrawer id={open} onClose={() => setOpen(null)} />
+      )}
       {creating && <NewFinishedReceipt onClose={() => setCreating(false)} />}
     </>
   );

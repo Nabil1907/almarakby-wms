@@ -7,6 +7,7 @@ export const PERMISSION_MODULE_LABELS_EN: Record<PermissionModule, string> = {
   receipts: 'Receipts',
   sales: 'Sales',
   finished: 'Finished goods',
+  production: 'Production stages',
   fabric: 'Fabric movement',
   transfers: 'Transfers',
   counts: 'Counts',
@@ -79,6 +80,8 @@ export const ENUM_LABELS_EN: { [E in EnumName]: Record<string, string> } = {
     FABRIC_ISSUE: 'Fabric issue',
     CUTTING_RETURN: 'Cutting return',
   },
+  ProductionPart: { JACKET: 'Jacket', TROUSERS: 'Trousers' },
+  WorkstationKind: { MACHINE: 'Machine', TABLE: 'Table', IRON: 'Iron' },
   ApprovalDecision: { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected' },
   LandedCostMethod: { BY_QTY: 'By quantity', BY_VALUE: 'By value', MANUAL: 'Manual' },
   NotificationChannel: { IN_APP: 'In app', WHATSAPP: 'WhatsApp' },
@@ -224,6 +227,7 @@ export const AUDIT_EVENT_LABELS_EN: Record<string, string> = {
   'stock.set_roll_length': 'Roll length recorded',
   'system.bootstrap': 'System first set up',
   'http.error': 'Failed request',
+  'production.to_store': 'Suits handed to the store',
 };
 
 export { PERMISSION_MODULES };

@@ -116,7 +116,8 @@ describe('refreshSession across tabs (0.1)', () => {
     }
     postMessage(data: unknown) {
       for (const ch of FakeBroadcastChannel.registry[this.name] ?? [])
-        if (ch !== this) queueMicrotask(() => ch.listeners.forEach((l) => l({ data } as unknown as MessageEvent)));
+        if (ch !== this)
+          queueMicrotask(() => ch.listeners.forEach((l) => l({ data } as unknown as MessageEvent)));
     }
     addEventListener(_type: string, fn: (e: MessageEvent) => void) {
       this.listeners.add(fn);
@@ -131,7 +132,11 @@ describe('refreshSession across tabs (0.1)', () => {
   function fakeLockManager() {
     let held = false;
     return {
-      request: async (_name: string, _opts: { ifAvailable?: boolean }, cb: (lock: { name: string } | null) => Promise<unknown>) => {
+      request: async (
+        _name: string,
+        _opts: { ifAvailable?: boolean },
+        cb: (lock: { name: string } | null) => Promise<unknown>,
+      ) => {
         if (held) return cb(null);
         held = true;
         try {
@@ -168,7 +173,11 @@ describe('refreshSession across tabs (0.1)', () => {
     vi.resetModules();
     const tab3 = await import('./api');
 
-    const results = await Promise.all([tab1.refreshSession(), tab2.refreshSession(), tab3.refreshSession()]);
+    const results = await Promise.all([
+      tab1.refreshSession(),
+      tab2.refreshSession(),
+      tab3.refreshSession(),
+    ]);
 
     expect(refreshCalls).toBe(1);
     expect(results.every((r) => r?.accessToken === 'new-token')).toBe(true);

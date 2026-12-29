@@ -14,6 +14,7 @@ const ROUTE_FOR_TYPE: Record<string, string> = {
   'receipt.price': '/pricing',
   'order.issue': '/orders',
   'finished_issue.invoice': '/invoices?tab=waiting',
+  'production.receive': '/finished/receipts',
   'approval.finished_receipt': '/finished/receipts',
   'approval.finished_issue': '/orders',
   'approval.fabric_issue': '/fabric/issues?status=PENDING_APPROVAL',

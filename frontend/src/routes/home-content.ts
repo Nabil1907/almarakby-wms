@@ -94,7 +94,7 @@ export const HOME: {
       photos: [photo('white-1'), photo('white-2')],
     },
   ],
-  suitSizes: [44, 46, 48, 50, 52, 54, 56, 58, 60, 62],
+  suitSizes: [44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64],
   founder: { name: { ar: 'أحمد المراكبي', en: 'Ahmed Elmarakby' }, photo: founder },
   shop: { name: 'Gotelli', facebook: 'https://www.facebook.com/Gotelli.eg' },
   phones: ['0100 992 3090', '0114 093 8427', '0122 494 4584'],

@@ -64,6 +64,11 @@ export const ROLE_DEFS: readonly RoleDef[] = [
       'outwork.dispatch',
       'outwork.receive',
       'customer_materials.manage',
+      'production.view',
+      'production.move',
+      'production.output',
+      'production.setup',
+      'production.reverse',
       'items.edit_location',
       'export.excel',
       'imports.run',
@@ -91,6 +96,12 @@ export const ROLE_DEFS: readonly RoleDef[] = [
       'customer_returns.create',
       'scrap.create',
     ],
+  },
+  {
+    code: 'production_supervisor',
+    nameAr: 'مشرف تشغيل',
+    nameEn: 'Production Supervisor',
+    keys: ['production.view', 'production.move', 'production.output'],
   },
   {
     code: 'accountant',
@@ -147,6 +158,12 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'supplier_accounts.pay',
     'customer_accounts.view',
     'customer_accounts.pay',
+    'production.view',
+    'production.move',
+    'production.output',
+    'production.setup',
+    'production.reverse',
+    'production.correct',
   ],
   purchasing_sales: ['imports.run'],
   warehouse_manager: [
@@ -165,6 +182,11 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'rolls.set_length',
     'customer_returns.create',
     'scrap.create',
+    'production.view',
+    'production.move',
+    'production.output',
+    'production.setup',
+    'production.reverse',
   ],
   storekeeper: [
     'finished.receive',
@@ -224,6 +246,26 @@ export async function seedRoles(prisma: PrismaClient): Promise<void> {
     });
   }
   await grantNewKeys(prisma);
+}
+
+/**
+ * For a running system (`pnpm db:grants`): creates the system roles it does not have yet, with their default keys. A
+ * role that exists is not touched, not even its name. Returns the codes it created.
+ */
+export async function createMissingRoles(prisma: PrismaClient): Promise<string[]> {
+  const have = new Set((await prisma.role.findMany({ select: { code: true } })).map((r) => r.code));
+  const missing = ROLE_DEFS.filter((d) => !have.has(d.code));
+  for (const def of missing)
+    await prisma.role.create({
+      data: {
+        code: def.code,
+        nameAr: def.nameAr,
+        nameEn: def.nameEn,
+        isSystem: true,
+        rolePermissions: { create: def.keys.map((permissionKey) => ({ permissionKey })) },
+      },
+    });
+  return missing.map((d) => d.code);
 }
 
 /**

@@ -1,8 +1,11 @@
+import { applyDecorators } from '@nestjs/common';
 import { TrackingMode } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayNotEmpty,
+  ArrayUnique,
   IsArray,
   IsEnum,
   IsIn,
@@ -14,6 +17,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { ProductionPart } from '../../common/enums';
 import { CODE_MESSAGE, CODE_PATTERN } from '../../common/errors';
 import { ListQuery } from '../../common/list-query';
 import { NameAr, NameArOptional, NameEn, NameEnPatch } from '../../common/names';
@@ -84,6 +88,13 @@ export const ITEM_BASE_CODE_PATTERN = /^[A-Z][A-Z0-9-]{0,11}$/;
 const ITEM_BASE_CODE_MESSAGE =
   'كود الصنف الأساسي يبدأ بحرف ثم حروف أو أرقام أو شرطة، بحد أقصى 12 حرفًا';
 
+const ProductionParts = () =>
+  applyDecorators(
+    ArrayNotEmpty({ message: 'اختار قطعة واحدة على الأقل' }),
+    ArrayUnique(),
+    IsIn(Object.values(ProductionPart), { each: true }),
+  );
+
 export class CreateItemBaseDto {
   @Transform(upper)
   @Matches(ITEM_BASE_CODE_PATTERN, { message: ITEM_BASE_CODE_MESSAGE })
@@ -96,6 +107,8 @@ export class CreateItemBaseDto {
   @IsUUID() stockUnitId!: string;
   @IsUUID() purchaseUnitId!: string;
   @Transform(asString) @Matches(DECIMAL_6, { message: DECIMAL_6_MSG }) purchaseFactor!: string;
+  /** Finished goods: the pieces followed in production. Both when left out. */
+  @IsOptional() @ProductionParts() productionParts?: (keyof typeof ProductionPart)[];
 }
 
 export class UpdateItemBaseDto {
@@ -110,6 +123,7 @@ export class UpdateItemBaseDto {
   @Transform(asString)
   @Matches(DECIMAL_6, { message: DECIMAL_6_MSG })
   purchaseFactor?: string;
+  @IsOptional() @ProductionParts() productionParts?: (keyof typeof ProductionPart)[];
 }
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;

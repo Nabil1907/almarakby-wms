@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { seedApprovalRules } from './approvals';
 import { seedAuditGenesis } from './genesis';
 import { seedPermissions } from './permissions';
+import { seedProduction } from './production';
 import { seedReference } from './reference';
 import { seedRoles } from './roles';
 import { seedSettings } from './settings';
@@ -20,6 +21,7 @@ export async function bootstrap(
   await seedRoles(prisma);
   await seedReference(prisma);
   await seedApprovalRules(prisma);
+  await seedProduction(prisma);
   await seedSettings(prisma);
   return seedFirstUsers(prisma, options);
 }
