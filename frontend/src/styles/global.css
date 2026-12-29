@@ -16,9 +16,9 @@ body {
   line-height: 1.5;
 }
 
-/* The tape focus ring on every focusable element. Never removed. */
+/* The focus ring on every focusable element. Never removed. */
 :focus-visible {
-  outline: 2.5px solid var(--tape) !important;
+  outline: 2.5px solid var(--focus) !important;
   outline-offset: 1px;
 }
 
@@ -38,9 +38,9 @@ body {
 /* The admin pages are built from Mantine parts: give them the look of ds-input, ds-lbl, ds-btn, ds-tbl and ds-chip. */
 .mantine-Input-input {
   --input-bg: var(--surface);
-  --input-bd: var(--line);
+  --input-bd: var(--line2);
   --input-color: var(--ink);
-  border-width: 1.5px;
+  border-width: 1px;
 }
 .mantine-Input-input:disabled {
   --input-disabled-bg: var(--surface);
@@ -53,8 +53,8 @@ body {
   font-weight: 400;
 }
 .mantine-Button-root {
-  border-width: 1.5px;
-  font-weight: 500;
+  border-width: 1px;
+  font-weight: 600;
 }
 .mantine-Button-root[data-variant='filled'],
 .mantine-Badge-root[data-variant='filled'] {
@@ -65,7 +65,7 @@ body {
 .mantine-Button-root:disabled:not([data-loading]) {
   background: var(--button-bg, var(--navy));
   color: var(--button-color, var(--ink));
-  border: 1.5px solid var(--line);
+  border: 1px solid var(--line2);
   opacity: 0.55;
 }
 .mantine-Button-root[data-variant='filled']:disabled:not([data-loading]),
@@ -74,7 +74,8 @@ body {
 }
 .mantine-Badge-root {
   text-transform: none;
-  font-weight: 500;
+  border-radius: 6px;
+  font-weight: 600;
 }
 .mantine-Table-table {
   --table-border-color: var(--line);
@@ -82,7 +83,7 @@ body {
 }
 .mantine-Table-thead {
   --table-sticky-header-offset: 0;
-  background: var(--surface2);
+  background: var(--head);
 }
 .mantine-Table-th {
   color: var(--muted);
@@ -93,7 +94,7 @@ body {
   --checkbox-color: var(--navy);
   --checkbox-icon-color: var(--on-navy);
   background: var(--surface);
-  border-color: var(--line);
+  border-color: var(--line2);
 }
 .mantine-Checkbox-input:checked {
   background: var(--navy);

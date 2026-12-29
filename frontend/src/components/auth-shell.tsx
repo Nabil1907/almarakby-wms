@@ -1,5 +1,6 @@
 import type { FormEventHandler, ReactNode } from 'react';
 import { S } from '../i18n';
+import { WithName } from '../routes/home-name';
 import { BrandLogo } from './brand-logo';
 import { LangSwitch } from './lang-switch';
 
@@ -27,14 +28,18 @@ export function AuthShell({
             </h2>
             <p style={{ margin: 0, lineHeight: 1.7 }}>{S.login.heroSubtitle}</p>
           </div>
-          <div className="ds-lbrand-foot">{S.ds.brand}</div>
+          <div className="ds-lbrand-foot">
+            <WithName>{S.ds.brand}</WithName>
+          </div>
         </aside>
         <form className="ds-lform" onSubmit={onSubmit}>
           <div style={{ display: 'flex' }}>
             <LangSwitch />
           </div>
           <h1>{title}</h1>
-          <p className="ds-muted">{S.ds.brand}</p>
+          <p className="ds-muted">
+            <WithName>{S.ds.brand}</WithName>
+          </p>
           {error && (
             <div role="alert" className="ds-chip warn ds-lnote">
               {error}

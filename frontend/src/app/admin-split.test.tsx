@@ -1,6 +1,6 @@
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { S } from '../i18n';
@@ -39,7 +39,11 @@ const me = {
   preferredLanguage: 'ar',
 };
 
+/** What the server answers for the signed-in user's permissions. */
+let held: string[] = [];
+
 async function open(path: string, keys: string[]) {
+  held = keys;
   setAccessToken('t');
   await authStore.loadUser();
   const qc = new QueryClient({
@@ -65,11 +69,13 @@ beforeEach(() => {
       const body =
         path === '/me'
           ? me
-          : path === '/structure/tree'
-            ? { factories: [] }
-            : /^\/(me|units|categories|colors|currencies|meta|import)/.test(path)
-              ? []
-              : { items: [], total: 0, page: 1, pageSize: 50 };
+          : path === '/me/permissions'
+            ? perms(held)
+            : path === '/structure/tree'
+              ? { factories: [] }
+              : /^\/(me|units|categories|colors|currencies|meta|import)/.test(path)
+                ? []
+                : { items: [], total: 0, page: 1, pageSize: 50 };
       return new Response(JSON.stringify(body), { status: 200 });
     }),
   );
@@ -93,14 +99,15 @@ describe('the owner and the administration section', () => {
   });
 
   it('the owner sees no link to the administration; the admin does', async () => {
-    await open('/approvals', OWNER);
+    await open('/profile', OWNER);
+    fireEvent.click(await screen.findByRole('button', { name: S.menu.sales }));
     expect(await screen.findByRole('link', { name: S.fin.nav.prices })).toHaveAttribute(
       'href',
       '/prices',
     );
     expect(screen.queryByRole('link', { name: S.nav.admin })).toBeNull();
     cleanup();
-    await open('/approvals', ADMIN);
+    await open('/profile', ADMIN);
     expect(await screen.findByRole('link', { name: S.nav.admin })).toBeInTheDocument();
   });
 

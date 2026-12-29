@@ -1,23 +1,29 @@
-/* Design tokens. Source of truth: docs/design/prototype.html (:root). Light by default;
+/* Design tokens. Light by default;
    dark follows the system unless the user chose a theme (html[data-theme]). */
 :root {
-  --bg: #eef1f5;
+  --bg: #f5f7fa;
   --surface: #ffffff;
-  --surface2: #f3f5f8;
-  --ink: #18202e;
-  --muted: #5d6779;
-  --navy: #1f2a44;
+  --head: #fafbfd;
+  --line2: #cfd6e2;
+  --tint: #e6ecf8;
+  --bar: #5f7dbd;
+  --bar-late: #c2473d;
+  --focus: #2f5fd0;
+  --surface2: #f3f5f9;
+  --ink: #17233f;
+  --muted: #5a6478;
+  --navy: #22386e;
   --on-navy: #ffffff;
-  --side: #1b2438;
+  --side: #17233f;
   --side-ink: #c9d2e3;
-  --tape: #c9961f;
-  --tape-soft: #fbf1d6;
-  --ok: #257a48;
-  --ok-soft: #e1f2e7;
+  --tape: #9a6408;
+  --tape-soft: #fff4d9;
+  --ok: #1f6b40;
+  --ok-soft: #e4f3ea;
   --warn: #b3261e;
-  --warn-soft: #fbe4e1;
-  --line: #dde2ea;
-  --hover: #f5f7fb;
+  --warn-soft: #fbe9e7;
+  --line: #e3e7ee;
+  --hover: #f2f5fb;
   /* fixed helper colours used on the sidebar and printed paper */
   --side-hover: rgba(255, 255, 255, 0.06);
   --side-on: rgba(255, 255, 255, 0.1);
@@ -29,24 +35,30 @@
   --paper-line: #bbbbbb;
   --paper-head: #f1f1f1;
   --on-solid: #ffffff;
-  --font: 'Readex Pro', 'Segoe UI', Tahoma, system-ui, sans-serif;
-  --r-input: 10px;
-  --r-card: 14px;
+  --font: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, system-ui, sans-serif;
+  --r-input: 8px;
+  --r-card: 12px;
   --r-table: 12px;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #0e131c;
-    --surface: #161d2a;
-    --surface2: #1c2433;
+    --bg: #0f1420;
+    --surface: #161d2c;
+    --head: #1a2333;
+    --line2: #3a475f;
+    --tint: #26334f;
+    --bar: #7f9bd8;
+    --bar-late: #e0776d;
+    --focus: #8fb0ff;
+    --surface2: #1c2536;
     --ink: #e7ebf2;
     --muted: #9aa5b8;
     --navy: #a9c0f0;
     --on-navy: #0e131c;
     --on-solid: #0e131c;
-    --side: #0b1019;
+    --side: #0b101b;
     --side-ink: #aeb9cc;
     --tape: #e6be55;
     --tape-soft: #3a311a;
@@ -54,22 +66,28 @@
     --ok-soft: #163324;
     --warn: #f28c82;
     --warn-soft: #3c1e1c;
-    --line: #2a3446;
-    --hover: #1e2738;
+    --line: #29344a;
+    --hover: #1d2739;
     color-scheme: dark;
   }
 }
 
 [data-theme='dark'] {
-  --bg: #0e131c;
-  --surface: #161d2a;
-  --surface2: #1c2433;
+  --bg: #0f1420;
+  --surface: #161d2c;
+  --head: #1a2333;
+  --line2: #3a475f;
+  --tint: #26334f;
+  --bar: #7f9bd8;
+  --bar-late: #e0776d;
+  --focus: #8fb0ff;
+  --surface2: #1c2536;
   --ink: #e7ebf2;
   --muted: #9aa5b8;
   --navy: #a9c0f0;
   --on-navy: #0e131c;
   --on-solid: #0e131c;
-  --side: #0b1019;
+  --side: #0b101b;
   --side-ink: #aeb9cc;
   --tape: #e6be55;
   --tape-soft: #3a311a;
@@ -77,31 +95,37 @@
   --ok-soft: #163324;
   --warn: #f28c82;
   --warn-soft: #3c1e1c;
-  --line: #2a3446;
-  --hover: #1e2738;
+  --line: #29344a;
+  --hover: #1d2739;
   color-scheme: dark;
 }
 
 /* A scoped light panel (the gallery pins each panel's theme) */
 [data-theme='light'] {
-  --bg: #eef1f5;
+  --bg: #f5f7fa;
   --surface: #ffffff;
-  --surface2: #f3f5f8;
-  --ink: #18202e;
-  --muted: #5d6779;
-  --navy: #1f2a44;
+  --head: #fafbfd;
+  --line2: #cfd6e2;
+  --tint: #e6ecf8;
+  --bar: #5f7dbd;
+  --bar-late: #c2473d;
+  --focus: #2f5fd0;
+  --surface2: #f3f5f9;
+  --ink: #17233f;
+  --muted: #5a6478;
+  --navy: #22386e;
   --on-navy: #ffffff;
   --on-solid: #ffffff;
-  --side: #1b2438;
+  --side: #17233f;
   --side-ink: #c9d2e3;
-  --tape: #c9961f;
-  --tape-soft: #fbf1d6;
-  --ok: #257a48;
-  --ok-soft: #e1f2e7;
+  --tape: #9a6408;
+  --tape-soft: #fff4d9;
+  --ok: #1f6b40;
+  --ok-soft: #e4f3ea;
   --warn: #b3261e;
-  --warn-soft: #fbe4e1;
-  --line: #dde2ea;
-  --hover: #f5f7fb;
+  --warn-soft: #fbe9e7;
+  --line: #e3e7ee;
+  --hover: #f2f5fb;
   color-scheme: light;
 }
 

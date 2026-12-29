@@ -27,8 +27,9 @@ export interface ReportResult {
   truncated: boolean;
 }
 
-export const useReportList = () =>
+export const useReportList = (enabled = true) =>
   useQuery({
+    enabled,
     queryKey: ['reports'],
     queryFn: () => api<ReportInfo[]>('/reports'),
     staleTime: Infinity,
