@@ -13,7 +13,7 @@ import { S } from '../i18n';
 import { completeCartela, linkCartela, useCartelas, type Cartela } from '../lib/cartelas';
 import { formatDate, formatNumber } from '../lib/format';
 import { ownerLabel } from '../lib/item-owner';
-import { useColors, usePaged, type BaseRow, type ItemRow } from '../lib/master-data';
+import { useAllBases, useColors, type ItemRow } from '../lib/master-data';
 import { initNames, nameBody, namesOk, useItemName, useName, type NamePair } from '../lib/name';
 import { notifyOk } from '../lib/notify';
 import { itemKind } from '../lib/stock';
@@ -103,7 +103,7 @@ function Settle({ card, onClose }: { card: Cartela; onClose: () => void }) {
   const [colorId, setColorId] = useState('');
   const [names, setNames] = useState<NamePair>(initNames());
   const [code, setCode] = useState('');
-  const { data: bases } = usePaged<BaseRow>('bases', '/item-bases', { pageSize: 200 });
+  const { data: bases } = useAllBases();
   const { data: colors } = useColors();
 
   const save = useMutation({

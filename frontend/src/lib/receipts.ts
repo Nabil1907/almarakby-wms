@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
-import { qs, type ItemRow, type Paged, type Params } from './master-data';
+import { fetchAll, qs, type ItemRow, type Paged, type Params } from './master-data';
 import type { RefName } from './stock';
 
 export type ReceiptStatus =
@@ -99,7 +99,7 @@ export function useReceiptPickerItems(warehouseKind: string | undefined) {
     warehouseKind === 'ACCESSORY' ? 'QUANTITY' : warehouseKind ? 'ROLL' : undefined;
   return useQuery({
     queryKey: ['receipts', 'picker-items', trackingMode],
-    queryFn: () => api<Paged<ItemRow>>(`/items${qs({ trackingMode, pageSize: 500 })}`),
+    queryFn: () => fetchAll<ItemRow>('/items', { trackingMode }),
     enabled: !!warehouseKind,
   });
 }

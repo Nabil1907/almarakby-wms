@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { S } from '../i18n';
 import { api } from '../lib/api';
 import { createCartela, findCartela, type Cartela, type CartelaMatches } from '../lib/cartelas';
-import { useColors, usePaged, type BaseRow, type ItemRow } from '../lib/master-data';
+import { useAllBases, useColors, type ItemRow } from '../lib/master-data';
 import { initNames, nameBody, namesOk, useItemName, useName, type NamePair } from '../lib/name';
 import { notifyOk } from '../lib/notify';
 import { CartelaPhoto } from './cartela-photo';
@@ -161,7 +161,7 @@ export function NewItem({
 }) {
   const name = useName();
   const added = useAdded(onPick, onClose);
-  const { data: bases } = usePaged<BaseRow>('bases', '/item-bases', { pageSize: 200 });
+  const { data: bases } = useAllBases();
   const { data: colors } = useColors();
   const [baseId, setBaseId] = useState('');
   const [colorId, setColorId] = useState('');

@@ -69,6 +69,23 @@ type RefreshMessage = { type: 'refreshed'; payload: SessionPayload | null };
 const refreshChannel: BroadcastChannel | null =
   typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(REFRESH_CHANNEL) : null;
 
+/** The user a token belongs to; null for anything that is not one of our tokens. */
+function userOf(token: string | null): string | null {
+  try {
+    const part = token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return (JSON.parse(atob(part)) as { sub?: string }).sub ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// A refresh ends the session the other tabs still hold, so each of them takes the new token at
+// once. Otherwise two open tabs keep ending each other's session. Only for the same user.
+refreshChannel?.addEventListener('message', (e: MessageEvent<RefreshMessage>) => {
+  const next = e.data?.type === 'refreshed' ? e.data.payload : null;
+  if (next && accessToken && userOf(accessToken) === next.user.id) accessToken = next.accessToken;
+});
+
 async function doRefreshRequest(): Promise<SessionPayload | null> {
   try {
     const res = await fetch(`${API_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
@@ -127,10 +144,12 @@ export function refreshSession(): Promise<SessionPayload | null> {
 export interface RequestOptions extends Omit<RequestInit, 'body'> {
   /** Sent as a JSON body. */
   json?: unknown;
+  /** Sent as a multipart body (files). */
+  form?: FormData;
 }
 
 async function send(path: string, opts: RequestOptions, retried: boolean): Promise<Response> {
-  const { json, headers, ...init } = opts;
+  const { json, form, headers, ...init } = opts;
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -142,7 +161,7 @@ async function send(path: string, opts: RequestOptions, retried: boolean): Promi
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         ...headers,
       },
-      body: json !== undefined ? JSON.stringify(json) : undefined,
+      body: form ?? (json !== undefined ? JSON.stringify(json) : undefined),
     });
   } catch {
     throw new ApiError(

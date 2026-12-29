@@ -221,6 +221,26 @@ export function usePaged<T>(key: string, path: string, params: Params) {
     placeholderData: (prev) => prev,
   });
 }
+/** The whole list, however long it is: for a picker, where a missing row looks like it does not exist. */
+export async function fetchAll<T>(path: string, params: Params = {}): Promise<Paged<T>> {
+  const page = (n: number) => api<Paged<T>>(`${path}${qs({ ...params, page: n, pageSize: 1000 })}`);
+  const all = await page(1);
+  for (let n = 2; all.items.length < all.total; n++) {
+    const { items } = await page(n);
+    if (!items.length) break;
+    all.items.push(...items);
+  }
+  return all;
+}
+/** Every base item, for a select. */
+export function useAllBases() {
+  const enabled = useEnabled();
+  return useQuery({
+    queryKey: ['md', 'bases', 'all'],
+    queryFn: () => fetchAll<BaseRow>('/item-bases'),
+    enabled,
+  });
+}
 export function useUsed(entity: string, id: string | undefined) {
   return (
     useQuery({

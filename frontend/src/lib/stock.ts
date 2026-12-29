@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { S } from '../i18n';
-import { api, API_URL, ApiError, getAccessToken } from './api';
+import { api, apiBlob } from './api';
 import { useAuth } from './auth-store';
 import type { OwnedItem } from './item-owner';
 import { qs, type Paged, type Params } from './master-data';
@@ -244,30 +244,7 @@ export const itemKind = (categoryCode: string) =>
   CATEGORY_KIND[categoryCode as keyof typeof CATEGORY_KIND] ?? 'fabric';
 
 /** Fetches a binary endpoint with the access token (labels, Excel exports). */
-export async function fetchBlob(path: string): Promise<Blob> {
-  const res = await fetch(`${API_URL}${path}`, {
-    credentials: 'include',
-    headers: { Authorization: `Bearer ${getAccessToken() ?? ''}` },
-  });
-  if (!res.ok) {
-    const b = (await res.json().catch(() => ({}))) as {
-      code?: string;
-      message?: string;
-      messageAr?: string;
-      messageEn?: string;
-      details?: unknown;
-    };
-    throw new ApiError(
-      res.status,
-      b.code ?? 'UNKNOWN',
-      b.message ?? '',
-      b.details,
-      b.messageAr,
-      b.messageEn,
-    );
-  }
-  return res.blob();
-}
+export const fetchBlob = apiBlob;
 export function openBlob(blob: Blob, filename?: string) {
   const url = URL.createObjectURL(blob);
   if (filename) {
@@ -297,29 +274,7 @@ export async function uploadFile<T>(
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   if (file) form.append('file', file);
-  const res = await fetch(`${API_URL}${path}`, {
-    method: 'POST',
-    body: form,
-    credentials: 'include',
-    headers: { Authorization: `Bearer ${getAccessToken() ?? ''}` },
-  });
-  const body = (await res.json().catch(() => ({}))) as {
-    code?: string;
-    message?: string;
-    messageAr?: string;
-    messageEn?: string;
-    details?: unknown;
-  };
-  if (!res.ok)
-    throw new ApiError(
-      res.status,
-      body.code ?? 'UNKNOWN',
-      body.message ?? '',
-      body.details,
-      body.messageAr,
-      body.messageEn,
-    );
-  return body as T;
+  return api<T>(path, { method: 'POST', form });
 }
 
 /** Origin is free text without an English column: known countries are translated, anything else shows as typed. */

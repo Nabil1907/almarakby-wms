@@ -71,6 +71,22 @@ describe('api: refresh then retry', () => {
     expect(calls.filter((c) => c.url.endsWith('/stock'))).toHaveLength(2);
   });
 
+  it('sends a file again after the refresh, with the same fields', async () => {
+    const bodies: unknown[] = [];
+    script({ '/auth/refresh': [session('new-token')] });
+    const scripted = fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/auth/refresh')) return scripted(url, init);
+      bodies.push(init?.body);
+      const auth = (init?.headers as Record<string, string>).Authorization;
+      return auth === 'Bearer new-token' ? json(201, { ok: true }) : json(401, {});
+    });
+    const form = new FormData();
+    form.append('code', '541');
+    await expect(api('/cartelas', { method: 'POST', form })).resolves.toEqual({ ok: true });
+    expect(bodies).toEqual([form, form]);
+  });
+
   it('concurrent 401s share a single refresh call', async () => {
     script({
       '/a': [json(401, {}), json(200, 'a')],
@@ -184,6 +200,31 @@ describe('refreshSession across tabs (0.1)', () => {
     expect(tab1.getAccessToken()).toBe('new-token');
     expect(tab2.getAccessToken()).toBe('new-token');
     expect(tab3.getAccessToken()).toBe('new-token');
+  });
+
+  it('a tab that is not refreshing takes the new token, but only of its own user', async () => {
+    vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+    vi.stubGlobal('navigator', { locks: fakeLockManager() });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => session('new-token')),
+    );
+    const tokenOf = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`;
+    const tabs = [];
+    for (const token of [tokenOf('u'), tokenOf('u'), tokenOf('someone-else'), null]) {
+      vi.resetModules();
+      const tab = await import('./api');
+      tab.setAccessToken(token);
+      tabs.push(tab);
+    }
+    await tabs[0].refreshSession();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(tabs.map((t) => t.getAccessToken())).toEqual([
+      'new-token',
+      'new-token',
+      tokenOf('someone-else'),
+      null,
+    ]);
   });
 });
 

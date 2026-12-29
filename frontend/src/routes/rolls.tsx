@@ -7,9 +7,8 @@ import { PageHeader } from '../components/page-header';
 import { RollChips } from '../components/roll-drawer';
 import { useRollScan } from '../components/roll-scan';
 import { S } from '../i18n';
-import { api } from '../lib/api';
 import { formatNumber, formatQty } from '../lib/format';
-import { qs, usePaged, type ItemRow, type Party } from '../lib/master-data';
+import { fetchAll, usePaged, type ItemRow, type Party } from '../lib/master-data';
 import { useItemName, useName } from '../lib/name';
 import { useStoreFilters } from '../lib/warehouses';
 import { itemKind, useRefName, useRolls, type RollRow } from '../lib/stock';
@@ -27,7 +26,7 @@ export function RollsRoute() {
   const { openRoll } = useRollScan();
   const { data: items } = useQuery({
     queryKey: ['md', 'items-filter'],
-    queryFn: () => api<{ items: ItemRow[] }>(`/items${qs({ pageSize: 200 })}`),
+    queryFn: () => fetchAll<ItemRow>('/items'),
   });
   const { data: customers } = usePaged<Party>('customers-filter', '/customers', { pageSize: 100 });
   const page = Number(f.get('page') || 1);
