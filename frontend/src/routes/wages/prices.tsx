@@ -1,6 +1,6 @@
 import { IconCheck } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { EmptyState } from '../../components/empty-state';
 import { useUrlFilters } from '../../components/filter-toolbar';
@@ -24,6 +24,7 @@ import {
 } from '../../lib/wages';
 import { Chip } from '../production/chip';
 import { dayMonth, Started, StartWeek } from './started';
+import { WorkerPrices } from './worker-prices';
 
 const t = S.wages.prices;
 
@@ -38,6 +39,8 @@ function Prices({ setup }: { setup: WageSetup & { startWeek: string } }) {
   const [moving, setMoving] = useState(false);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [asking, setAsking] = useState<{ body: SavePrices; paid: number } | null>(null);
+  const [opened, setOpened] = useState<StepPrice | null>(null);
+  const close = useCallback(() => setOpened(null), []);
   const { data, error, isPlaceholderData } = useWagePrices(get('week'));
   const save = useWageWrite(savePrices);
   const check = useMutation({
@@ -142,6 +145,7 @@ function Prices({ setup }: { setup: WageSetup & { startWeek: string } }) {
               <tr>
                 <th scope="col">{t.step}</th>
                 <th scope="col">{t.price}</th>
+                <th scope="col">{t.own.column}</th>
                 <th scope="col">{t.made(dayMonth(data.fromWeek))}</th>
                 <th scope="col">{t.pay}</th>
               </tr>
@@ -156,6 +160,7 @@ function Prices({ setup }: { setup: WageSetup & { startWeek: string } }) {
                     step={s}
                     text={typed[s.id] ?? inBox(s.price)}
                     bad={wrong.includes(s)}
+                    onOwn={mayWrite || s.own.people > 0 ? () => setOpened(s) : undefined}
                     onType={mayWrite ? (v) => setTyped((o) => ({ ...o, [s.id]: v })) : undefined}
                   />
                 ))}
@@ -174,6 +179,9 @@ function Prices({ setup }: { setup: WageSetup & { startWeek: string } }) {
             </button>
           )}
         </p>
+      )}
+      {opened && (
+        <WorkerPrices step={opened} fromWeek={data.fromWeek} mayWrite={mayWrite} onClose={close} />
       )}
       <ConfirmDialog
         open={!!asking}
@@ -198,6 +206,7 @@ function PriceRow({
   text,
   bad,
   onType,
+  onOwn,
 }: {
   no: number;
   step: StepPrice;
@@ -205,10 +214,16 @@ function PriceRow({
   bad: boolean;
   /** Without it the price is only read. */
   onType?: (text: string) => void;
+  /** Opens the prices of single craftsmen on this step. */
+  onOwn?: () => void;
 }) {
   const name = useName();
   const price = moneyTyped(text);
   const has = !!price?.gt(0);
+  // Whoever has a price of their own is paid that, whatever is typed here.
+  const rest = step.made - step.own.made;
+  const pay = has ? price!.mul(rest).plus(step.own.pay) : null;
+  const isMissing = !has && (rest !== 0 || step.own.people === 0);
   return (
     <tr>
       <th scope="row">
@@ -242,9 +257,25 @@ function PriceRow({
           <small>{t.later(formatPay(step.later.price), dayMonth(step.later.fromWeek))}</small>
         )}
       </td>
+      <td>
+        {onOwn && (
+          <button
+            type="button"
+            className={`ds-btn sm${step.own.people ? '' : ' ghost'}`}
+            aria-label={`${t.own.open(step.own.people)}، ${name(step)}`}
+            onClick={onOwn}
+          >
+            {t.own.open(step.own.people)}
+          </button>
+        )}
+      </td>
       <td className="ds-muted">{S.wages.pieces(step.made)}</td>
       <td>
-        {has ? <b>{formatPay(price!.mul(step.made))}</b> : <b className="ds-neg">{t.missing}</b>}
+        {isMissing ? (
+          <b className="ds-neg">{t.missing}</b>
+        ) : (
+          <b>{formatPay(pay ?? step.own.pay)}</b>
+        )}
       </td>
     </tr>
   );

@@ -2129,6 +2129,19 @@ export const en: Dict = {
       bad: 'Enter a price above zero',
       later: (price, d) => `Then ${price} from the week of ${d}`,
       none: 'No steps yet. Add them in Machines and craftsmen',
+      own: {
+        column: 'Own price',
+        open: (n) => (n === 0 ? 'Own price for a craftsman' : `${n} with their own price`),
+        title: (step) => `Own prices: ${step}`,
+        why: (d) =>
+          `Enter a price only for those paid differently, from the week of ${d}. An empty box is paid the price of the step.`,
+        stepPrice: (price) => `Price of the step: ${price}`,
+        noStepPrice: 'The step itself has no price yet.',
+        others: 'Other craftsmen',
+        backToStep: (d) => `Then the price of the step from the week of ${d}`,
+        save: 'Save own prices',
+        saved: 'Own prices saved',
+      },
       starts: (d) => `Pay counts from Saturday ${d}.`,
       move: 'Change the start',
       alreadyPaid: (n) =>

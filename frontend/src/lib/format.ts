@@ -56,14 +56,16 @@ export function formatDate(value: DateInput): string {
   );
 }
 
-/** "12/17", "17 Dec": without the year, for a table with many dates of the same weeks. */
+/** "17/12", "17 Dec": the day first, without the year, for a table with many dates of the same weeks. */
 export function formatDayMonth(value: DateInput): string {
   const en = getLang() === 'en';
-  return new Intl.DateTimeFormat(en ? 'en-GB' : 'en-US', {
+  const parts = new Intl.DateTimeFormat('en-US', {
     day: 'numeric',
     month: en ? 'short' : 'numeric',
     timeZone: TIME_ZONE,
-  }).format(new Date(value));
+  }).formatToParts(new Date(value));
+  const part = (type: 'day' | 'month') => parts.find((p) => p.type === type)!.value;
+  return `${part('day')}${en ? ' ' : '/'}${part('month')}`;
 }
 
 export function formatDateTime(value: DateInput): string {

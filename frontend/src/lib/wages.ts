@@ -28,7 +28,8 @@ export interface StepPrice {
   nameEn: string;
   price: string | null;
   made: number;
-  pay: string | null;
+  /** Craftsmen with a price of their own on it, and their part of the work and the pay. */
+  own: { people: number; made: number; pay: string };
   later: { fromWeek: string; price: string } | null;
 }
 export interface PriceList {
@@ -39,6 +40,29 @@ export interface PriceList {
 export interface SavePrices {
   fromWeek: string;
   prices: { stepId: string; price: string }[];
+}
+
+/** One craftsman on a step; `price` is null while they are paid the step's price. */
+export interface WorkerPrice {
+  id: string;
+  name: string;
+  isActive: boolean;
+  factory: Name;
+  stations: Station[];
+  isOnStep: boolean;
+  made: number;
+  price: string | null;
+  later: { fromWeek: string; price: string | null } | null;
+}
+export interface StepWorkers {
+  fromWeek: string;
+  price: string | null;
+  workers: WorkerPrice[];
+}
+export interface SaveWorkerPrices {
+  stepId: string;
+  fromWeek: string;
+  prices: { workerId: string; price: string | null }[];
 }
 
 export const useWageSetup = () =>
@@ -66,6 +90,17 @@ export const setStartWeek = (startWeek: string) =>
 export const checkPrices = (json: SavePrices) =>
   api<{ alreadyPaid: number }>('/wages/prices/check', { method: 'POST', json });
 export const savePrices = (json: SavePrices) => api('/wages/prices', { method: 'PUT', json });
+
+export const useStepWorkers = (stepId: string, fromWeek: string) =>
+  useQuery({
+    queryKey: [...WAGES, 'prices', 'workers', stepId, fromWeek],
+    queryFn: () => api<StepWorkers>(`/wages/prices/${stepId}/workers${qs({ fromWeek })}`),
+    staleTime: 0,
+  });
+export const checkWorkerPrices = ({ stepId, ...json }: SaveWorkerPrices) =>
+  api<{ alreadyPaid: number }>(`/wages/prices/${stepId}/workers/check`, { method: 'POST', json });
+export const saveWorkerPrices = ({ stepId, ...json }: SaveWorkerPrices) =>
+  api(`/wages/prices/${stepId}/workers`, { method: 'PUT', json });
 
 /** What is typed in a money box: up to a piastre, empty for nothing, null when it is not an amount. */
 export function moneyTyped(text: string): Decimal | null {

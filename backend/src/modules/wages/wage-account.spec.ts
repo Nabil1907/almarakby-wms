@@ -1,5 +1,5 @@
 import { weekOf } from '../production/production-days';
-import { accountOf, priceBook, type PayMoney, type PayOutput } from './wage-account';
+import { accountOf, priceBook, stepPriceBook, type PayMoney, type PayOutput } from './wage-account';
 
 // 2030-01-05 is a Saturday.
 const WEEK = weekOf('2030-01-05');
@@ -31,7 +31,7 @@ const text = (a: ReturnType<typeof accountOf>) => ({
 });
 
 describe('the price of a step in a week', () => {
-  const priceOf = priceBook([
+  const priceOf = stepPriceBook([
     { stepId: 'a', price: '12', fromWeek: '2030-01-19' },
     { stepId: 'a', price: '10', fromWeek: '2030-01-05' },
   ]);
@@ -49,8 +49,36 @@ describe('the price of a step in a week', () => {
   });
 });
 
+describe('a price of their own', () => {
+  const own = (price: string | null, fromWeek: string) => ({
+    workerId: 'w',
+    stepId: 'a',
+    price,
+    fromWeek,
+  });
+  const priceOf = priceBook({
+    steps: [{ stepId: 'a', price: '10', fromWeek: '2030-01-05' }],
+    workers: [own(null, '2030-01-26'), own('15', '2030-01-12'), own('16', '2030-01-19')],
+  });
+  it.each([
+    ['never before the week it was given from', '2030-01-05', '10'],
+    ['from that week on', '2030-01-12', '15'],
+    ['the next one', '2030-01-19', '16'],
+    ['back on the price of the step', '2030-01-26', '10'],
+  ])('%s', (_name, week, price) => {
+    expect(priceOf({ workerId: 'w', stepId: 'a' }, week)?.toString()).toBe(price);
+  });
+  it("is nobody else's, and of no other step", () => {
+    expect(priceOf({ workerId: 'x', stepId: 'a' }, '2030-01-12')?.toString()).toBe('10');
+    expect(priceOf({ workerId: 'w', stepId: 'b' }, '2030-01-12')).toBeNull();
+  });
+});
+
 describe('the account of a craftsman', () => {
-  const priceOf = priceBook([{ stepId: 'a', price: '7.25', fromWeek: '2030-01-05' }]);
+  const priceOf = priceBook({
+    steps: [{ stepId: 'a', price: '7.25', fromWeek: '2030-01-05' }],
+    workers: [],
+  });
 
   it('piastres are exact', () => {
     const a = accountOf(

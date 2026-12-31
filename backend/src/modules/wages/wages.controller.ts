@@ -26,6 +26,7 @@ import {
   PricesQuery,
   SaveAdvancesDto,
   SavePricesDto,
+  SaveWorkerPricesDto,
   StartWeekDto,
   WeekQuery,
 } from './wages.dto';
@@ -74,6 +75,32 @@ export class WagesController {
   @RequirePermission('wages.prices')
   savePrices(@Body() dto: SavePricesDto) {
     return this.prices.save(dto);
+  }
+
+  /** Who has a price of their own on a step. */
+  @Get('prices/:stepId/workers')
+  @RequirePermission('wages.view')
+  stepWorkers(@Param('stepId', ParseUUIDPipe) stepId: string, @Query() q: PricesQuery) {
+    return this.prices.workers(stepId, q.fromWeek);
+  }
+
+  @Post('prices/:stepId/workers/check')
+  @HttpCode(200)
+  @RequirePermission('wages.prices')
+  checkWorkerPrices(
+    @Param('stepId', ParseUUIDPipe) stepId: string,
+    @Body() dto: SaveWorkerPricesDto,
+  ) {
+    return this.prices.checkWorkers(stepId, dto);
+  }
+
+  @Put('prices/:stepId/workers')
+  @RequirePermission('wages.prices')
+  saveWorkerPrices(
+    @Param('stepId', ParseUUIDPipe) stepId: string,
+    @Body() dto: SaveWorkerPricesDto,
+  ) {
+    return this.prices.saveWorkers(stepId, dto);
   }
 
   /** One day of one factory. Pay figures are in it only for someone with `wages.view`. */

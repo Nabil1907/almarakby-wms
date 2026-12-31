@@ -317,6 +317,7 @@ model User {
   productionMovesCreated      ProductionMove[]         @relation("ProductionMoveCreatedBy")
   productionOutputs           ProductionOutput[]       @relation("ProductionOutputCreatedBy")
   wagePricesUpdated           WagePrice[]              @relation("WagePriceUpdatedBy")
+  wageWorkerPricesUpdated     WageWorkerPrice[]        @relation("WageWorkerPriceUpdatedBy")
   wageAdvancesCreated         WageAdvance[]            @relation("WageAdvanceCreatedBy")
   wageAdvancesCancelled       WageAdvance[]            @relation("WageAdvanceCancelledBy")
   wageSettlementsPaid         WageSettlement[]         @relation("WageSettlementPaidBy")
@@ -2058,11 +2059,12 @@ model ProductionStep {
   createdById String?        @map("created_by_id") @db.Uuid
   updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  stage        ProductionStage    @relation(fields: [stageId], references: [id])
-  createdBy    User?              @relation("ProductionStepCreatedBy", fields: [createdById], references: [id])
-  workstations Workstation[]
-  outputs      ProductionOutput[]
-  wagePrices   WagePrice[]
+  stage            ProductionStage    @relation(fields: [stageId], references: [id])
+  createdBy        User?              @relation("ProductionStepCreatedBy", fields: [createdById], references: [id])
+  workstations     Workstation[]
+  outputs          ProductionOutput[]
+  wagePrices       WagePrice[]
+  workerWagePrices WageWorkerPrice[]
 
   @@index([stageId, part, sortOrder])
   @@index([createdById])
@@ -2110,6 +2112,7 @@ model Worker {
   outputs         ProductionOutput[]
   wageAdvances    WageAdvance[]
   wageSettlements WageSettlement[]
+  wagePrices      WageWorkerPrice[]
 
   @@index([factoryId])
   @@index([createdById])
@@ -2371,6 +2374,29 @@ model WagePrice {
   @@unique([stepId, fromWeek])
   @@index([updatedById])
   @@map("wage_prices")
+}
+
+/// What one craftsman is paid for a step in place of its price in `wage_prices`, from a week on. Without a price the
+/// craftsman is back on the step's own.
+model WageWorkerPrice {
+  id          String   @id @default(uuid()) @db.Uuid
+  workerId    String   @map("worker_id") @db.Uuid
+  stepId      String   @map("step_id") @db.Uuid
+  price       Decimal? @db.Decimal(14, 2)
+  /// A Saturday.
+  fromWeek    DateTime @map("from_week") @db.Date
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById String   @map("updated_by_id") @db.Uuid
+
+  worker    Worker         @relation(fields: [workerId], references: [id])
+  step      ProductionStep @relation(fields: [stepId], references: [id])
+  updatedBy User           @relation("WageWorkerPriceUpdatedBy", fields: [updatedById], references: [id])
+
+  @@unique([workerId, stepId, fromWeek])
+  @@index([stepId])
+  @@index([updatedById])
+  @@map("wage_worker_prices")
 }
 
 /// Money a craftsman took before payday. Never changed, only cancelled: another amount is a new row. One live row per

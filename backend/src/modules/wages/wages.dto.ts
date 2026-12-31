@@ -13,6 +13,7 @@ import {
   Matches,
   MaxLength,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { NotAPrice } from '../../common/decorators';
@@ -55,6 +56,24 @@ export class SavePricesDto {
   @ValidateNested({ each: true })
   @Type(() => StepPriceDto)
   prices!: StepPriceDto[];
+}
+
+class WorkerPriceDto {
+  @IsUUID() workerId!: string;
+  /** Null for the step's own price again. */
+  @ValidateIf((p: WorkerPriceDto) => p.price !== null)
+  @IsMoney('السعر غير صالح')
+  price!: string | null;
+}
+export class SaveWorkerPricesDto {
+  @IsDay() fromWeek!: string;
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(1000)
+  @ArrayUnique((p: WorkerPriceDto) => p.workerId)
+  @ValidateNested({ each: true })
+  @Type(() => WorkerPriceDto)
+  prices!: WorkerPriceDto[];
 }
 
 export class DayQuery {
@@ -139,9 +158,31 @@ export class StepRowDto {
   @NotAPrice() price!: string | null;
   /** Pieces in the week chosen. */
   made!: number;
-  pay!: string | null;
+  /** Craftsmen with a price of their own on it, and what they made and are paid for that in the week. */
+  own!: { people: number; made: number; pay: string };
   /** Another price that is already written for a later week. */
   later!: LaterPriceDto | null;
+}
+// @response-dto
+export class WorkerPriceRowDto {
+  id!: string;
+  name!: string;
+  isActive!: boolean;
+  factory!: { nameAr: string; nameEn: string | null };
+  stations!: Station[];
+  /** Made some of it in the week, or stands at a machine of it now. */
+  isOnStep!: boolean;
+  made!: number;
+  /** Their own; null when they are paid the step's price. */
+  @NotAPrice() price!: string | null;
+  later!: { fromWeek: string; price: string | null } | null;
+}
+// @response-dto
+export class StepWorkersDto {
+  fromWeek!: string;
+  /** The step's own price. */
+  @NotAPrice() price!: string | null;
+  workers!: WorkerPriceRowDto[];
 }
 export class PriceListDto {
   fromWeek!: string;

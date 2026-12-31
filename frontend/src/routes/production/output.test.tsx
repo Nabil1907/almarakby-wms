@@ -126,7 +126,7 @@ describe('PS-13 الإنتاج الأسبوعي', () => {
   it('is the paper: sizes 44 to 64, the required row, and a row for each machine', async () => {
     show('production.output');
     await screen.findByText('المطلوب');
-    screen.getByText(/من السبت 1\/5 إلى الخميس 1\/10/);
+    screen.getByText(/من السبت 5\/1 إلى الخميس 10\/1/);
     const [head, need, first] = screen.getAllByRole('row');
     const heads = within(head).getAllByRole('columnheader');
     expect(heads.map((h) => h.textContent)).toEqual([

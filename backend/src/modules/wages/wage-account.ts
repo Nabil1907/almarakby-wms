@@ -27,28 +27,66 @@ export interface PriceRow {
   /** A Saturday. */
   fromWeek: string;
 }
-export type PriceOf = (stepId: string, week: string) => Decimal | null;
+/** What one craftsman is paid for a step from a week on; without a price, the step's own again. */
+export interface WorkerPriceRow {
+  workerId: string;
+  stepId: string;
+  price: Decimal.Value | null;
+  /** A Saturday. */
+  fromWeek: string;
+}
+export type PriceOf = (work: { workerId: string; stepId: string }, week: string) => Decimal | null;
+export interface PriceRows {
+  steps: PriceRow[];
+  workers: WorkerPriceRow[];
+}
 
 /**
  * The price of a step in a week: the latest that is not after it. The first price of a step also covers the weeks
  * before it, so one that was forgotten can still be written on payday.
  */
-export function priceBook(rows: PriceRow[]): PriceOf {
-  const bySteps = new Map<string, PriceRow[]>();
-  for (const r of [...rows].sort((a, b) => (a.fromWeek < b.fromWeek ? -1 : 1)))
-    bySteps.set(r.stepId, [...(bySteps.get(r.stepId) ?? []), r]);
+export function stepPriceBook(rows: PriceRow[]): (stepId: string, week: string) => Decimal | null {
+  const bySteps = byWeek(rows, (r) => r.stepId);
   return (stepId, week) => {
     const own = bySteps.get(stepId);
-    const row = own && (own.filter((r) => r.fromWeek <= week).at(-1) ?? own[0]);
+    const row = own && (inForce(own, week) ?? own[0]);
     return row ? new Decimal(row.price) : null;
   };
+}
+
+/** The craftsman's own price where there is one in that week, never before the week it was given from. */
+export function ownPriceBook(rows: WorkerPriceRow[]): PriceOf {
+  const own = byWeek(rows, keyOf);
+  return (work, week) => {
+    const price = inForce(own.get(keyOf(work)) ?? [], week)?.price;
+    return price ? new Decimal(price) : null;
+  };
+}
+
+/** What a craftsman is paid for a step in a week: their own price, else the step's. */
+export function priceBook({ steps, workers }: PriceRows): PriceOf {
+  const [ofStep, own] = [stepPriceBook(steps), ownPriceBook(workers)];
+  return (work, week) => own(work, week) ?? ofStep(work.stepId, week);
+}
+
+const keyOf = (r: { workerId: string; stepId: string }) => `${r.workerId} ${r.stepId}`;
+const inForce = <T extends { fromWeek: string }>(rows: T[], week: string) =>
+  rows.filter((r) => r.fromWeek <= week).at(-1);
+function byWeek<T extends { fromWeek: string }>(
+  rows: T[],
+  key: (r: T) => string,
+): Map<string, T[]> {
+  const all = new Map<string, T[]>();
+  for (const r of [...rows].sort((a, b) => (a.fromWeek < b.fromWeek ? -1 : 1)))
+    all.set(key(r), [...(all.get(key(r)) ?? []), r]);
+  return all;
 }
 
 /** Rule 6: the settled price where there is one, else the price in force in the week of the row. */
 export function priceOfRow(o: PayOutput, priceOf: PriceOf): Decimal | null {
   return o.settledPrice !== null
     ? new Decimal(o.settledPrice)
-    : priceOf(o.stepId, weekOf(o.workDate).from);
+    : priceOf(o, weekOf(o.workDate).from);
 }
 
 /** What a craftsman made and took up to the end of a week. Null where a price is missing. */

@@ -273,10 +273,10 @@ it('the statement shows the sum, both tables, and the week that an old line corr
   );
   expect(await screen.findByRole('heading', { name: 'كشف حساب فاطمة' })).toBeInTheDocument();
   const [work, taken] = screen.getAllByRole('table');
-  expect(within(work).getByRole('row', { name: /الاتنين 1\/7/ })).toHaveTextContent('1,000 ج');
+  expect(within(work).getByRole('row', { name: /الاتنين 7\/1/ })).toHaveTextContent('1,000 ج');
   expect(within(taken).getByText('سلفة')).toBeInTheDocument();
   expect(screen.getByText('عليه من قبل كده').nextSibling).toHaveTextContent('150 ج');
-  expect(screen.getByText('تصحيح لأسبوع 12/29 بعد ما اتقبض')).toBeInTheDocument();
+  expect(screen.getByText('تصحيح لأسبوع 29/12 بعد ما اتقبض')).toBeInTheDocument();
   expect(button('اصرف 650.50 ج')).toBeEnabled();
   expect(button('اطبع كشف بتوقيعه')).toBeEnabled();
 });

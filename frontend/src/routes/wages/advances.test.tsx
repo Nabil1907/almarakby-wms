@@ -140,7 +140,7 @@ it('an entry of a paid week can only be read, and the page says where a new one 
     ],
   });
   expect(await box('أحمد')).toBeDisabled();
-  expect(screen.getByText('اتخصم في قبض 1/19')).toBeInTheDocument();
+  expect(screen.getByText('اتخصم في قبض 19/1')).toBeInTheDocument();
   expect(await box('أحمد', 'سلفة')).toBeEnabled();
   expect(screen.getByText(/هيتخصم من قبضه الجاي/)).toBeInTheDocument();
 });
@@ -169,10 +169,10 @@ it('when someone else changed an amount, theirs shows and the rest stays typed',
 it('asks before another day takes away what is not saved', async () => {
   show();
   await write('أحمد', '150');
-  fireEvent.click(screen.getByRole('button', { name: /السبت 1\/12/ }));
+  fireEvent.click(screen.getByRole('button', { name: /السبت 12\/1/ }));
   expect(await screen.findByRole('dialog')).toHaveTextContent('لسه ماتحفظتش');
   expect(screen.getByRole('button', { name: /الجمعة/, hidden: true })).toBeDisabled();
-  expect(screen.getByRole('button', { name: /الأحد 1\/13، إجازة/, hidden: true })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /الأحد 13\/1، إجازة/, hidden: true })).toBeEnabled();
 });
 
 it('someone who may not see pay gets a page without it', async () => {

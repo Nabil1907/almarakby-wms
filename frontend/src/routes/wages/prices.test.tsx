@@ -19,7 +19,7 @@ const step = (id: string, nameAr: string, price: string | null, made: number, st
   nameEn: id,
   price,
   made,
-  pay: null,
+  own: { people: 0, made: 0, pay: '0.00' },
   later: null,
 });
 const LIST = {
@@ -126,4 +126,76 @@ it('someone else is told who picks it', async () => {
   show({ 'GET /wages/setup': { ...SETUP, startWeek: null } }, ['wages.view']);
   expect(await screen.findByText(/صاحب المصنع ما اختارش/)).toBeInTheDocument();
   expect(screen.queryByRole('button')).toBeNull();
+});
+
+describe('a price of their own', () => {
+  const person = (id: string, name: string, price: string | null, isOnStep = true) => ({
+    id,
+    name,
+    isActive: true,
+    factory: { nameAr: 'مصنع أول', nameEn: null },
+    stations: [{ kind: 'MACHINE', code: '1' }],
+    isOnStep,
+    made: 10,
+    price,
+    later: null,
+  });
+  const WORKERS = {
+    'GET /wages/prices/a/workers': {
+      fromWeek: '2030-01-05',
+      price: '7.25',
+      workers: [
+        person('w1', 'حسن', null),
+        person('w2', 'كمال', '9.00'),
+        person('w3', 'نادر', null, false),
+      ],
+    },
+    'POST /wages/prices/a/workers/check': { alreadyPaid: 0 },
+  };
+  const open = async () => {
+    fireEvent.click((await row(/جيب/)).getByRole('button', { name: /سعر خاص/ }));
+    return within(await screen.findByRole('dialog'));
+  };
+  const box = (d: Awaited<ReturnType<typeof open>>, name: string) =>
+    d.findByRole('textbox', { name: `سعر خاص، ${name}` });
+
+  it('is sent for whoever changed; an empty box is the price of the step again', async () => {
+    const sent = show(WORKERS);
+    const d = await open();
+    expect(await box(d, 'حسن')).toHaveAttribute('placeholder', '7.25');
+    fireEvent.change(await box(d, 'حسن'), { target: { value: '٨٫٥' } });
+    fireEvent.change(await box(d, 'كمال'), { target: { value: '' } });
+    fireEvent.click(d.getByRole('button', { name: 'احفظ الأسعار الخاصة' }));
+    await waitFor(() => expect(sent.map((s) => s.method)).toEqual(['POST', 'PUT']));
+    expect(sent[1]).toMatchObject({
+      path: '/wages/prices/a/workers',
+      body: {
+        fromWeek: '2030-01-05',
+        prices: [
+          { workerId: 'w1', price: '8.50' },
+          { workerId: 'w2', price: null },
+        ],
+      },
+    });
+  });
+
+  it('refuses a zero', async () => {
+    show(WORKERS);
+    const d = await open();
+    fireEvent.change(await box(d, 'حسن'), { target: { value: '0' } });
+    expect(d.getByRole('alert')).toHaveTextContent('أكبر من صفر');
+    expect(d.getByRole('button', { name: 'احفظ الأسعار الخاصة' })).toBeDisabled();
+  });
+
+  it('the pay of a step counts each at their price', async () => {
+    const steps = [
+      { ...LIST.steps[0], own: { people: 1, made: 3, pay: '30.00' } },
+      { ...LIST.steps[1], made: 3, own: { people: 1, made: 3, pay: '30.00' } },
+    ];
+    show({ 'GET /wages/prices': { ...LIST, steps } });
+    const a = await row(/جيب/);
+    expect(a.getByText('102.50 ج')).toBeInTheDocument(); // 10 at 7.25, and 30 for the other 3.
+    expect(a.getByRole('button', { name: /صنايعي بسعر خاص/ })).toBeInTheDocument();
+    expect((await row(/قلب/)).queryByText('محتاجة سعر')).toBeNull();
+  });
 });

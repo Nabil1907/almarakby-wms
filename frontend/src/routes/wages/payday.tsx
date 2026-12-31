@@ -10,6 +10,7 @@ import { PrintButton } from '../../components/print-button';
 import { S } from '../../i18n';
 import { qs } from '../../lib/master-data';
 import { useName } from '../../lib/name';
+import { useIsPhone } from '../../lib/phone';
 import { useFactoriesFor } from '../../lib/production';
 import {
   formatPay,
@@ -47,6 +48,7 @@ function PaydayPage({ startWeek }: { startWeek: string }) {
   const factory = factories.find((f) => f.id === get('factoryId')) ?? factories[0];
   const { data, error } = usePayday(factory?.id, get('week'));
   const paying = usePaying(factory?.id, data);
+  const phone = useIsPhone();
 
   const q = get('q');
   const filter: Filter = get('show') in FILTERS ? (get('show') as Filter) : 'all';
@@ -133,7 +135,13 @@ function PaydayPage({ startWeek }: { startWeek: string }) {
                 </button>
               ))}
             </div>
-            {rows.length > 0 ? (
+            {rows.length > 0 && phone ? (
+              <ul className="wg-cards">
+                {rows.map((r) => (
+                  <Card key={r.id} row={r} data={data} paying={paying} />
+                ))}
+              </ul>
+            ) : rows.length > 0 ? (
               <Table rows={rows} data={data} paying={paying} />
             ) : (
               <EmptyState>{q ? S.wages.noOne : narrowed ? t.noneHere : t.none}</EmptyState>
@@ -235,6 +243,45 @@ function Table({ rows, data, paying }: { rows: PaydayRow[]; data: Payday; paying
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** The same row on a phone: what they receive and the button, without moving anything sideways. */
+function Card({ row, data, paying }: { row: PaydayRow; data: Payday; paying: Paying }) {
+  return (
+    <li className="ds-box wg-card">
+      <div className="hd">
+        <h2>
+          <Link className="wg-name" to={`/wages/worker/${row.id}${qs({ week: data.week.from })}`}>
+            {row.name}
+          </Link>
+          {!row.isActive && <span className="ds-chip muted wg-gap">{S.wages.stopped}</span>}
+        </h2>
+        <span className="wg-net">
+          <ToReceive row={row} />
+        </span>
+      </div>
+      <small className="ds-muted">
+        {[stationsName(row.stations), S.wages.pieces(row.pieces)].filter(Boolean).join('، ')}
+      </small>
+      <div className="wg-two">
+        <div>
+          <span className="ds-muted">{t.pay}</span>
+          <div>
+            <WorkPay row={row} />
+          </div>
+        </div>
+        <div>
+          <span className="ds-muted">{t.took}</span>
+          <div>
+            <Taken row={row} />
+          </div>
+        </div>
+      </div>
+      <div className="wg-act wg-gap-top">
+        <PayAction row={row} week={data} paying={paying} />
+      </div>
+    </li>
   );
 }
 
