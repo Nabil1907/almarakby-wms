@@ -162,3 +162,104 @@ export const useWageDay = (factoryId: string | undefined, day: string) =>
   });
 export const saveAdvances = (json: { factoryId: string; day: string; changes: AdvanceChange[] }) =>
   api<{ saved: number }>('/wages/advances', { method: 'PUT', json });
+
+export type WageState = 'DUE' | 'PAID' | 'PAID_LATER' | 'CARRIED' | 'MISSING_PRICE' | 'ZERO';
+interface Name {
+  nameAr: string;
+  nameEn: string | null;
+}
+export interface PaydayRow {
+  id: string;
+  name: string;
+  isActive: boolean;
+  stations: Station[];
+  pieces: number;
+  piecePay: string | null;
+  pocketMoney: string;
+  advances: string;
+  /** Below zero when the craftsman owes it. */
+  before: string | null;
+  net: string | null;
+  state: WageState;
+  settlement: {
+    id: string;
+    payday: string;
+    paidAt: string;
+    paidBy: Name;
+    isLatest: boolean;
+  } | null;
+}
+export interface PayWeek {
+  week: { from: string; to: string };
+  payday: string;
+  /** Only the last week that ended. */
+  isPayable: boolean;
+  isRunning: boolean;
+  today: string;
+}
+export interface Payday extends PayWeek {
+  totals: {
+    pieces: number;
+    piecePay: string;
+    pocketMoney: string;
+    advances: string;
+    toPay: string;
+    toPayPeople: number;
+    paid: string;
+  };
+  missing: { step: Name & { id: string; group: string }; workers: string[] }[];
+  rows: PaydayRow[];
+}
+export interface WorkLine {
+  day: string;
+  step: Name;
+  seriesNo: string;
+  qty: number;
+  price: string | null;
+  amount: string | null;
+}
+export interface MoneyLine {
+  day: string;
+  kind: AdvanceChange['kind'];
+  amount: string;
+}
+/** The Saturday of the week a row corrects, when that week had been paid already. */
+interface Correction {
+  correctsWeek: string | null;
+}
+export interface WageStatement extends PayWeek {
+  worker: { id: string; name: string; isActive: boolean; factory: Name & { id: string } };
+  account: PaydayRow;
+  work: WorkLine[];
+  money: MoneyLine[];
+  before: { work: (WorkLine & Correction)[]; money: (MoneyLine & Correction)[] };
+  cancelled: {
+    id: string;
+    net: string;
+    paidAt: string;
+    cancelledAt: string;
+    reason: string;
+    by: Name;
+  }[];
+}
+
+export const usePayday = (factoryId: string | undefined, week: string) =>
+  useQuery({
+    queryKey: [...WAGES, 'payday', factoryId, week],
+    queryFn: () => api<Payday>(`/wages/payday${qs({ factoryId, week })}`),
+    enabled: !!factoryId,
+    staleTime: 0,
+  });
+export const useWageStatement = (workerId: string, week: string) =>
+  useQuery({
+    queryKey: [...WAGES, 'statement', workerId, week],
+    queryFn: () => api<WageStatement>(`/wages/workers/${workerId}/statement${qs({ week })}`),
+    staleTime: 0,
+  });
+export const payWages = (json: {
+  factoryId: string;
+  week: string;
+  people: { id: string; workerId: string; net: string }[];
+}) => api<{ people: number; net: string }>('/wages/settlements', { method: 'POST', json });
+export const cancelWages = ({ id, reason }: { id: string; reason: string }) =>
+  api(`/wages/settlements/${id}/cancel`, { method: 'POST', json: { reason } });

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, type WorkstationKind } from '@prisma/client';
+import { formatSeriesNo } from '../../common/document-number';
 import { BaseRepository } from '../../prisma/base.repository';
 import type { PayMoney, PayOutput } from './wage-account';
 
@@ -28,6 +29,12 @@ export interface AccountQuery {
 
 const those = (workerIds?: string[]) =>
   workerIds ? Prisma.sql`w.id = ANY(${workerIds}::uuid[])` : Prisma.sql`TRUE`;
+
+/** Assignments that nobody closed. */
+const onNow = {
+  where: { toAt: null },
+  select: { workstation: { select: { kind: true, code: true } } },
+} satisfies Prisma.Worker$assignmentsArgs;
 
 @Injectable()
 export class WageAccountRepository extends BaseRepository {
@@ -71,10 +78,7 @@ export class WageAccountRepository extends BaseRepository {
         id: true,
         name: true,
         isActive: true,
-        assignments: {
-          where: { toAt: null },
-          select: { workstation: { select: { kind: true, code: true } } },
-        },
+        assignments: onNow,
       },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
@@ -82,5 +86,31 @@ export class WageAccountRepository extends BaseRepository {
       ...w,
       onNow: assignments.map((a): Station => a.workstation),
     }));
+  }
+
+  /** One craftsman, wherever they work. */
+  async findWorker(id: string) {
+    const found = await this.db.worker.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        isActive: true,
+        factory: { select: { id: true, nameAr: true, nameEn: true } },
+        assignments: onNow,
+      },
+    });
+    if (!found) return null;
+    const { assignments, ...worker } = found;
+    return { ...worker, onNow: assignments.map((a): Station => a.workstation) };
+  }
+
+  /** The number of each series as people say it. */
+  async findSeries(ids: string[]): Promise<Map<string, string>> {
+    const rows = await this.db.series.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, no: true, factory: { select: { seriesPrefix: true } } },
+    });
+    return new Map(rows.map((s) => [s.id, formatSeriesNo(s.factory.seriesPrefix, s.no)]));
   }
 }

@@ -1010,18 +1010,29 @@ Nobody types a count again: pay is worked out from `production_outputs`.
 - **Pocket money and advances** (`wage_advances`): one live row for a craftsman, day and kind. A new amount cancels the row
   and writes another. A save covers a whole day, sends what each box had when it was loaded, and is refused as a whole when
   someone else changed one of them (`ADVANCE_CHANGED`). Without `wages.view` the answer has no `pay` part, on the server.
+- **Payday** (`wage_settlements`): pay − pocket money − advances + what is left from before. "From before" is every row no
+  live payment covers yet: a rest that is carried, and corrections written after their week was paid. The old payment does
+  not change. Only the last week that ended can be paid, on its payday or in the days after. A net under zero is carried
+  and a missing price holds the craftsman back (WG-11).
+- A payment covers its output and advances, and keeps its figures. Its `id` comes from the screen, so sending it twice
+  pays once; a sum that is not the one on the screen refuses the whole request (`PAY_CHANGED`). Only the craftsman's
+  latest live payment can be cancelled, with a reason; its rows are open again and the payment stays on record.
 - Keys: `wages.view`, `wages.advance`, `wages.pay`, `wages.prices`. The owner has all four and the accounts the first
   three. Roles that exist get them from `pnpm db:grants`.
 
-| Method | Path                              | Permission                                      |
-| ------ | --------------------------------- | ----------------------------------------------- |
-| GET    | `/wages/setup`                    | `wages.view`, `wages.advance` or `wages.prices` |
-| PUT    | `/wages/setup/start-week`         | `wages.prices` for all factories                |
-| GET    | `/wages/prices?fromWeek=`         | `wages.view`; the counts of one's own factories |
-| POST   | `/wages/prices/check`             | `wages.prices` for all factories; saves nothing |
-| PUT    | `/wages/prices`                   | `wages.prices` for all factories                |
-| GET    | `/wages/advances?factoryId=&day=` | `wages.advance` in the factory                  |
-| PUT    | `/wages/advances`                 | `wages.advance` in the factory                  |
+| Method | Path                                 | Permission                                      |
+| ------ | ------------------------------------ | ----------------------------------------------- |
+| GET    | `/wages/setup`                       | `wages.view`, `wages.advance` or `wages.prices` |
+| PUT    | `/wages/setup/start-week`            | `wages.prices` for all factories                |
+| GET    | `/wages/prices?fromWeek=`            | `wages.view`; the counts of one's own factories |
+| POST   | `/wages/prices/check`                | `wages.prices` for all factories; saves nothing |
+| PUT    | `/wages/prices`                      | `wages.prices` for all factories                |
+| GET    | `/wages/advances?factoryId=&day=`    | `wages.advance` in the factory                  |
+| PUT    | `/wages/advances`                    | `wages.advance` in the factory                  |
+| GET    | `/wages/payday?factoryId=&week=`     | `wages.view` in the factory                     |
+| GET    | `/wages/workers/:id/statement?week=` | `wages.view` in the factory                     |
+| POST   | `/wages/settlements`                 | `wages.pay` in the factory                      |
+| POST   | `/wages/settlements/:id/cancel`      | `wages.pay` in the factory                      |
 
 ## Assumptions
 

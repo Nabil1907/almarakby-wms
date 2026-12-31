@@ -1,10 +1,32 @@
-import { Body, Controller, Get, HttpCode, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Authenticated, RequirePermission } from '../../common/decorators';
 import { WageAdvancesService } from './wage-advances.service';
+import { WagePayService } from './wage-pay.service';
+import { WagePaydayService } from './wage-payday.service';
 import { WagePricesService } from './wage-prices.service';
 import { WageSetupService } from './wage-setup.service';
-import { DayQuery, PricesQuery, SaveAdvancesDto, SavePricesDto, StartWeekDto } from './wages.dto';
+import {
+  CancelPaymentDto,
+  DayQuery,
+  PayDto,
+  PaydayQuery,
+  PricesQuery,
+  SaveAdvancesDto,
+  SavePricesDto,
+  StartWeekDto,
+  WeekQuery,
+} from './wages.dto';
 
 /** الأجور. The services check the scope: a factory's money for its own people, prices for the whole company. */
 @ApiTags('wages')
@@ -14,6 +36,8 @@ export class WagesController {
     private readonly setup: WageSetupService,
     private readonly prices: WagePricesService,
     private readonly advances: WageAdvancesService,
+    private readonly payday: WagePaydayService,
+    private readonly payments: WagePayService,
   ) {}
 
   /** Whether pay has started, and the weeks the pages offer. For anyone with a key of the module. */
@@ -60,5 +84,32 @@ export class WagesController {
   @RequirePermission('wages.advance')
   saveDay(@Body() dto: SaveAdvancesDto) {
     return this.advances.save(dto);
+  }
+
+  /** A week of one factory: the last that ended, unless another is asked for. */
+  @Get('payday')
+  @RequirePermission('wages.view')
+  list(@Query() q: PaydayQuery) {
+    return this.payday.list(q.factoryId, q.week);
+  }
+
+  @Get('workers/:id/statement')
+  @RequirePermission('wages.view')
+  statement(@Param('id', ParseUUIDPipe) id: string, @Query() q: WeekQuery) {
+    return this.payday.statement(id, q.week);
+  }
+
+  @Post('settlements')
+  @HttpCode(200)
+  @RequirePermission('wages.pay')
+  pay(@Body() dto: PayDto) {
+    return this.payments.pay(dto);
+  }
+
+  @Post('settlements/:id/cancel')
+  @HttpCode(200)
+  @RequirePermission('wages.pay')
+  cancel(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CancelPaymentDto) {
+    return this.payments.cancel(id, dto.reason);
   }
 }
