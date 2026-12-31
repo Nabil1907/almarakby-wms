@@ -9,6 +9,7 @@ import {
   IconScissors,
   IconTruckReturn,
   IconBuildingFactory2,
+  IconCash,
   IconChecks,
   IconClipboardCheck,
   IconCoin,
@@ -228,6 +229,16 @@ export const OPS_NAV: NavEntry[] = [
     to: '/production/machines',
     icon: IconNeedleThread,
     perms: ['production.view'],
+  },
+  'sep',
+  {
+    key: 'wagePrices',
+    get label() {
+      return S.wages.nav.prices;
+    },
+    to: '/wages/prices',
+    icon: IconCash,
+    perms: ['wages.view'],
   },
   'sep',
   {
@@ -557,6 +568,14 @@ export const OPS_SECTIONS: NavSection[] = [
       'makers',
       'finishedReceipts',
     ],
+  },
+  {
+    key: 's-wages',
+    get label() {
+      return S.menu.wages;
+    },
+    icon: IconCash,
+    pages: ['wagePrices'],
   },
   {
     key: 's-sales',

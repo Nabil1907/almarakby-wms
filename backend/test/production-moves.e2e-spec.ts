@@ -279,7 +279,7 @@ describe('production board and moves (e2e)', () => {
 
   describe('rules 8 to 10: age and late', () => {
     // 2019-01-05 is a Saturday, 2019-01-11 a Friday. Cutting is late after 3 days, numbering after 2.
-    it('a partial hand-over keeps the age, Fridays do not count, and late starts after the limit', async () => {
+    it('a partial hand-over keeps the age, Fridays and Sundays do not count, and late starts after the limit', async () => {
       const m = await w.model(['JACKET']);
       const s = await w.series([{ model: m, qty: { '48': 10 } }]);
       await at('2019-01-08T09:00:00+02:00', () => w.start(s.id, m).expect(200));
@@ -294,20 +294,21 @@ describe('production board and moves (e2e)', () => {
       );
       expect(await seen('2019-01-11T12:00:00+02:00')).toEqual([6, 2, 0]); // Friday
       expect(await seen('2019-01-12T12:00:00+02:00')).toEqual([6, 3, 0]); // at the limit
-      expect(await seen('2019-01-13T00:05:00+02:00')).toEqual([6, 4, 1]); // the day after it
+      expect(await seen('2019-01-13T12:00:00+02:00')).toEqual([6, 3, 0]); // Sunday
+      expect(await seen('2019-01-14T00:05:00+02:00')).toEqual([6, 4, 1]); // the day after it
 
       // First in, first out: once the four old pieces left numbering, the age is that of the new ones.
-      await at('2019-01-13T09:00:00+02:00', () =>
+      await at('2019-01-14T09:00:00+02:00', () =>
         w.move(s.id, m, 'JACKET', 1, 2, { '48': 6 }).expect(200),
       );
-      expect(await seen('2019-01-13T10:00:00+02:00', 2)).toEqual([10, 2, 0]);
-      await at('2019-01-13T11:00:00+02:00', () =>
+      expect(await seen('2019-01-14T10:00:00+02:00', 2)).toEqual([10, 2, 0]);
+      await at('2019-01-14T11:00:00+02:00', () =>
         w.move(s.id, m, 'JACKET', 2, 3, { '48': 4 }).expect(200),
       );
-      expect(await seen('2019-01-13T12:00:00+02:00', 2)).toEqual([6, 0, 0]);
+      expect(await seen('2019-01-14T12:00:00+02:00', 2)).toEqual([6, 0, 0]);
 
       // Sent back: a new age where they return. Undone: as if it never happened.
-      await at('2019-01-14T09:00:00+02:00', () =>
+      await at('2019-01-15T09:00:00+02:00', () =>
         w
           .move(
             s.id,
@@ -320,9 +321,9 @@ describe('production board and moves (e2e)', () => {
           )
           .expect(200),
       );
-      expect(await seen('2019-01-15T09:00:00+02:00')).toEqual([4, 1, 0]);
+      expect(await seen('2019-01-16T09:00:00+02:00')).toEqual([4, 1, 0]);
       await undo((await lastMove(s.id)).id, w.manager).expect(200);
-      expect(await seen('2019-01-15T09:00:00+02:00', 3)).toEqual([4, 2, 0]);
+      expect(await seen('2019-01-16T09:00:00+02:00', 3)).toEqual([4, 2, 0]);
     });
   });
 

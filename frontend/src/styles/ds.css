@@ -2605,3 +2605,62 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
 }
+
+/* الأجور */
+.wg-tbl {
+  max-height: none;
+}
+.wg-tbl td,
+.wg-tbl th {
+  padding-block: 9px;
+}
+.wg-tbl tbody th {
+  padding-inline: 14px;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: start;
+  white-space: nowrap;
+}
+.wg-tbl td small {
+  display: block;
+}
+.wg-tbl tbody tr:last-child th {
+  border-bottom: 0;
+}
+.ds-input.wg-money {
+  width: 110px;
+  text-align: start;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.wg-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+}
+.ds-chipbtn.soft.on {
+  background: var(--tint);
+  color: var(--ink);
+  border-color: var(--line2);
+  font-weight: 700;
+}
+.wg-start {
+  max-width: 640px;
+  padding: 20px;
+  margin-top: 20px;
+}
+.wg-start p {
+  color: var(--muted);
+  margin: 6px 0 16px;
+}
+.wg-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

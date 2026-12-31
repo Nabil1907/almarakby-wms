@@ -10,6 +10,7 @@ export const PERMISSION_MODULES = [
   'receipts',
   'finished',
   'production',
+  'wages',
   'sales',
   'fabric',
   'transfers',
@@ -209,6 +210,28 @@ export const PERMISSIONS = {
     module: 'production',
     nameAr: 'تصحيح إنتاج أسبوع فات',
     nameEn: 'Correct the output of a past week',
+  },
+
+  // craftsmen's pay (الأجور)
+  'wages.view': {
+    module: 'wages',
+    nameAr: 'عرض أسعار القطعة وأجور الصنايعية',
+    nameEn: 'View piece prices and craftsmen pay',
+  },
+  'wages.advance': {
+    module: 'wages',
+    nameAr: 'تسجيل المصروف والسلف',
+    nameEn: 'Record pocket money and advances',
+  },
+  'wages.pay': {
+    module: 'wages',
+    nameAr: 'صرف القبض وإلغاؤه',
+    nameEn: 'Pay the craftsmen and cancel a payment',
+  },
+  'wages.prices': {
+    module: 'wages',
+    nameAr: 'تحديد أسعار القطعة وبداية الأجور',
+    nameEn: 'Set piece prices and the week pay starts',
   },
 
   // fabric (Sprint 6: customer fabric orders, fabric issues, cutting returns, supplier returns)

@@ -194,6 +194,10 @@ projection that must always be rebuildable from the ledger. `audit_log` is appen
 production moves (`production_moves`, `production_move_lines`), whose projection is `production_balances`, and the
 output of the machines (`production_outputs`).
 
+Craftsmen's pay is stricter than a normal table but not append-only: in `wage_advances`, `wage_settlements`,
+`wage_settlement_outputs` and `wage_settlement_advances` a row can only be cancelled, once (`wages_only_cancel()` lets
+nothing but the cancel columns and `is_live` change), and is never deleted.
+
 Migration `20261204111100_append_only_and_constraints` (hand-written SQL) enforces this in the database:
 
 - `forbid_update_delete()` trigger function, attached to `audit_log` and `stock_movements`
@@ -228,6 +232,8 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO wms_app;
 
 -- the ledgers: insert and read only
 REVOKE UPDATE, DELETE, TRUNCATE ON audit_log, stock_movements, production_moves, production_move_lines, production_outputs FROM wms_app;
+-- pay: a row is cancelled, never deleted
+REVOKE DELETE, TRUNCATE ON wage_advances, wage_settlements, wage_settlement_outputs, wage_settlement_advances FROM wms_app;
 
 -- tables created by future migrations get the same grants...
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO wms_app;
@@ -926,7 +932,8 @@ machine or a craftsman takes the craftsman off.
   that it takes `production.reverse`. Pieces that moved on since must be undone first.
 - A series appears in stage 1 as "not started" until cutting starts. A model with finished goods received the old way
   stays off the board.
-- Age is counted from when the pieces standing in the stage arrived (first in, first out) and does not count Fridays.
+- Age is counted from when the pieces standing in the stage arrived (first in, first out) and does not
+  count the days off, Friday and Sunday (`DAYS_OFF` in `production-days.ts`).
 - Jackets and trousers move on their own and meet as suits in stage 7.
 
 | Method | Path                                            | Permission                                 |
@@ -979,8 +986,8 @@ machine or a craftsman takes the craftsman off.
   (all its series; `blank=1` prints it empty) are `production-card.hbs` and `production-weekly.hbs` in
   `backend/assets/print/templates`. Their copies are `print.copies.PRODUCTION_CARD` and `print.copies.PRODUCTION_WEEKLY`,
   one copy each. The approved series card is unchanged.
-- `ProductionLateJob` runs at 08:00 Cairo every day but Friday (BullMQ; not in tests or with `STOCK_JOBS=off`). Holders of
-  `production.reverse`, without the technical admin, get one notification a day with the number of late cards in their
+- `ProductionLateJob` runs at 08:00 Cairo every day but the days off (BullMQ; not in tests or with `STOCK_JOBS=off`).
+  Holders of `production.reverse`, without the technical admin, get one notification a day with the number of late cards in their
   factories, and none when nothing is late. The same run logs an error if a balance does not match its moves.
 - Reports `craftsmen-output` and `series-in-production` are in the reports page (`reports.view`), with Excel.
 - Up to 600px the board shows one stage at a time, and the weekly sheet becomes a list of machines for the running week.
@@ -990,14 +997,40 @@ machine or a craftsman takes the craftsman off.
 | GET    | `/production/cards/:seriesId/:itemId/pdf`      | `production.view` |
 | GET    | `/production/output/weekly/pdf?stageId=&week=` | `production.view` |
 
+## Craftsmen's pay (الأجور)
+
+`modules/wages`. Craftsmen are paid every Saturday for the pieces they made from the Saturday to the Friday before it.
+Nobody types a count again: pay is worked out from `production_outputs`.
+
+- **Start week** (`wages.startWeek`, set on the pages, not in the settings screen): output and money before it never
+  count. It can change until the first payment.
+- **Prices** (`wage_prices`): one a step for all models and both factories, from a Saturday on. The price of a week is the
+  latest that is not after it, and the first price of a step also covers the weeks before it. A new one can start from
+  the week being paid, the running week or the next. The old value of a price that is written again is in the activity log.
+- Keys: `wages.view`, `wages.advance`, `wages.pay`, `wages.prices`. The owner has all four and the accounts the first
+  three. Roles that exist get them from `pnpm db:grants`.
+
+| Method | Path                      | Permission                                      |
+| ------ | ------------------------- | ----------------------------------------------- |
+| GET    | `/wages/setup`            | `wages.view`, `wages.advance` or `wages.prices` |
+| PUT    | `/wages/setup/start-week` | `wages.prices` for all factories                |
+| GET    | `/wages/prices?fromWeek=` | `wages.view`; the counts of one's own factories |
+| POST   | `/wages/prices/check`     | `wages.prices` for all factories; saves nothing |
+| PUT    | `/wages/prices`           | `wages.prices` for all factories                |
+
 ## Assumptions
 
+- **Craftsmen's pay:** Saturday pays for the week that ended the day before; a step has one price for all models, sizes and
+  both factories; Friday is a day off beside Sunday; pocket money and advances are taken off in full on the next payday and
+  what does not fit is carried; only the owner and the accounts see prices and pay.
+
 - **Production stages:** trousers pass the craftsmen stage without steps, output is recorded on the machine (and counts
-  for whoever is on it), and craftsmen are not paid by the piece, so no screen, print or response of the feature carries
-  a price, cost or wage.
+  for whoever is on it). Craftsmen are paid by the piece, but only the `wages` module knows it: no screen, print or
+  response of the production feature carries a price, cost or wage.
   Also assumed: «البنات» on the craftsmen's sheet is step 11 of the jacket (if it only means the hand-over to finishing,
-  stop the step in setup); every stage supervisor has an account; the late limits are the ones in setup and Friday is the
-  day off; the storekeeper counts before suits enter stock; a finished item is a jacket and trousers unless set otherwise.
+  stop the step in setup); every stage supervisor has an account; the late limits are the ones in setup and Friday and
+  Sunday are the days off; the storekeeper counts before suits enter stock; a finished item is a jacket and trousers
+  unless set otherwise.
 - **NestJS 11, not 12.** Nest 12 is ESM-only, which breaks Jest (NestJS default) and cannot be `require`d on Node 20.
   **Mantine 8, not 9:** Mantine 9 requires React 19; the spec says React 18.
 - **Prisma 6**, with the seed configured in `package.json#prisma` (deprecated in Prisma 7, which changes the config model).

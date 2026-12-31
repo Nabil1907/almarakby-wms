@@ -8,6 +8,7 @@ export const PERMISSION_MODULE_LABELS_EN: Record<PermissionModule, string> = {
   sales: 'Sales',
   finished: 'Finished goods',
   production: 'Production stages',
+  wages: 'Craftsmen pay',
   fabric: 'Fabric movement',
   transfers: 'Transfers',
   counts: 'Counts',

@@ -48,6 +48,7 @@ import { FinishedReceiptsRoute } from '../routes/finished-receipts';
 import { BoardRoute } from '../routes/production/board';
 import { OutputRoute } from '../routes/production/output';
 import { MachinesRoute } from '../routes/production/machines';
+import { WagePricesRoute } from '../routes/wages/prices';
 import { SeriesRoute } from '../routes/series';
 import { OrdersRoute } from '../routes/orders';
 import { OrderIssueRoute } from '../routes/order-issue';
@@ -323,6 +324,14 @@ export const routes: RouteObject[] = [
             element: (
               <Guarded perms={['production.view']}>
                 <MachinesRoute />
+              </Guarded>
+            ),
+          },
+          {
+            path: 'wages/prices',
+            element: (
+              <Guarded perms={['wages.view']}>
+                <WagePricesRoute />
               </Guarded>
             ),
           },

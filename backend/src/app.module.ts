@@ -40,6 +40,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
 import { TransfersModule } from './modules/transfers/transfers.module';
 import { UsageModule } from './modules/usage/usage.module';
 import { UsersModule } from './modules/users/users.module';
+import { WagesModule } from './modules/wages/wages.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
 
@@ -81,6 +82,7 @@ import { RedisModule } from './redis/redis.module';
     ReceiptsModule,
     FinishedModule,
     ProductionModule,
+    WagesModule,
     FabricModule,
     SalesModule,
     TransfersModule,

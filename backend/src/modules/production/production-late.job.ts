@@ -9,7 +9,7 @@ export const LATE_QUEUE = 'production-late';
 export const LATE_CRON = { pattern: '0 8 * * 0-4,6', tz: 'Africa/Cairo' } as const;
 
 /**
- * Schedules the morning notice of late cards (08:00 Cairo, not on Fridays) as a BullMQ repeatable job and runs
+ * Schedules the morning notice of late cards (08:00 Cairo, not on a day off) as a BullMQ repeatable job and runs
  * the worker. Like the nightly stock check it does not start in tests or when STOCK_JOBS=off; tests call
  * `ProductionLateService` directly.
  */

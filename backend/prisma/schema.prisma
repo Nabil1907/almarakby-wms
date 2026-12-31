@@ -316,6 +316,11 @@ model User {
   productionMovesReceived     ProductionMove[]         @relation("ProductionMoveSupervisor")
   productionMovesCreated      ProductionMove[]         @relation("ProductionMoveCreatedBy")
   productionOutputs           ProductionOutput[]       @relation("ProductionOutputCreatedBy")
+  wagePricesUpdated           WagePrice[]              @relation("WagePriceUpdatedBy")
+  wageAdvancesCreated         WageAdvance[]            @relation("WageAdvanceCreatedBy")
+  wageAdvancesCancelled       WageAdvance[]            @relation("WageAdvanceCancelledBy")
+  wageSettlementsPaid         WageSettlement[]         @relation("WageSettlementPaidBy")
+  wageSettlementsCancelled    WageSettlement[]         @relation("WageSettlementCancelledBy")
 
   @@map("users")
 }
@@ -567,6 +572,7 @@ model Factory {
   workstations         Workstation[]
   workers              Worker[]
   stageSupervisors     StageSupervisor[]
+  wageSettlements      WageSettlement[]
 
   @@index([createdById])
   @@map("factories")
@@ -2025,7 +2031,7 @@ model ProductionStage {
   code          String   @unique
   nameAr        String   @map("name_ar")
   nameEn        String   @map("name_en")
-  /// Working days (without Fridays) a piece may stay here before its card is late.
+  /// Working days (without the days off, `production-days.ts`) a piece may stay here before its card is late.
   lateAfterDays Int      @map("late_after_days")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -2056,6 +2062,7 @@ model ProductionStep {
   createdBy    User?              @relation("ProductionStepCreatedBy", fields: [createdById], references: [id])
   workstations Workstation[]
   outputs      ProductionOutput[]
+  wagePrices   WagePrice[]
 
   @@index([stageId, part, sortOrder])
   @@index([createdById])
@@ -2097,10 +2104,12 @@ model Worker {
   createdById String?  @map("created_by_id") @db.Uuid
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  factory     Factory                 @relation(fields: [factoryId], references: [id])
-  createdBy   User?                   @relation("WorkerCreatedBy", fields: [createdById], references: [id])
-  assignments WorkstationAssignment[]
-  outputs     ProductionOutput[]
+  factory         Factory                 @relation(fields: [factoryId], references: [id])
+  createdBy       User?                   @relation("WorkerCreatedBy", fields: [createdById], references: [id])
+  assignments     WorkstationAssignment[]
+  outputs         ProductionOutput[]
+  wageAdvances    WageAdvance[]
+  wageSettlements WageSettlement[]
 
   @@index([factoryId])
   @@index([createdById])
@@ -2175,14 +2184,15 @@ model ProductionOutput {
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   createdById      String   @map("created_by_id") @db.Uuid
 
-  workstation Workstation        @relation(fields: [workstationId], references: [id])
-  worker      Worker             @relation(fields: [workerId], references: [id])
-  step        ProductionStep     @relation(fields: [stepId], references: [id])
-  series      Series             @relation(fields: [seriesId], references: [id])
-  item        Item               @relation(fields: [itemId], references: [id])
-  createdBy   User               @relation("ProductionOutputCreatedBy", fields: [createdById], references: [id])
-  reverses    ProductionOutput?  @relation("ProductionOutputReversal", fields: [reversesOutputId], references: [id])
-  reversedBy  ProductionOutput[] @relation("ProductionOutputReversal")
+  workstation Workstation            @relation(fields: [workstationId], references: [id])
+  worker      Worker                 @relation(fields: [workerId], references: [id])
+  step        ProductionStep         @relation(fields: [stepId], references: [id])
+  series      Series                 @relation(fields: [seriesId], references: [id])
+  item        Item                   @relation(fields: [itemId], references: [id])
+  createdBy   User                   @relation("ProductionOutputCreatedBy", fields: [createdById], references: [id])
+  reverses    ProductionOutput?      @relation("ProductionOutputReversal", fields: [reversesOutputId], references: [id])
+  reversedBy  ProductionOutput[]     @relation("ProductionOutputReversal")
+  settlements WageSettlementOutput[]
 
   @@index([seriesId, itemId, stepId])
   @@index([workDate])
@@ -2329,4 +2339,136 @@ model ProductionBalance {
   @@index([itemId])
   @@index([stageId])
   @@map("production_balances")
+}
+
+// ───────────────────── Craftsmen's pay (الأجور) ─────────────────────
+
+enum WageAdvanceKind {
+  /// مصروف
+  POCKET
+  /// سلفة
+  ADVANCE
+
+  @@map("wage_advance_kind")
+}
+
+/// What one piece of a step pays, from a week on. The price of a week is the row with the latest `fromWeek` that is
+/// not after it; the first price of a step also covers the weeks before it.
+model WagePrice {
+  id          String   @id @default(uuid()) @db.Uuid
+  stepId      String   @map("step_id") @db.Uuid
+  price       Decimal  @db.Decimal(14, 2)
+  /// A Saturday.
+  fromWeek    DateTime @map("from_week") @db.Date
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Whoever wrote the price it has now; the ones before are in the activity log.
+  updatedById String   @map("updated_by_id") @db.Uuid
+
+  step      ProductionStep @relation(fields: [stepId], references: [id])
+  updatedBy User           @relation("WagePriceUpdatedBy", fields: [updatedById], references: [id])
+
+  @@unique([stepId, fromWeek])
+  @@index([updatedById])
+  @@map("wage_prices")
+}
+
+/// Money a craftsman took before payday. Never changed, only cancelled: another amount is a new row. One live row per
+/// craftsman, day and kind (partial unique index in the migration).
+model WageAdvance {
+  /// Made by the screen, so sending twice records it once.
+  id            String          @id @db.Uuid
+  workerId      String          @map("worker_id") @db.Uuid
+  kind          WageAdvanceKind
+  amount        Decimal         @db.Decimal(14, 2)
+  /// Cairo date; it decides the week.
+  takenOn       DateTime        @map("taken_on") @db.Date
+  note          String?
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById   String          @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?       @map("cancelled_at") @db.Timestamptz(6)
+  cancelledById String?         @map("cancelled_by_id") @db.Uuid
+  cancelReason  String?         @map("cancel_reason")
+
+  worker      Worker                  @relation(fields: [workerId], references: [id])
+  createdBy   User                    @relation("WageAdvanceCreatedBy", fields: [createdById], references: [id])
+  cancelledBy User?                   @relation("WageAdvanceCancelledBy", fields: [cancelledById], references: [id])
+  settlements WageSettlementAdvance[]
+
+  @@index([workerId, takenOn])
+  @@index([takenOn])
+  @@index([createdById])
+  @@index([cancelledById])
+  @@map("wage_advances")
+}
+
+/// One payday of one craftsman: a snapshot that no later price or count changes. Only the cancel columns may change
+/// (trigger). One live row per craftsman and week (partial unique index in the migration).
+model WageSettlement {
+  /// Made by the screen, so sending twice pays once.
+  id            String    @id @db.Uuid
+  workerId      String    @map("worker_id") @db.Uuid
+  factoryId     String    @map("factory_id") @db.Uuid
+  /// Saturday to Friday.
+  weekFrom      DateTime  @map("week_from") @db.Date
+  weekTo        DateTime  @map("week_to") @db.Date
+  /// Of the week itself; what was open from earlier weeks is all in `before`.
+  pieces        Int
+  piecePay      Decimal   @map("piece_pay") @db.Decimal(14, 2)
+  pocketMoney   Decimal   @map("pocket_money") @db.Decimal(14, 2)
+  advances      Decimal   @db.Decimal(14, 2)
+  /// Below zero when the craftsman owed it.
+  before        Decimal   @db.Decimal(14, 2)
+  net           Decimal   @db.Decimal(14, 2)
+  paidAt        DateTime  @default(now()) @map("paid_at") @db.Timestamptz(6)
+  paidById      String    @map("paid_by_id") @db.Uuid
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledById String?   @map("cancelled_by_id") @db.Uuid
+  cancelReason  String?   @map("cancel_reason")
+
+  worker       Worker                  @relation(fields: [workerId], references: [id])
+  factory      Factory                 @relation(fields: [factoryId], references: [id])
+  paidBy       User                    @relation("WageSettlementPaidBy", fields: [paidById], references: [id])
+  cancelledBy  User?                   @relation("WageSettlementCancelledBy", fields: [cancelledById], references: [id])
+  outputs      WageSettlementOutput[]
+  advancesPaid WageSettlementAdvance[]
+
+  @@index([workerId, weekFrom])
+  @@index([factoryId, weekFrom])
+  @@index([paidById])
+  @@index([cancelledById])
+  @@map("wage_settlements")
+}
+
+/// An output row a payday settled, with the price used. `isLive` goes off with the payment (partial unique index on
+/// the output while it is on).
+model WageSettlementOutput {
+  id           String  @id @default(uuid()) @db.Uuid
+  settlementId String  @map("settlement_id") @db.Uuid
+  outputId     String  @map("output_id") @db.Uuid
+  price        Decimal @db.Decimal(14, 2)
+  amount       Decimal @db.Decimal(14, 2)
+  isLive       Boolean @default(true) @map("is_live")
+
+  settlement WageSettlement   @relation(fields: [settlementId], references: [id])
+  output     ProductionOutput @relation(fields: [outputId], references: [id])
+
+  @@index([settlementId])
+  @@index([outputId])
+  @@map("wage_settlement_outputs")
+}
+
+/// Pocket money or an advance that a payday took off.
+model WageSettlementAdvance {
+  id           String  @id @default(uuid()) @db.Uuid
+  settlementId String  @map("settlement_id") @db.Uuid
+  advanceId    String  @map("advance_id") @db.Uuid
+  isLive       Boolean @default(true) @map("is_live")
+
+  settlement WageSettlement @relation(fields: [settlementId], references: [id])
+  advance    WageAdvance    @relation(fields: [advanceId], references: [id])
+
+  @@index([settlementId])
+  @@index([advanceId])
+  @@map("wage_settlement_advances")
 }
