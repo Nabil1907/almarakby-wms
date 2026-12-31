@@ -320,7 +320,11 @@ function BottomBar({
     production: [S.prod.phone.stages, IconLayoutKanban],
     stock: [S.nav.stock, IconPackage],
   };
-  if (['/production', '/production/output'].includes(pathname)) return null;
+  if (
+    ['/production', '/production/output', '/production/scan'].includes(pathname) ||
+    pathname.startsWith('/c/')
+  )
+    return null;
   const items = visible.filter((e): e is NavItem => e !== 'sep' && e.key in QUICK);
   return (
     <nav className="ds-bottom" aria-label={S.menu.quick}>

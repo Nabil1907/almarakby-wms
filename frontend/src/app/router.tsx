@@ -47,6 +47,8 @@ import { DesignsRoute } from '../routes/admin/designs';
 import { FinishedReceiptsRoute } from '../routes/finished-receipts';
 import { BoardRoute } from '../routes/production/board';
 import { OutputRoute } from '../routes/production/output';
+import { ScanCameraRoute } from '../routes/production/scan-camera';
+import { ScanPageRoute } from '../routes/production/scan-page';
 import { MachinesRoute } from '../routes/production/machines';
 import { WageAdvancesRoute } from '../routes/wages/advances';
 import { WagePaydayRoute } from '../routes/wages/payday';
@@ -322,6 +324,16 @@ export const routes: RouteObject[] = [
               </Guarded>
             ),
           },
+          {
+            path: 'production/scan',
+            element: (
+              <Guarded perms={['production.view']}>
+                <ScanCameraRoute />
+              </Guarded>
+            ),
+          },
+          // What a scan card opens. The server answers a storekeeper too, so it has no guard of its own.
+          { path: 'c/:code', element: <ScanPageRoute /> },
           {
             path: 'production/machines',
             element: (

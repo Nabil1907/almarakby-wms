@@ -55,12 +55,22 @@ export function CardDrawer({ cardRef, onClose }: { cardRef: string; onClose: () 
           ) : undefined
         }
         footer={
-          <PrintButton
-            label={t.print}
-            path={`/production/cards/${seriesId}/${itemId}/pdf`}
-            fileName={`production-card-${c.seriesNo}`}
-            perms={['production.view']}
-          />
+          <>
+            <PrintButton
+              label={t.print}
+              path={`/production/cards/${seriesId}/${itemId}/pdf`}
+              fileName={`production-card-${c.seriesNo}`}
+              perms={['production.view']}
+            />
+            {!c.isClosed && (
+              <PrintButton
+                label={S.prod.scan.print}
+                path={`/production/tags/${seriesId}/pdf?itemId=${itemId}`}
+                fileName={`scan-cards-${c.seriesNo}`}
+                perms={['production.view']}
+              />
+            )}
+          </>
         }
       >
         <Sizes card={c} sizes={sizes} />

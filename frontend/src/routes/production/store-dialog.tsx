@@ -18,10 +18,13 @@ const t = S.prod.store;
 export function StoreDialog({
   board,
   card,
+  onSaved,
   onClose,
 }: {
   board: Board;
   card: BoardCard;
+  /** Says what happened in its own way, in place of the message in the corner. */
+  onSaved?: (what: string) => void;
   onClose: () => void;
 }) {
   const name = useName();
@@ -50,7 +53,7 @@ export function StoreDialog({
   const n = totalOf(boxes, counts);
   const pieces = piecesOf(n, card.parts);
   const save = useProductionChange(() => {
-    notifyOk(receive ? t.entered(pieces) : t.sent(pieces));
+    (onSaved ?? notifyOk)(receive ? t.entered(pieces) : t.sent(pieces));
     onClose();
   });
   return (

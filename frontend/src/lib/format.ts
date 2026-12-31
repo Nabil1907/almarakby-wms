@@ -78,6 +78,15 @@ export function formatDateTime(value: DateInput): string {
   );
 }
 
+/** "2:35 PM", on the factory's clock. */
+export function formatTime(value: DateInput): string {
+  return latin(
+    new Intl.DateTimeFormat(locale(), { timeStyle: 'short', timeZone: TIME_ZONE }).format(
+      new Date(value),
+    ),
+  );
+}
+
 /** Whole-pound amounts as the prototype shows them: "1,450,337 ج" (Latin digits). */
 export function formatEgp(value: number | string): string {
   const n = formatNumber(value, { maximumFractionDigits: 0 });

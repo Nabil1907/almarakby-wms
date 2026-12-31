@@ -12,7 +12,7 @@ import {
   type CardMove,
   type ProductionCard,
 } from '../../lib/production-board';
-import { NoteField, ProductionDialog } from './production-dialog';
+import { Choice, NoteField, ProductionDialog } from './production-dialog';
 
 const t = S.prod.undo;
 
@@ -35,16 +35,22 @@ export function UndoDialog({ card, onClose }: { card: BoardCard; onClose: () => 
 export function UndoMove({
   data,
   move,
+  reasons,
+  onUndone,
   onClose,
 }: {
   data: ProductionCard;
   move: CardMove | undefined;
+  /** Common reasons, to tap instead of typing. */
+  reasons?: readonly string[];
+  onUndone?: () => void;
   onClose: () => void;
 }) {
   const name = useName();
   const [reason, setReason] = useState('');
   const save = useProductionChange(() => {
     notifyOk(t.done);
+    onUndone?.();
     onClose();
   });
   const can = !!move?.canUndo;
@@ -71,7 +77,17 @@ export function UndoMove({
         </p>
       )}
       {can ? (
-        <NoteField label={t.why} placeholder={t.whyPh} value={reason} onChange={setReason} />
+        <>
+          {reasons && (
+            <Choice
+              label={t.why}
+              options={reasons.map((r) => ({ value: r, label: r }))}
+              value={reason}
+              onChange={setReason}
+            />
+          )}
+          <NoteField label={t.why} placeholder={t.whyPh} value={reason} onChange={setReason} />
+        </>
       ) : (
         <p className="pm-warn" role="status">
           {t.cannot}

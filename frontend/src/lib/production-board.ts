@@ -160,6 +160,8 @@ export function useProductionChange(onDone?: (a: Answer) => void) {
   const qc = useQueryClient();
   const last = useRef({ body: '', id: '' });
   return useMutation({
+    // Without internet it fails and says so, instead of waiting in silence.
+    networkMode: 'always',
     mutationFn: ({ path, body }: { path: string; body: object }) => {
       const text = `${path} ${JSON.stringify(body)}`;
       if (last.current.body !== text) last.current = { body: text, id: newId() };

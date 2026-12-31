@@ -186,6 +186,14 @@ function SeriesDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             fileName={s.displayNo}
             perms={['series.reconcile', 'series.manage', 'series.view']}
           />
+          {!s.isClosed && (
+            <PrintButton
+              label={S.prod.scan.print}
+              path={`/production/tags/${s.id}/pdf`}
+              fileName={`scan-cards-${s.displayNo}`}
+              perms={['production.view']}
+            />
+          )}
           {canReconcile && !s.isClosed && (
             <button
               type="button"

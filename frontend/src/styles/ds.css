@@ -2581,6 +2581,248 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   }
 }
 
+/* The page a scanned card opens. */
+.sc {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 18px 16px 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sc-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sc-head h1 {
+  margin: 0;
+  font-size: 1.65rem;
+  line-height: 1.35;
+}
+.sc-head p {
+  margin: 0;
+  color: var(--muted);
+}
+.sc-sw {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 10px;
+  border: 1px solid var(--line2);
+}
+/* The seven stages: passed, here, to come. */
+.sc-road {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  min-height: 34px;
+}
+.sc-road li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--navy);
+  white-space: nowrap;
+}
+.sc-road i {
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+}
+.sc-road .was i {
+  background: var(--bar);
+  opacity: 0.45;
+}
+.sc-road .at i {
+  background: var(--navy);
+}
+.sc-place {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sc-now {
+  margin: 0;
+  font-size: 1.06rem;
+}
+.sc-sizes {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sc-sizes span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 46px;
+  padding: 5px 4px;
+  border-radius: 8px;
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.sc-sizes b {
+  color: var(--ink);
+  font-size: 1.15rem;
+}
+.ds-btn.sc-go,
+.ds-btn.sc-second {
+  width: 100%;
+  min-height: 60px;
+  justify-content: center;
+  white-space: normal;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.ds-btn.sc-go.line {
+  border: 2px solid var(--navy);
+  color: var(--navy);
+}
+.ds-btn.sc-second {
+  min-height: 52px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.sc-less,
+.sc-link {
+  align-self: center;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--navy);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.sc-less {
+  margin: -8px 0;
+}
+.sc-got {
+  display: flex;
+  gap: 10px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-radius: var(--r-input);
+  padding: 12px 14px;
+}
+.sc-got svg {
+  flex: none;
+}
+.sc-got p {
+  margin: 0;
+  color: var(--ink);
+}
+.sc-ok {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 44px 8px 20px;
+}
+.sc-ok > span {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.sc-ok h1 {
+  margin: 8px 0 0;
+  font-size: 1.5rem;
+  line-height: 1.45;
+}
+.sc-ok p {
+  margin: 0;
+  color: var(--muted);
+}
+/* The camera. It is dark in both themes, like every camera. */
+.sc-cam {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  background: #0b0f18;
+  color: #fff;
+}
+.sc-cam video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sc-cam .fr {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  width: min(68vw, 300px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 4px solid #fff;
+  border-radius: 22px;
+  box-shadow: 0 0 0 100vmax rgb(10 14 22 / 0.6);
+}
+.sc-cam header,
+.sc-cam footer {
+  position: absolute;
+  inset-inline: 0;
+  padding: 18px 16px;
+}
+.sc-cam header {
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 1.2rem;
+}
+.sc-cam header button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.16);
+  color: inherit;
+}
+.sc-cam footer {
+  bottom: 0;
+  background: linear-gradient(transparent, rgb(10 14 22 / 0.9) 45%);
+  padding-top: 60px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+}
+.sc-cam footer p {
+  margin: 0;
+  font-size: 1.06rem;
+}
+.sc-cam footer .ds-btn {
+  min-height: 52px;
+  justify-content: center;
+}
+
 /* Buttons of a table row, one under the other when the row is narrow. */
 .ds-actions {
   display: flex;
