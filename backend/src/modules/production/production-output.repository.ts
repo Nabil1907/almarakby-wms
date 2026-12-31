@@ -31,6 +31,16 @@ export interface OutputCell {
   total: number;
 }
 
+/** What one craftsman has in one box of the sheet in a week. */
+export interface CellMaker {
+  workstationId: string;
+  stepId: string;
+  sizeItemId: string;
+  id: string;
+  name: string;
+  qty: number;
+}
+
 /** What one craftsman made of one size on one machine in a week. */
 export interface WeekEntry {
   workstationId: string;
@@ -88,6 +98,22 @@ export class ProductionOutputRepository extends BaseRepository {
         AND o.step_id = ANY(${stepIds}::uuid[])
       GROUP BY 1, 2, 3
       HAVING sum(o.qty) <> 0`;
+  }
+
+  /** Who made the pieces of each box in one week, in the order they started on it. */
+  findMakers(seriesId: string, itemId: string, stepIds: string[], w: Week): Promise<CellMaker[]> {
+    return this.db.$queryRaw<CellMaker[]>`
+      SELECT o.workstation_id AS "workstationId", o.step_id AS "stepId", o.item_id AS "sizeItemId",
+             w.id, w.name, sum(o.qty)::int AS qty
+      FROM production_outputs o
+      JOIN items i ON i.id = o.item_id
+      JOIN workers w ON w.id = o.worker_id
+      WHERE o.series_id = ${seriesId}::uuid AND i.parent_item_id = ${itemId}::uuid
+        AND o.step_id = ANY(${stepIds}::uuid[])
+        AND o.work_date BETWEEN ${w.from}::date AND ${w.to}::date
+      GROUP BY 1, 2, 3, w.id
+      HAVING sum(o.qty) > 0
+      ORDER BY min(o.seq)`;
   }
 
   /** What is left of each entry of one box in one week, newest first. */

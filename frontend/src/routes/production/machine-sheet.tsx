@@ -14,11 +14,13 @@ import {
   useSaveOutput,
   useSetWorker,
   useWeekly,
+  type OutputLine,
   type Sheet,
   type SheetQuery,
   type Week,
 } from '../../lib/production-output';
 import { Choice } from './production-dialog';
+import { TakeFromDialog, loweredOf } from './take-from-dialog';
 import { SizeBoxes, countIn, countsOk, linesOf, type Counts } from './size-boxes';
 
 const t = S.prod.phone;
@@ -127,6 +129,7 @@ function Made({
   onDone: () => void;
 }) {
   const [typed, setTyped] = useState<Counts>({});
+  const [asking, setAsking] = useState(false);
   const setWorker = useSetWorker();
   const save = useSaveOutput(query);
   const row = sheet.rows.find((r) => r.workstation.id === m.id && r.step.id === m.stepId);
@@ -143,6 +146,14 @@ function Made({
     boxes.map((b) => [b.itemId, typed[b.itemId] ?? String(qtyOf(b.itemId))]),
   );
   const lines = linesOf(boxes, value).filter((l) => l.qty !== qtyOf(l.itemId));
+  const lowered = lines.flatMap((l) =>
+    loweredOf(
+      l.itemId,
+      boxes.find((b) => b.itemId === l.itemId)!.size,
+      row?.cells[l.itemId],
+      l.qty,
+    ),
+  );
   const newWorker = workerId !== (m.worker?.id ?? '');
   const raises = lines.some((l) => l.qty > qtyOf(l.itemId));
   const ready =
@@ -153,7 +164,7 @@ function Made({
     (newWorker || lines.length > 0);
   const busy = setWorker.isPending || save.isPending;
 
-  const confirm = async () => {
+  const confirm = async (take: Record<string, OutputLine['takeFrom']> = {}) => {
     try {
       // First the craftsman: what is written after that counts for them.
       if (newWorker) await setWorker.mutateAsync({ id: m.id, workerId });
@@ -165,7 +176,7 @@ function Made({
           itemId: sheet.itemId,
           week: week.from,
           reason: null,
-          lines,
+          lines: lines.map((l) => ({ ...l, takeFrom: take[l.itemId] })),
         });
     } catch {
       return; // The error is already on the screen, and what was typed stays.
@@ -178,7 +189,9 @@ function Made({
       className="pm-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready && !busy) void confirm();
+        if (!ready || busy) return;
+        if (lowered.length > 0) setAsking(true);
+        else void confirm();
       }}
     >
       {sheet.isClosed ? (
@@ -192,6 +205,17 @@ function Made({
           {t.confirm}
         </button>
       </div>
+      {asking && (
+        <TakeFromDialog
+          machine={workstationName(m)}
+          lowered={lowered}
+          onConfirm={(take) => {
+            setAsking(false);
+            void confirm(take);
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </form>
   );
 }

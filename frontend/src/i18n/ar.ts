@@ -1541,6 +1541,16 @@ export const ar = {
       noOutput: 'مفيش إنتاج متسجل في الأسبوع ده',
       noMachines: 'لسه مفيش مكن على خطوات المرحلة دي',
     },
+    takeFrom: {
+      title: 'العدد يتخصم من مين؟',
+      sub: (machine: string) => `${machine} اشتغل عليها أكتر من صنايعي الأسبوع ده`,
+      less: (size: string, n: number) => `مقاس ${size}: العدد هيقل ${n}`,
+      made: (name: string, n: number) => `${name} · عمل ${n}`,
+      split: 'قسّمها بينهم',
+      each: 'كام من كل واحد؟',
+      chosen: (n: number, of: number) => `اتوزع ${n} من ${of}`,
+      confirm: 'اخصم واحفظ',
+    },
     worker: {
       sub: 'الإنتاج اللي هيتسجل من دلوقتي هيتحسب للي تختاره',
       who: 'مين عليها دلوقتي؟',

@@ -16,7 +16,10 @@ interface Sheet {
     step: { id: string };
     stepNo: number | null;
     open: boolean;
-    cells: Record<string, { qty: number; before: number }>;
+    cells: Record<
+      string,
+      { qty: number; before: number; makers?: { id: string; name: string; qty: number }[] }
+    >;
   }[];
   done: Record<string, Record<string, number>>;
 }
@@ -303,19 +306,42 @@ describe('production output (e2e)', () => {
     await put(x.m.id, second.id).expect(200);
     await save(x, { '48': 9 }).expect(200);
     expect(await shares(x.m)).toEqual({ [x.p.id]: 5, [second.id]: 4 });
-    // 9 to 4: the four of the second go first, then one of the newest entry of the first.
+    // It is their pay, so nobody guesses whose pieces go.
+    const makers = [
+      { id: x.p.id, name: x.p.name, qty: 5 },
+      { id: second.id, name: second.name, qty: 4 },
+    ];
+    expect(cell((await weekly(x, 4)).sheet, x.m, x.model, '48')?.makers).toEqual(makers);
+    const res = await save(x, { '48': 4 }).expect(409);
+    expect(res.body).toMatchObject({
+      code: 'CHOOSE_WORKER',
+      details: { size: '48', less: 5, makers },
+    });
+    const lower = (qty: number, ...takeFrom: { workerId: string; qty: number }[]) =>
+      save(x, {}, { lines: [{ itemId: x.model.sizes['48'], qty, takeFrom }] });
+    await lower(4, { workerId: second.id, qty: 5 }).expect(409);
+    await lower(4, { workerId: second.id, qty: 4 }).expect(409);
+    await lower(4, { workerId: x.p.id, qty: -1 }, { workerId: second.id, qty: 4 }).expect(400);
+    expect(await shares(x.m)).toEqual({ [x.p.id]: 5, [second.id]: 4 });
+    // The first made the mistake, though the second is on the machine now and wrote last.
+    await lower(7, { workerId: x.p.id, qty: 2 }).expect(200);
+    expect(await shares(x.m)).toEqual({ [x.p.id]: 3, [second.id]: 4 });
+    await save(x, { '48': 9 }).expect(200);
+    await lower(4, { workerId: second.id, qty: 5 }).expect(200);
+    expect(await shares(x.m)).toEqual({ [x.p.id]: 3, [second.id]: 1 });
+    await lower(3, { workerId: second.id, qty: 1 }).expect(200);
+    // One craftsman left: nothing to choose.
+    await save(x, { '48': 2 }).expect(200);
     await save(x, { '48': 4 }).expect(200);
-    expect(await shares(x.m)).toEqual({ [x.p.id]: 4 });
-    await save(x, { '48': 6 }).expect(200);
-    expect(await shares(x.m)).toEqual({ [x.p.id]: 4, [second.id]: 2 });
+    expect(await shares(x.m)).toEqual({ [x.p.id]: 2, [second.id]: 2 });
+    // Nothing stays, so nothing to choose either.
     await save(x, { '48': 0 }).expect(200);
     expect(await shares(x.m)).toEqual({});
     const left = await prisma.productionOutput.aggregate({
       where: { workstationId: x.m.id },
       _sum: { qty: true },
-      _count: true,
     });
-    expect(left).toEqual({ _sum: { qty: 0 }, _count: 9 });
+    expect(left._sum.qty).toBe(0);
   });
 
   it('PS-15: the irons of a part share one limit', async () => {

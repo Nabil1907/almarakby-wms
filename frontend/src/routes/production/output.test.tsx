@@ -23,7 +23,10 @@ const STAGES = [
     steps: [step('a', 'جيب بره', 1), step('b', 'جيب جوه', 2)],
   },
 ];
-type Cells = Record<string, { qty: number; before: number }>;
+type Cells = Record<
+  string,
+  { qty: number; before: number; makers?: { id: string; name: string; qty: number }[] }
+>;
 const row = (code: string, s: { id: string; nameAr: string }, cells: Cells, worker = true) => ({
   workstation: {
     id: code,
@@ -66,6 +69,7 @@ const weekly = () => ({
   sheet: sheet(2),
 });
 
+let week = weekly;
 const asked: string[] = [];
 const sent: Record<string, unknown>[] = [];
 let answer: (body: { lines: { qty: number }[] }) => Response;
@@ -75,6 +79,7 @@ beforeEach(() => {
   asked.length = 0;
   sent.length = 0;
   isCurrent = true;
+  week = weekly;
   applyLang('ar');
   answer = (body) => json(sheet(body.lines[0].qty));
   vi.stubGlobal(
@@ -88,7 +93,7 @@ beforeEach(() => {
       }
       if (path.startsWith('/production/output/weekly')) {
         asked.push(path);
-        return json(weekly());
+        return json(week());
       }
       return json(path.startsWith('/production/stages') ? STAGES : []);
     }),
@@ -230,6 +235,76 @@ describe('PS-13 الإنتاج الأسبوعي', () => {
     write(box('1', '48'), '1');
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ reason: 'اتكتب غلط', week: '2030-01-05' });
+  });
+
+  describe('a lower number on a box that two craftsmen made', () => {
+    beforeEach(() => {
+      week = () => {
+        const data = weekly();
+        data.sheet.rows[0].cells.z48 = {
+          qty: 7,
+          before: 0,
+          makers: [
+            { id: 'h', name: 'حسن', qty: 5 },
+            { id: 'k', name: 'كمال', qty: 2 },
+          ],
+        };
+        return data;
+      };
+    });
+    const lower = async () => {
+      show('production.output');
+      await screen.findByText('المطلوب');
+      write(box('1', '48'), '4');
+      const dialog = within(await screen.findByRole('dialog'));
+      const save = dialog.getByRole<HTMLButtonElement>('button', { name: 'اخصم واحفظ' });
+      return { dialog, save };
+    };
+
+    it('asks whose pieces go, and sends the choice', async () => {
+      const { dialog, save } = await lower();
+      dialog.getByText('مقاس 48: العدد هيقل 3');
+      expect(sent).toHaveLength(0);
+      // The second made only two, so three cannot come off them alone.
+      expect(dialog.queryByRole('button', { name: /كمال/ })).toBeNull();
+      expect(save.disabled).toBe(true);
+      fireEvent.click(dialog.getByRole('button', { name: 'حسن · عمل 5' }));
+      fireEvent.click(save);
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].lines).toEqual([
+        { itemId: 'z48', qty: 4, takeFrom: [{ workerId: 'h', qty: 3 }] },
+      ]);
+    });
+
+    it('can be split, and only the whole difference is taken', async () => {
+      const { dialog, save } = await lower();
+      fireEvent.click(dialog.getByRole('button', { name: 'قسّمها بينهم' }));
+      fireEvent.change(dialog.getByLabelText(/حسن/), { target: { value: '1' } });
+      expect(save.disabled).toBe(true);
+      fireEvent.change(dialog.getByLabelText(/كمال/), { target: { value: '2' } });
+      dialog.getByText('اتوزع 3 من 3');
+      fireEvent.click(save);
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].lines).toEqual([
+        {
+          itemId: 'z48',
+          qty: 4,
+          takeFrom: [
+            { workerId: 'h', qty: 1 },
+            { workerId: 'k', qty: 2 },
+          ],
+        },
+      ]);
+    });
+
+    it('goes back to its number when it is closed, and asks nothing for zero', async () => {
+      const { dialog } = await lower();
+      fireEvent.click(dialog.getByRole('button', { name: 'إلغاء' }));
+      await waitFor(() => expect(box('1', '48').value).toBe('7'));
+      expect(sent).toHaveLength(0);
+      write(box('1', '48'), '0');
+      await waitFor(() => expect(sent).toHaveLength(1));
+    });
   });
 
   it('PS-26: a viewer only reads', async () => {

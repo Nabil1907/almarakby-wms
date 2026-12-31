@@ -76,3 +76,41 @@ export function nextStep(
     open: open.length,
   };
 }
+
+/** A craftsman and the pieces they have in one box of the sheet. */
+export interface Maker {
+  id: string;
+  name: string;
+  qty: number;
+}
+
+export const makersOf = (
+  all: (Maker & { workstationId: string; stepId: string; sizeItemId: string })[],
+  box: { workstationId: string; stepId: string; sizeItemId: string },
+): Maker[] =>
+  all
+    .filter(
+      (m) =>
+        m.workstationId === box.workstationId &&
+        m.stepId === box.stepId &&
+        m.sizeItemId === box.sizeItemId,
+    )
+    .map(({ id, name, qty }) => ({ id, name, qty }));
+
+/**
+ * Whose pieces go when a box is lowered by `less`. Null when it is not clear: several craftsmen have pieces that stay,
+ * or what was chosen does not fit what is there.
+ */
+export function takeFrom(
+  makers: Maker[],
+  less: number,
+  chosen?: { workerId: string; qty: number }[],
+): Map<string, number> | null {
+  const sum = (list: { qty: number }[]) => list.reduce((s, x) => s + x.qty, 0);
+  if (chosen) {
+    const fits = chosen.every((c) => c.qty <= (makers.find((m) => m.id === c.workerId)?.qty ?? 0));
+    return fits && sum(chosen) === less ? new Map(chosen.map((c) => [c.workerId, c.qty])) : null;
+  }
+  if (makers.length === 1) return new Map([[makers[0].id, less]]);
+  return sum(makers) === less ? new Map(makers.map((m) => [m.id, m.qty])) : null;
+}

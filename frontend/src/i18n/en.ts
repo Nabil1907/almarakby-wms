@@ -1582,6 +1582,16 @@ export const en: Dict = {
       noOutput: 'No output was recorded in this week',
       noMachines: 'No machines on the steps of this stage yet',
     },
+    takeFrom: {
+      title: 'Whose pieces go?',
+      sub: (machine: string) => `More than one craftsman worked on ${machine} this week`,
+      less: (size: string, n: number) => `Size ${size}: ${n} fewer`,
+      made: (name: string, n: number) => `${name} · made ${n}`,
+      split: 'Split between them',
+      each: 'How many from each?',
+      chosen: (n: number, of: number) => `${n} of ${of} assigned`,
+      confirm: 'Take them off and save',
+    },
     worker: {
       sub: 'Output recorded from now on counts for whoever you choose',
       who: 'Who is on it now?',

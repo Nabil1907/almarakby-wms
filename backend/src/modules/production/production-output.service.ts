@@ -9,7 +9,7 @@ import { AuditService } from '../audit/audit.service';
 import { AccessService } from '../rbac/access.service';
 import { thursdayOf, weekNow, weekOf, type Week } from './production-days';
 import { ProductionMoveRepository } from './production-move.repository';
-import { reachOf } from './production-output';
+import { makersOf, reachOf, takeFrom } from './production-output';
 import type {
   OutputSummaryQuery,
   SaveOutputDto,
@@ -123,9 +123,15 @@ export class ProductionOutputService {
   ) {
     const steps = stage.steps.filter((s) => s.part === part);
     const active = steps.filter((s) => s.isActive);
-    const [flows, cells, machines, [series]] = await Promise.all([
+    const [flows, cells, makers, machines, [series]] = await Promise.all([
       this.moves.findFlows({ seriesId, itemId }),
       this.outputs.findCells(
+        seriesId,
+        itemId,
+        steps.map((s) => s.id),
+        week,
+      ),
+      this.outputs.findMakers(
         seriesId,
         itemId,
         steps.map((s) => s.id),
@@ -148,7 +154,14 @@ export class ProductionOutputService {
         /** False once the machine stopped or has another step: its count can only go down. */
         open: m.isActive && step.isActive && m.stepId === stepId,
         cells: Object.fromEntries(
-          mine.map((c) => [c.sizeItemId, { qty: c.qty, before: c.before }]),
+          mine.map((c) => {
+            const by = makersOf(makers, c);
+            // More than one: a lower number has to say whose pieces go.
+            return [
+              c.sizeItemId,
+              { qty: c.qty, before: c.before, ...(by.length > 1 ? { makers: by } : {}) },
+            ];
+          }),
         ),
       };
     };
@@ -227,7 +240,8 @@ export class ProductionOutputService {
 
   /**
    * Rules 11 to 16: the numbers are the machine's totals of the week, and only the difference is written. More goes to
-   * whoever is on the machine; less is taken from the newest entries first, so nobody ends below zero.
+   * whoever is on the machine. Less comes off the craftsman who made the pieces; when several did, `takeFrom` says whose
+   * go, because it is their pay. The newest entries of each go first, so nobody ends below zero.
    */
   save(dto: SaveOutputDto) {
     const userId = this.ctx.requireUserId();
@@ -275,9 +289,10 @@ export class ProductionOutputService {
       const sizeOf = new Map(model?.sizeSkus.map((s) => [s.id, s.size!]));
       if (dto.lines.some((l) => !sizeOf.has(l.itemId)))
         throw badRequest('SIZE_NOT_IN_MODEL', 'فيه مقاس مش تبع الموديل ده');
-      const [flows, cells] = await Promise.all([
+      const [flows, cells, makers] = await Promise.all([
         this.moves.findFlows({ seriesId: dto.seriesId, itemId: dto.itemId }),
         this.outputs.findCells(dto.seriesId, dto.itemId, [step.id], week),
+        this.outputs.findMakers(dto.seriesId, dto.itemId, [step.id], week),
       ]);
       const reach = new Map(
         reachOf(
@@ -341,11 +356,28 @@ export class ProductionOutputService {
             qty: l.qty - l.now,
           });
       }
+      const takes: { size: string | undefined; worker: string; qty: number }[] = [];
       for (const l of changes.filter((c) => c.qty < c.now)) {
-        let less = l.now - l.qty;
+        const by = makersOf(makers, { ...at, sizeItemId: l.itemId });
+        const take = takeFrom(by, l.now - l.qty, l.takeFrom);
+        if (!take)
+          throw conflict(
+            'CHOOSE_WORKER',
+            `مقاس ${sizeOf.get(l.itemId)} اشتغل فيه أكتر من صنايعي. حدد العدد يتخصم من مين`,
+            { itemId: l.itemId, size: sizeOf.get(l.itemId), less: l.now - l.qty, makers: by },
+            `More than one craftsman worked on size ${sizeOf.get(l.itemId)}. Choose whose pieces go`,
+          );
+        if (by.length > 1)
+          for (const [id, qty] of take)
+            takes.push({
+              size: sizeOf.get(l.itemId),
+              worker: by.find((m) => m.id === id)!.name,
+              qty,
+            });
         for (const e of await this.outputs.findEntries({ ...at, itemId: l.itemId }, week)) {
+          const less = take.get(e.workerId) ?? 0;
           const qty = Math.min(less, e.left);
-          if (qty === 0) break;
+          if (qty === 0) continue;
           rows.push({
             ...at,
             ...common,
@@ -355,7 +387,7 @@ export class ProductionOutputService {
             qty: -qty,
             reversesOutputId: e.id,
           });
-          less -= qty;
+          take.set(e.workerId, less - qty);
         }
       }
       const [first] = await this.outputs.append(rows);
@@ -373,7 +405,11 @@ export class ProductionOutputService {
         entityId: first,
         factoryId,
         before: { ...what, counts: counts((l) => l.now) },
-        after: { ...what, counts: counts((l) => l.qty) },
+        after: {
+          ...what,
+          counts: counts((l) => l.qty),
+          ...(takes.length > 0 ? { takenFrom: takes } : {}),
+        },
         reason,
       });
       return answer();

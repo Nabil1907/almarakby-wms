@@ -20,6 +20,7 @@ import {
 import {
   useSaveOutput,
   useWeekly,
+  type OutputLine,
   type Sheet,
   type SheetModel,
   type SheetQuery,
@@ -30,6 +31,7 @@ import { Chip } from './chip';
 import { OutputCell, walkCells } from './output-cell';
 import { NoteField } from './production-dialog';
 import { RecordOutput } from './record-output';
+import { TakeFromDialog, loweredOf, type Lowered } from './take-from-dialog';
 import { WeekNav, weekText } from './week-nav';
 import { WorkerDialog, type MachineToStaff } from './worker-dialog';
 
@@ -200,6 +202,12 @@ function SheetTable({
   const mayCorrect = usePermission('production.correct', { factoryId });
   const [reason, setReason] = useState('');
   const [staffing, setStaffing] = useState<{ machine: MachineToStaff; step: string } | null>(null);
+  /** A lower number waits here until it is chosen whose pieces go. */
+  const [asking, setAsking] = useState<{
+    machine: string;
+    lowered: Lowered[];
+    answer: (takeFrom: OutputLine['takeFrom'] | null) => void;
+  } | null>(null);
   const save = useSaveOutput(query);
   const mayWrite =
     !sheet.isClosed && (week.isCurrent ? mayRecord : mayCorrect && reason.trim().length > 1);
@@ -209,16 +217,30 @@ function SheetTable({
     (a, b) => Number(a) - Number(b),
   );
   const doneOf = (r: SheetRow, sizeId: string) => sheet.done[r.step.id]?.[sizeId] ?? 0;
-  const write = (r: SheetRow, sizeId: string) => (qty: number) =>
-    save.mutateAsync({
+  const write = (r: SheetRow, sizeId: string, size: string) => async (qty: number) => {
+    const lowered = loweredOf(sizeId, size, r.cells[sizeId], qty);
+    const takeFrom =
+      lowered.length === 0
+        ? undefined
+        : await new Promise<OutputLine['takeFrom'] | null>((answer) =>
+            setAsking({ machine: workstationName(r.workstation), lowered, answer }),
+          );
+    // Closed without an answer: the box goes back to its number.
+    if (takeFrom === null) return;
+    await save.mutateAsync({
       workstationId: r.workstation.id,
       stepId: r.step.id,
       seriesId: sheet.seriesId,
       itemId: sheet.itemId,
       week: week.from,
       reason: week.isCurrent ? null : reason.trim(),
-      lines: [{ itemId: sizeId, qty }],
+      lines: [{ itemId: sizeId, qty, takeFrom }],
     });
+  };
+  const answer = (takeFrom: OutputLine['takeFrom'] | null) => {
+    asking?.answer(takeFrom);
+    setAsking(null);
+  };
 
   return (
     <>
@@ -315,7 +337,7 @@ function SheetTable({
                           max={mayRaise ? cell.qty + Math.max(0, size.reached - made) : cell.qty}
                           done={size.required > 0 && made >= size.required}
                           disabled={!mayWrite || (!mayRaise && cell.qty === 0)}
-                          onSave={write(r, size.itemId)}
+                          onSave={write(r, size.itemId, c)}
                         />
                       </td>
                     );
@@ -331,6 +353,14 @@ function SheetTable({
         </table>
         {sheet.rows.length === 0 && <p className="ds-empty">{t.noMachines}</p>}
       </div>
+      {asking && (
+        <TakeFromDialog
+          machine={asking.machine}
+          lowered={asking.lowered}
+          onConfirm={(take) => answer(take[asking.lowered[0].itemId])}
+          onClose={() => answer(null)}
+        />
+      )}
       {staffing && <WorkerDialog {...staffing} onClose={() => setStaffing(null)} />}
     </>
   );

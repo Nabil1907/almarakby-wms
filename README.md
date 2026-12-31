@@ -948,7 +948,8 @@ machine or a craftsman takes the craftsman off.
 - `production_outputs` is an append-only ledger. Every row keeps the step and the craftsman of that moment, so changing
   who is on a machine, or its step, never rewrites what was made.
 - The sheet sends the machine's total of the week for a size, and the server stores the difference. More goes to whoever
-  is on the machine now. Less is taken from the newest entries of that box and week, so nobody ends below zero.
+  is on the machine now. Less comes off whoever made the pieces of that box and week, newest entries first, so nobody ends
+  below zero. When several craftsmen made them, `takeFrom` has to say whose go (`CHOOSE_WORKER`), because it is their pay.
 - One step cannot count more of a size than the pieces that reached its stage, over all machines and weeks. A later
   return lowers that limit without touching what was recorded.
 - Weeks run from Saturday to Friday in Cairo. A week that ended takes `production.correct` and a reason; what is added to

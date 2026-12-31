@@ -18,6 +18,17 @@ export interface Week {
   to: string;
   isCurrent: boolean;
 }
+export interface Maker {
+  id: string;
+  name: string;
+  qty: number;
+}
+export interface SheetCell {
+  qty: number;
+  before: number;
+  /** Who made this week's pieces, only when it was more than one craftsman. */
+  makers?: Maker[];
+}
 export interface SheetRow {
   workstation: {
     id: string;
@@ -29,7 +40,7 @@ export interface SheetRow {
   stepNo: number | null;
   /** False once the machine stopped or has another step: its count can only go down. */
   open: boolean;
-  cells: Record<string, { qty: number; before: number }>;
+  cells: Record<string, SheetCell>;
 }
 export interface Sheet {
   seriesId: string;
@@ -93,6 +104,12 @@ export const useOutputSummary = (week?: string) =>
     staleTime: 0,
   });
 
+export interface OutputLine {
+  itemId: string;
+  qty: number;
+  /** Whose pieces go, for a lower number on a box that several craftsmen made. */
+  takeFrom?: { workerId: string; qty: number }[];
+}
 export interface SaveOutput {
   workstationId: string;
   stepId: string;
@@ -100,7 +117,7 @@ export interface SaveOutput {
   itemId: string;
   week: string;
   reason: string | null;
-  lines: { itemId: string; qty: number }[];
+  lines: OutputLine[];
 }
 
 /**

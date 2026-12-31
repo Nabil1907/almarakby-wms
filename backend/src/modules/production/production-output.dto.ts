@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayNotEmpty,
   ArrayUnique,
   IsArray,
@@ -46,11 +47,25 @@ export class WeeklyPrintQuery extends WeekQuery {
   @IsOptional() @IsIn(['1']) blank?: '1';
 }
 
+/** So many pieces off one craftsman. */
+export class OutputTakeDto {
+  @IsUUID() workerId!: string;
+  @IsInt() @Min(1) @Max(100_000) qty!: number;
+}
+
 export class OutputLineDto {
   /** The size SKU. */
   @IsUUID() itemId!: string;
   /** All that the machine made of it in the week, not what is new. */
   @IsInt() @Min(0) @Max(100_000) qty!: number;
+  /** For a lower number on a box that several craftsmen worked on: whose pieces go. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique((t: OutputTakeDto) => t.workerId)
+  @ValidateNested({ each: true })
+  @Type(() => OutputTakeDto)
+  takeFrom?: OutputTakeDto[];
 }
 
 export class SaveOutputDto {

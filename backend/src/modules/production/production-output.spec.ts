@@ -1,4 +1,4 @@
-import { nextStep, reachOf, type StageFlow } from './production-output';
+import { nextStep, reachOf, takeFrom, type StageFlow } from './production-output';
 
 const flow = (size: string, stageNo: number, over: Partial<StageFlow>): StageFlow => ({
   seriesId: 's',
@@ -56,5 +56,34 @@ describe('rule 17: the step a card is on', () => {
     expect(nextStep(steps, reach, made({}))).toMatchObject({ no: 1, of: 3, open: 3 });
     expect(nextStep(steps.slice(0, 1), reach, made({ az48: 2, az50: 5 }))).toBeNull();
     expect(nextStep([], reach, made({}))).toBeNull();
+  });
+});
+
+describe('whose pieces go when a number is lowered', () => {
+  const a = { id: 'a', name: 'a', qty: 5 };
+  const b = { id: 'b', name: 'b', qty: 4 };
+  const of = (...args: Parameters<typeof takeFrom>) => {
+    const take = takeFrom(...args);
+    return take && Object.fromEntries(take);
+  };
+  it('is clear with one craftsman, or when nothing stays', () => {
+    expect(of([a], 2)).toEqual({ a: 2 });
+    expect(of([a, b], 9)).toEqual({ a: 5, b: 4 });
+  });
+  it('has to be chosen when several have pieces', () => {
+    expect(of([a, b], 3)).toBeNull();
+    expect(of([a, b], 3, [{ workerId: 'a', qty: 3 }])).toEqual({ a: 3 });
+    expect(
+      of([a, b], 6, [
+        { workerId: 'a', qty: 2 },
+        { workerId: 'b', qty: 4 },
+      ]),
+    ).toEqual({ a: 2, b: 4 });
+  });
+  it('refuses a choice that does not fit', () => {
+    expect(of([a, b], 5, [{ workerId: 'b', qty: 5 }])).toBeNull();
+    expect(of([a, b], 3, [{ workerId: 'a', qty: 2 }])).toBeNull();
+    expect(of([a, b], 3, [{ workerId: 'c', qty: 3 }])).toBeNull();
+    expect(of([a], 3, [{ workerId: 'b', qty: 3 }])).toBeNull();
   });
 });
