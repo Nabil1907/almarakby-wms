@@ -101,3 +101,14 @@ export function accountOf(
     missing,
   };
 }
+
+/** Rows of many people, by person. */
+export function byWorker<T extends { workerId: string }>(rows: T[]): Map<string, T[]> {
+  const all = new Map<string, T[]>();
+  for (const r of rows) {
+    const own = all.get(r.workerId);
+    if (own) own.push(r);
+    else all.set(r.workerId, [r]);
+  }
+  return all;
+}

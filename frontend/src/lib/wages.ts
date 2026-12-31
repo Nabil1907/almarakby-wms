@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Decimal from 'decimal.js';
+import { S } from '../i18n';
 import { api } from './api';
 import { formatNumber, latin } from './format';
 import { getLang } from './lang';
 import { qs } from './master-data';
-import type { Part } from './production';
+import { workstationName, type Part, type WorkstationKind } from './production';
+import { normalizeSearch } from './search';
 
 /** Every write in the module refreshes all of it: a price changes the accounts, a payment the pocket money. */
 const WAGES = ['wages'] as const;
@@ -91,3 +93,72 @@ export function formatPay(value: Decimal.Value): string {
   const signed = d.isNegative() && !d.isZero() ? `\u2066-${n}\u2069` : n;
   return getLang() === 'en' ? `EGP ${signed}` : `${signed} ج`;
 }
+
+export interface Station {
+  kind: WorkstationKind;
+  code: string;
+}
+/** "مكنة 3 و8", "ترابيزة T1": the places of a craftsman, each kind once. */
+export function stationsName(stations: Station[]): string {
+  const kinds = [...new Set(stations.map((s) => s.kind))];
+  return kinds
+    .map((kind) => {
+      const codes = stations.filter((s) => s.kind === kind).map((s) => s.code);
+      return `${S.prod.kind[kind]} ${codes.join(S.prod.and)}`;
+    })
+    .join(S.prod.comma);
+}
+
+/** Whether a craftsman is found by these words: the name or a machine, however the letters and digits are typed. */
+export function isFound(who: { name: string; stations: Station[] }, search: string): boolean {
+  const text = normalizeSearch([who.name, ...who.stations.map(workstationName)].join(' '));
+  return normalizeSearch(search)
+    .split(' ')
+    .every((word) => text.includes(word));
+}
+
+export interface DayEntry {
+  amount: string;
+  /** The payday that took it off. */
+  settledOn: string | null;
+}
+export interface DayRow {
+  id: string;
+  name: string;
+  isActive: boolean;
+  stations: Station[];
+  pocket: DayEntry | null;
+  advance: DayEntry | null;
+  usual: string | null;
+  weekTaken: string;
+  /** The payday of this week, when it was already paid. */
+  paidOn: string | null;
+  /** Only for someone who may see pay. */
+  pay?: { piecePay: string | null; before: string | null; left: string | null };
+}
+export interface WageDay {
+  day: string;
+  today: string;
+  week: { from: string; to: string };
+  days: { date: string; isOff: boolean; canOpen: boolean }[];
+  rows: DayRow[];
+}
+export interface AdvanceChange {
+  id: string;
+  workerId: string;
+  kind: 'POCKET' | 'ADVANCE';
+  amount: string;
+  /** What the box had when it was typed in. */
+  loaded: string;
+}
+
+export const wageDayKey = (factoryId: string, day: string) => [...WAGES, 'day', factoryId, day];
+export const useWageDay = (factoryId: string | undefined, day: string) =>
+  useQuery({
+    queryKey: wageDayKey(factoryId ?? '', day),
+    queryFn: () => api<WageDay>(`/wages/advances${qs({ factoryId, day })}`),
+    enabled: !!factoryId,
+    staleTime: 0,
+  });
+export const saveAdvances = (json: { factoryId: string; day: string; changes: AdvanceChange[] }) =>
+  api<{ saved: number }>('/wages/advances', { method: 'PUT', json });

@@ -3,7 +3,7 @@ import { addDays, weekNow, weekOf, type Week } from '../production/production-da
 /** The last week that ended: the only one that can be paid (assumption A1). */
 export const payWeek = (): Week => weekOf(addDays(weekNow().from, -7));
 /** Craftsmen are paid on the Saturday after their week. */
-export const paydayOf = (w: Week) => addDays(w.to, 1);
+export const paydayOf = (w: Pick<Week, 'to'>) => addDays(w.to, 1);
 /** The weeks a price can start from: the one being paid, the running one, the next. */
 export const priceWeeks = (): string[] => {
   const now = weekNow().from;

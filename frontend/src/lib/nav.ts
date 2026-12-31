@@ -232,6 +232,15 @@ export const OPS_NAV: NavEntry[] = [
   },
   'sep',
   {
+    key: 'wageAdvances',
+    get label() {
+      return S.wages.nav.advances;
+    },
+    to: '/wages/advances',
+    icon: IconCash,
+    perms: ['wages.advance'],
+  },
+  {
     key: 'wagePrices',
     get label() {
       return S.wages.nav.prices;
@@ -575,7 +584,7 @@ export const OPS_SECTIONS: NavSection[] = [
       return S.menu.wages;
     },
     icon: IconCash,
-    pages: ['wagePrices'],
+    pages: ['wageAdvances', 'wagePrices'],
   },
   {
     key: 's-sales',

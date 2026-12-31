@@ -2623,8 +2623,9 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   text-align: start;
   white-space: nowrap;
 }
-.wg-tbl td small {
+.wg-tbl :is(td, tbody th) small {
   display: block;
+  font-weight: 400;
 }
 .wg-tbl tbody tr:last-child th {
   border-bottom: 0;
@@ -2663,4 +2664,82 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.wg-end {
+  margin-inline-start: auto;
+}
+.wg-search {
+  max-width: 420px;
+}
+.wg-gap {
+  margin-inline-start: 8px;
+}
+.wg-days {
+  align-items: center;
+}
+.wg-days .ds-chipbtn {
+  white-space: nowrap;
+}
+.ds-chipbtn.off:not(.on) {
+  background: var(--surface2);
+  color: var(--muted);
+}
+.wg-days .ds-chipbtn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.wg-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.wg-card {
+  padding: 12px 14px;
+}
+.wg-card .hd {
+  min-height: 0;
+  padding: 0;
+}
+.wg-card .hd > span {
+  font-size: 0.88rem;
+  text-align: end;
+}
+.wg-card .hd b {
+  font-weight: 500;
+}
+.wg-card small {
+  display: block;
+}
+.wg-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 0.88rem;
+}
+.wg-two .ds-input.wg-money {
+  width: 100%;
+  font-size: 1rem;
+}
+.wg-out small {
+  display: block;
+  color: var(--muted);
+}
+.wg-out b {
+  font-size: 1.25rem;
+}
+@media (max-width: 600px) {
+  /* The days stay one line that moves sideways by itself. */
+  .wg-days {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .wg-days > * {
+    flex: none;
+  }
+  .wg-search {
+    max-width: none;
+  }
 }
