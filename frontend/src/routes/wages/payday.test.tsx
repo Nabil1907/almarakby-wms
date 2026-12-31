@@ -203,6 +203,18 @@ it('without wages.pay there is nothing to press', async () => {
   expect(screen.queryByRole('button', { name: /اصرف|إلغاء/ })).toBeNull();
 });
 
+it('the list can be printed for the week on the page, by whoever may only look too', async () => {
+  URL.createObjectURL = vi.fn(() => 'blob:paper');
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  show({}, ['wages.view'], { 'GET /wages/payday/pdf': new Response('%PDF') });
+  await screen.findByRole('table');
+  fireEvent.click(button('اطبع الكشف'));
+  await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
+  const asked = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+  expect(asked.at(-1)).toMatch(/\/wages\/payday\/pdf\?factoryId=f1&week=2030-01-05$/);
+});
+
 it('the menu marks one page at a time', () => {
   const at = (path: string) =>
     OPS_NAV.filter((e): e is NavItem => e !== 'sep' && e.to.startsWith('/wages'))
@@ -266,4 +278,5 @@ it('the statement shows the sum, both tables, and the week that an old line corr
   expect(screen.getByText('عليه من قبل كده').nextSibling).toHaveTextContent('150 ج');
   expect(screen.getByText('تصحيح لأسبوع 12/29 بعد ما اتقبض')).toBeInTheDocument();
   expect(button('اصرف 650.50 ج')).toBeEnabled();
+  expect(button('اطبع كشف بتوقيعه')).toBeEnabled();
 });

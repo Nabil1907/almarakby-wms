@@ -1913,6 +1913,7 @@ export const ar = {
     noPrice: 'ناقص سعر',
     notYet: 'لسه',
     payday: {
+      print: 'اطبع الكشف',
       title: 'قبض الصنايعية',
       sub: (from: string, to: string, payday: string) =>
         `من السبت ${from} للجمعة ${to}. القبض السبت ${payday}`,
@@ -1974,6 +1975,7 @@ export const ar = {
       cancelled: 'القبض اتلغى وحسابه رجع مفتوح',
     },
     statement: {
+      print: 'اطبع كشف بتوقيعه',
       plain: 'كشف حساب',
       title: (name: string) => `كشف حساب ${name}`,
       week: (from: string, to: string) => `من السبت ${from} للجمعة ${to}`,

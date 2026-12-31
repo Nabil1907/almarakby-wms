@@ -8,12 +8,14 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Authenticated, RequirePermission } from '../../common/decorators';
 import { WageAdvancesService } from './wage-advances.service';
 import { WagePayService } from './wage-pay.service';
 import { WagePaydayService } from './wage-payday.service';
+import { WagePrintService } from './wage-print.service';
 import { WagePricesService } from './wage-prices.service';
 import { WageSetupService } from './wage-setup.service';
 import {
@@ -38,6 +40,7 @@ export class WagesController {
     private readonly advances: WageAdvancesService,
     private readonly payday: WagePaydayService,
     private readonly payments: WagePayService,
+    private readonly prints: WagePrintService,
   ) {}
 
   /** Whether pay has started, and the weeks the pages offer. For anyone with a key of the module. */
@@ -93,6 +96,18 @@ export class WagesController {
     return this.payday.list(q.factoryId, q.week);
   }
 
+  @Get('payday/pdf')
+  @RequirePermission('wages.view')
+  async listPdf(@Query() q: PaydayQuery) {
+    return pdf(await this.prints.list(q.factoryId, q.week), 'wages');
+  }
+
+  @Get('workers/:id/statement/pdf')
+  @RequirePermission('wages.view')
+  async statementPdf(@Param('id', ParseUUIDPipe) id: string, @Query() q: WeekQuery) {
+    return pdf(await this.prints.statement(id, q.week), 'wage-statement');
+  }
+
   @Get('workers/:id/statement')
   @RequirePermission('wages.view')
   statement(@Param('id', ParseUUIDPipe) id: string, @Query() q: WeekQuery) {
@@ -113,3 +128,9 @@ export class WagesController {
     return this.payments.cancel(id, dto.reason);
   }
 }
+
+const pdf = (file: Buffer, name: string) =>
+  new StreamableFile(file, {
+    type: 'application/pdf',
+    disposition: `inline; filename="${name}.pdf"`,
+  });

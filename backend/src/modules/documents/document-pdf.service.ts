@@ -344,6 +344,66 @@ export interface ProductionWeeklyPrintData extends ProductionPaper {
   }[];
 }
 
+type WagePaper = Omit<ProductionPaper, 'copies'>;
+
+/** كشف قبض الصنايعية: a row for each craftsman. The amounts are written already. */
+export interface WageListPrintData extends WagePaper {
+  doc: {
+    titleAr: string;
+    number: string;
+    from: string;
+    to: string;
+    payday: string;
+    factory: string;
+  };
+  rows: {
+    name: string;
+    stations: string;
+    pieces: number;
+    pay: string | null;
+    owed: string | null;
+    taken: string;
+    parts: { label: string; amount: string }[];
+    net: string | null;
+    note: string | null;
+  }[];
+  totals: { pieces: string; pay: string; taken: string; net: string; people: number };
+}
+
+interface WageLine {
+  weekday: string;
+  day: string;
+  corrects: string | null;
+}
+/** كشف حساب صنايعي: the work, the money taken, what is behind "from before", and the sum. */
+export interface WageStatementPrintData extends WagePaper {
+  doc: {
+    titleAr: string;
+    number: string;
+    worker: string;
+    stations: string;
+    from: string;
+    to: string;
+    factory: string;
+    note: string | null;
+    paidBy: string;
+  };
+  tables: {
+    title: string;
+    work?: (WageLine & {
+      step: string;
+      seriesNo: string;
+      qty: number;
+      price: string | null;
+      amount: string | null;
+    })[];
+    workTotal?: { pieces: number; pay: string | null };
+    money?: (WageLine & { kind: string; amount: string })[];
+    empty?: string | null;
+  }[];
+  sum: { label: string; amount: string }[];
+}
+
 /** Finished goods keep the approved wording (pieces); fabric names its unit on every line. */
 function pricedLines(lines: PricedPrintLine[]) {
   if (!lines.some((l) => l.unit)) return { lines };
@@ -424,6 +484,14 @@ export class DocumentPdfService {
 
   renderProductionWeekly(data: ProductionWeeklyPrintData): Promise<Buffer> {
     return this.renderer.renderPdf('production-weekly', data as unknown as Record<string, unknown>);
+  }
+
+  renderWageList(data: WageListPrintData): Promise<Buffer> {
+    return this.renderer.renderPdf('wage-list', data as unknown as Record<string, unknown>);
+  }
+
+  renderWageStatement(data: WageStatementPrintData): Promise<Buffer> {
+    return this.renderer.renderPdf('wage-statement', data as unknown as Record<string, unknown>);
   }
 
   renderFinishedReceipt(data: FinishedReceiptPrintData): Promise<Buffer> {

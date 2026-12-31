@@ -6,6 +6,7 @@ import { useUrlFilters } from '../../components/filter-toolbar';
 import { KpiCard, KpiRow } from '../../components/kpi';
 import { LoadError } from '../../components/load-error';
 import { PageHeader } from '../../components/page-header';
+import { PrintButton } from '../../components/print-button';
 import { S } from '../../i18n';
 import { qs } from '../../lib/master-data';
 import { useName } from '../../lib/name';
@@ -62,17 +63,27 @@ function PaydayPage({ startWeek }: { startWeek: string }) {
           data && t.sub(dayMonth(data.week.from), dayMonth(data.week.to), dayMonth(data.payday))
         }
         actions={
-          data?.isPayable &&
-          paying.mayPay && (
-            <button
-              type="button"
-              className="ds-btn primary"
-              disabled={due.length === 0 || paying.busy}
-              onClick={() => paying.pay(due)}
-            >
-              <IconCash size={18} aria-hidden />{' '}
-              {narrowed ? t.payShown(due.length) : t.payAll(due.length)}
-            </button>
+          data &&
+          factory && (
+            <>
+              <PrintButton
+                path={`/wages/payday/pdf${qs({ factoryId: factory.id, week: data.week.from })}`}
+                fileName={`wages-${data.payday}`}
+                perms={['wages.view']}
+                label={t.print}
+              />
+              {data.isPayable && paying.mayPay && (
+                <button
+                  type="button"
+                  className="ds-btn primary"
+                  disabled={due.length === 0 || paying.busy}
+                  onClick={() => paying.pay(due)}
+                >
+                  <IconCash size={18} aria-hidden />{' '}
+                  {narrowed ? t.payShown(due.length) : t.payAll(due.length)}
+                </button>
+              )}
+            </>
           )
         }
       />

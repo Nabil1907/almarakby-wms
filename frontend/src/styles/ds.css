@@ -2817,6 +2817,9 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   border: 0;
   border-radius: 0;
 }
+.wg-tbl.in :is(td, th) {
+  padding-inline: 11px;
+}
 .wg-before {
   margin-top: 24px;
 }

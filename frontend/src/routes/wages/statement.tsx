@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/empty-state';
 import { useUrlFilters } from '../../components/filter-toolbar';
 import { PagePending } from '../../components/load-error';
 import { PageHeader } from '../../components/page-header';
+import { PrintButton } from '../../components/print-button';
 import { S } from '../../i18n';
 import { formatDateTime } from '../../lib/format';
 import { qs } from '../../lib/master-data';
@@ -67,16 +68,24 @@ function StatementPage({ startWeek }: { startWeek: string }) {
           .filter(Boolean)
           .join(S.prod.comma)}
         actions={
-          canPay && (
-            <button
-              type="button"
-              className="ds-btn primary"
-              disabled={paying.busy}
-              onClick={() => paying.pay([account])}
-            >
-              <IconCash size={18} aria-hidden /> {S.wages.pay.payAmount(formatPay(account.net!))}
-            </button>
-          )
+          <>
+            <PrintButton
+              path={`/wages/workers/${data.worker.id}/statement/pdf${qs({ week: week.from })}`}
+              fileName={`wage-statement-${week.from}`}
+              perms={['wages.view']}
+              label={t.print}
+            />
+            {canPay && (
+              <button
+                type="button"
+                className="ds-btn primary"
+                disabled={paying.busy}
+                onClick={() => paying.pay([account])}
+              >
+                <IconCash size={18} aria-hidden /> {S.wages.pay.payAmount(formatPay(account.net!))}
+              </button>
+            )}
+          </>
         }
       />
       <div className="ds-toolbar">

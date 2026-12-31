@@ -1,0 +1,65 @@
+{{!-- page: A4 portrait --}}
+{{!-- كشف قبض الصنايعية (WG-16). Not part of the approved print pack: the sheet the craftsmen sign on payday, built from
+     the pack's header, grid and classes. A row for each craftsman; the last column stays empty for the signature. --}}
+<style>
+  .wage-list table.grid { margin-top: 1mm; }
+  .wage-list tr { break-inside: avoid; }
+  .wage-list table.grid tbody td { height: 10mm; padding-top: .6mm; padding-bottom: .6mm; line-height: 1.25; }
+  /* Once, at the end of the list; not at the foot of every page. */
+  .wage-list tfoot { display: table-row-group; }
+  .wage-list .sign-here { width: 36mm; }
+  .wage-list .name { font-weight: 500; }
+  .wage-list .net { font-weight: 700; }
+  .wage-end { break-inside: avoid; }
+</style>
+<div class="wage-list">
+{{> header titleAr=doc.titleAr titleEn="Craftsmen's pay"}}
+<section class="meta c4">
+  <div class="field"><span class="k">من السبت</span><span class="v num">{{doc.from}}</span></div>
+  <div class="field"><span class="k">للجمعة</span><span class="v num">{{doc.to}}</span></div>
+  <div class="field"><span class="k">القبض السبت</span><span class="v num">{{doc.payday}}</span></div>
+  <div class="field"><span class="k">المصنع</span><span class="v">{{doc.factory}}</span></div>
+</section>
+<table class="grid">
+  <thead><tr>
+    <th>م</th>
+    <th>الصنايعي<span class="en">Craftsman</span></th>
+    <th>المكنة<span class="en">Machine</span></th>
+    <th>القطع<span class="en">Pieces</span></th>
+    <th>أجره<span class="en">Pay</span></th>
+    <th>خد قبل القبض<span class="en">Taken</span></th>
+    <th>يقبض<span class="en">Net</span></th>
+    <th class="sign-here">التوقيع<span class="en">Signature</span></th>
+  </tr></thead>
+  <tbody>
+    {{#each rows}}
+    <tr>
+      <td class="n">{{inc @index}}</td>
+      <td class="name">{{name}}</td>
+      <td class="muted">{{stations}}</td>
+      <td class="c num">{{pieces}}</td>
+      <td class="c">{{#if pay}}<span class="num">{{pay}}</span>{{else}}من غير سعر{{/if}}{{#if owed}}<span class="subcode">وليه من قبل كده <span class="num">{{owed}}</span></span>{{/if}}</td>
+      <td class="c"><span class="num">{{taken}}</span>{{#if parts}}<span class="subcode">{{#each parts}}{{#if @index}} + {{/if}}{{label}} <span class="num">{{amount}}</span>{{/each}}</span>{{/if}}</td>
+      <td class="c net">{{#if net}}<span class="num">{{net}}</span>{{else}}—{{/if}}{{#if note}}<span class="subcode">{{note}}</span>{{/if}}</td>
+      <td></td>
+    </tr>
+    {{/each}}
+  </tbody>
+  <tfoot><tr>
+    <td colspan="3" class="label">الإجمالي</td>
+    <td class="num">{{totals.pieces}}</td>
+    <td class="num">{{totals.pay}}</td>
+    <td class="num">{{totals.taken}}</td>
+    <td class="num">{{totals.net}}</td>
+    <td></td>
+  </tr></tfoot>
+</table>
+<div class="wage-end">
+<div class="summary"><div class="note">المطلوب للقبض <b class="num">{{totals.net}}</b> جنيه لعدد <span class="num">{{totals.people}}</span>. اللي حسابه بيترحّل أو لسه من غير سعر مش داخل فيه.</div></div>
+<section class="signs c2">
+  <div class="sign"><div class="line"></div><div class="who">اللي صرف</div></div>
+  <div class="sign"><div class="line"></div><div class="who">الاعتماد</div></div>
+</section>
+{{> footer}}
+</div>
+</div>

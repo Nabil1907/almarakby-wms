@@ -1979,6 +1979,7 @@ export const en: Dict = {
     noPrice: 'No price',
     notYet: 'Not yet',
     payday: {
+      print: 'Print the list',
       title: 'Payday',
       sub: (from, to, payday) => `Saturday ${from} to Friday ${to}. Paid on Saturday ${payday}`,
       payAll: (n) => `Pay all (${n})`,
@@ -2033,6 +2034,7 @@ export const en: Dict = {
       cancelled: 'Payment cancelled; the account is open again',
     },
     statement: {
+      print: 'Print to sign',
       plain: 'Statement',
       title: (name) => `Statement of ${name}`,
       week: (from, to) => `Saturday ${from} to Friday ${to}`,
@@ -2051,7 +2053,7 @@ export const en: Dict = {
       step: 'Step',
       series: 'Series',
       count: 'Count',
-      price: 'Price of a piece',
+      price: 'Price',
       kind: 'Kind',
       amount: 'Amount',
       total: 'Total',
