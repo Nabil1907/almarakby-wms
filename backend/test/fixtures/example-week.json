@@ -1,0 +1,704 @@
+{
+  "note": "Invented data, the same as in the design pictures. Money in EGP.",
+  "week": {
+    "from": "2026-12-26",
+    "to": "2027-01-01",
+    "payday": "2027-01-02"
+  },
+  "prices": [
+    {
+      "part": "JACKET",
+      "step": "جيب بره",
+      "price": 14
+    },
+    {
+      "part": "JACKET",
+      "step": "جيب جوه",
+      "price": 12
+    },
+    {
+      "part": "JACKET",
+      "step": "جيب صدر",
+      "price": 10
+    },
+    {
+      "part": "JACKET",
+      "step": "سحب مسره",
+      "price": 11
+    },
+    {
+      "part": "JACKET",
+      "step": "طبق",
+      "price": 10
+    },
+    {
+      "part": "JACKET",
+      "step": "تركيب لياقه",
+      "price": 16
+    },
+    {
+      "part": "JACKET",
+      "step": "قلب",
+      "price": 12
+    },
+    {
+      "part": "JACKET",
+      "step": "تحضير كم",
+      "price": 9
+    },
+    {
+      "part": "JACKET",
+      "step": "تركيب كم",
+      "price": 18
+    },
+    {
+      "part": "JACKET",
+      "step": "جواري",
+      "price": 10
+    },
+    {
+      "part": "JACKET",
+      "step": "البنات",
+      "price": null
+    }
+  ],
+  "craftsmen": [
+    {
+      "name": "حسن",
+      "stations": "مكنة 1",
+      "output": [
+        {
+          "date": "2026-12-26",
+          "series": "S2",
+          "step": "جيب بره",
+          "qty": 52
+        },
+        {
+          "date": "2026-12-29",
+          "series": "S5",
+          "step": "جيب بره",
+          "qty": 48
+        },
+        {
+          "date": "2026-12-31",
+          "series": "S6",
+          "step": "جيب بره",
+          "qty": 40
+        },
+        {
+          "date": "2027-01-01",
+          "series": "S7",
+          "step": "جيب بره",
+          "qty": 36
+        }
+      ],
+      "pocketMoney": [
+        {
+          "date": "2026-12-26",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-28",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-29",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-30",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-31",
+          "amount": 150
+        }
+      ],
+      "advances": [],
+      "expected": {
+        "payday": {
+          "pieces": 176,
+          "piecePay": 2464,
+          "pocketMoney": 750,
+          "advances": 0,
+          "before": 0,
+          "net": 1714,
+          "state": "DUE"
+        },
+        "thursdayBeforeTodaysMoney": {
+          "piecePay": 1960,
+          "takenBefore": 600,
+          "left": 1360
+        }
+      }
+    },
+    {
+      "name": "كمال",
+      "stations": "مكنة 2",
+      "output": [
+        {
+          "date": "2026-12-28",
+          "series": "S2",
+          "step": "جيب جوه",
+          "qty": 52
+        },
+        {
+          "date": "2026-12-29",
+          "series": "S5",
+          "step": "جيب جوه",
+          "qty": 48
+        },
+        {
+          "date": "2026-12-31",
+          "series": "S6",
+          "step": "جيب جوه",
+          "qty": 40
+        },
+        {
+          "date": "2027-01-01",
+          "series": "S7",
+          "step": "جيب جوه",
+          "qty": 36
+        }
+      ],
+      "pocketMoney": [
+        {
+          "date": "2026-12-26",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-28",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-30",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-31",
+          "amount": 150
+        }
+      ],
+      "advances": [],
+      "expected": {
+        "payday": {
+          "pieces": 176,
+          "piecePay": 2112,
+          "pocketMoney": 600,
+          "advances": 0,
+          "before": 0,
+          "net": 1512,
+          "state": "DUE"
+        },
+        "thursdayBeforeTodaysMoney": {
+          "piecePay": 1680,
+          "takenBefore": 450,
+          "left": 1230
+        }
+      }
+    },
+    {
+      "name": "نادر",
+      "stations": "مكنة 3 و8",
+      "output": [
+        {
+          "date": "2026-12-26",
+          "series": "S2",
+          "step": "جيب صدر",
+          "qty": 52
+        },
+        {
+          "date": "2026-12-29",
+          "series": "S5",
+          "step": "جيب صدر",
+          "qty": 48
+        },
+        {
+          "date": "2026-12-30",
+          "series": "S2",
+          "step": "تحضير كم",
+          "qty": 52
+        },
+        {
+          "date": "2026-12-31",
+          "series": "S5",
+          "step": "تحضير كم",
+          "qty": 48
+        },
+        {
+          "date": "2027-01-01",
+          "series": "S6",
+          "step": "تحضير كم",
+          "qty": 40
+        }
+      ],
+      "pocketMoney": [
+        {
+          "date": "2026-12-26",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-28",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-29",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-30",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-31",
+          "amount": 150
+        }
+      ],
+      "advances": [],
+      "beforeThisWeek": {
+        "pocketMoney": [
+          {
+            "date": "2026-12-24",
+            "amount": 150
+          }
+        ],
+        "output": []
+      },
+      "expected": {
+        "payday": {
+          "pieces": 240,
+          "piecePay": 2260,
+          "pocketMoney": 750,
+          "advances": 0,
+          "before": -150,
+          "net": 1360,
+          "state": "DUE"
+        },
+        "thursdayBeforeTodaysMoney": {
+          "piecePay": 1900,
+          "takenBefore": 750,
+          "left": 1150
+        }
+      }
+    },
+    {
+      "name": "رمضان",
+      "stations": "مكنة 4",
+      "output": [
+        {
+          "date": "2026-12-28",
+          "series": "S2",
+          "step": "سحب مسره",
+          "qty": 52
+        },
+        {
+          "date": "2026-12-30",
+          "series": "S5",
+          "step": "سحب مسره",
+          "qty": 48
+        },
+        {
+          "date": "2026-12-31",
+          "series": "S6",
+          "step": "سحب مسره",
+          "qty": 40
+        }
+      ],
+      "pocketMoney": [
+        {
+          "date": "2026-12-26",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-28",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-29",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-30",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-31",
+          "amount": 100
+        }
+      ],
+      "advances": [],
+      "expected": {
+        "payday": {
+          "pieces": 140,
+          "piecePay": 1540,
+          "pocketMoney": 500,
+          "advances": 0,
+          "before": 0,
+          "net": 1040,
+          "state": "DUE"
+        },
+        "thursdayBeforeTodaysMoney": {
+          "piecePay": 1540,
+          "takenBefore": 400,
+          "left": 1140
+        }
+      }
+    },
+    {
+      "name": "طارق",
+      "stations": "مكنة 5",
+      "output": [
+        {
+          "date": "2026-12-28",
+          "series": "S2",
+          "step": "طبق",
+          "qty": 52
+        },
+        {
+          "date": "2026-12-30",
+          "series": "S5",
+          "step": "طبق",
+          "qty": 48
+        },
+        {
+          "date": "2027-01-01",
+          "series": "S6",
+          "step": "طبق",
+          "qty": 40
+        }
+      ],
+      "pocketMoney": [
+        {
+          "date": "2026-12-26",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-29",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-30",
+          "amount": 100
+        }
+      ],
+      "advances": [],
+      "expected": {
+        "payday": {
+          "pieces": 140,
+          "piecePay": 1400,
+          "pocketMoney": 300,
+          "advances": 0,
+          "before": 0,
+          "net": 1100,
+          "state": "DUE"
+        },
+        "thursdayBeforeTodaysMoney": {
+          "piecePay": 1000,
+          "takenBefore": 300,
+          "left": 700
+        }
+      }
+    },
+    {
+      "name": "محمود",
+      "stations": "مكنة 6",
+      "output": [
+        {
+          "date": "2026-12-28",
+          "series": "S2",
+          "step": "تركيب لياقه",
+          "qty": 52
+        },
+        {
+          "date": "2026-12-30",
+          "series": "S5",
+          "step": "تركيب لياقه",
+          "qty": 48
+        },
+        {
+          "date": "2026-12-31",
+          "series": "S6",
+          "step": "تركيب لياقه",
+          "qty": 40
+        },
+        {
+          "date": "2027-01-01",
+          "series": "S7",
+          "step": "تركيب لياقه",
+          "qty": 20
+        }
+      ],
+      "pocketMoney": [
+        {
+          "date": "2026-12-26",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-28",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-29",
+          "amount": 150
+        },
+        {
+          "date": "2026-12-31",
+          "amount": 150
+        }
+      ],
+      "advances": [
+        {
+          "date": "2026-12-29",
+          "amount": 500
+        }
+      ],
+      "expected": {
+        "payday": {
+          "pieces": 160,
+          "piecePay": 2560,
+          "pocketMoney": 600,
+          "advances": 500,
+          "before": 0,
+          "net": 1460,
+          "state": "DUE"
+        },
+        "thursdayBeforeTodaysMoney": {
+          "piecePay": 2240,
+          "takenBefore": 950,
+          "left": 1290
+        }
+      }
+    },
+    {
+      "name": "منى",
+      "stations": "مكنة 7",
+      "output": [
+        {
+          "date": "2026-12-29",
+          "series": "S2",
+          "step": "قلب",
+          "qty": 52
+        },
+        {
+          "date": "2026-12-30",
+          "series": "S5",
+          "step": "قلب",
+          "qty": 48
+        },
+        {
+          "date": "2027-01-01",
+          "series": "S6",
+          "step": "قلب",
+          "qty": 40
+        }
+      ],
+      "pocketMoney": [
+        {
+          "date": "2026-12-26",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-28",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-30",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-31",
+          "amount": 100
+        }
+      ],
+      "advances": [],
+      "expected": {
+        "payday": {
+          "pieces": 140,
+          "piecePay": 1680,
+          "pocketMoney": 400,
+          "advances": 0,
+          "before": 0,
+          "net": 1280,
+          "state": "DUE"
+        },
+        "thursdayBeforeTodaysMoney": {
+          "piecePay": 1200,
+          "takenBefore": 300,
+          "left": 900
+        }
+      }
+    },
+    {
+      "name": "سعيد",
+      "stations": "مكنة 9",
+      "output": [
+        {
+          "date": "2026-12-30",
+          "series": "S2",
+          "step": "تركيب كم",
+          "qty": 52
+        },
+        {
+          "date": "2026-12-31",
+          "series": "S5",
+          "step": "تركيب كم",
+          "qty": 48
+        },
+        {
+          "date": "2027-01-01",
+          "series": "S6",
+          "step": "تركيب كم",
+          "qty": 30
+        }
+      ],
+      "pocketMoney": [
+        {
+          "date": "2026-12-26",
+          "amount": 200
+        },
+        {
+          "date": "2026-12-28",
+          "amount": 200
+        },
+        {
+          "date": "2026-12-29",
+          "amount": 200
+        },
+        {
+          "date": "2026-12-30",
+          "amount": 200
+        },
+        {
+          "date": "2026-12-31",
+          "amount": 200
+        }
+      ],
+      "advances": [],
+      "expected": {
+        "payday": {
+          "pieces": 130,
+          "piecePay": 2340,
+          "pocketMoney": 1000,
+          "advances": 0,
+          "before": 0,
+          "net": 1340,
+          "state": "DUE"
+        },
+        "thursdayBeforeTodaysMoney": {
+          "piecePay": 1800,
+          "takenBefore": 800,
+          "left": 1000
+        }
+      }
+    },
+    {
+      "name": "رجب",
+      "stations": "مكنة 10",
+      "output": [
+        {
+          "date": "2026-12-31",
+          "series": "S2",
+          "step": "جواري",
+          "qty": 52
+        },
+        {
+          "date": "2027-01-01",
+          "series": "S5",
+          "step": "جواري",
+          "qty": 16
+        }
+      ],
+      "pocketMoney": [
+        {
+          "date": "2026-12-26",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-28",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-29",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-30",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-31",
+          "amount": 100
+        }
+      ],
+      "advances": [
+        {
+          "date": "2026-12-28",
+          "amount": 400
+        }
+      ],
+      "expected": {
+        "payday": {
+          "pieces": 68,
+          "piecePay": 680,
+          "pocketMoney": 500,
+          "advances": 400,
+          "before": 0,
+          "net": -220,
+          "state": "CARRIED"
+        },
+        "thursdayBeforeTodaysMoney": {
+          "piecePay": 520,
+          "takenBefore": 800,
+          "left": -280
+        }
+      }
+    },
+    {
+      "name": "ميرفت",
+      "stations": "ترابيزة T1",
+      "output": [
+        {
+          "date": "2026-12-31",
+          "series": "S2",
+          "step": "البنات",
+          "qty": 44
+        }
+      ],
+      "pocketMoney": [
+        {
+          "date": "2026-12-26",
+          "amount": 100
+        },
+        {
+          "date": "2026-12-29",
+          "amount": 100
+        }
+      ],
+      "advances": [],
+      "expected": {
+        "payday": {
+          "pieces": 44,
+          "piecePay": null,
+          "pocketMoney": 200,
+          "advances": 0,
+          "before": 0,
+          "net": null,
+          "state": "MISSING_PRICE"
+        },
+        "thursdayBeforeTodaysMoney": {
+          "piecePay": null,
+          "takenBefore": 200,
+          "left": null
+        }
+      }
+    }
+  ],
+  "expectedTotals": {
+    "pieces": 1414,
+    "piecePay": 17036,
+    "pocketMoney": 5600,
+    "advances": 900,
+    "toPay": 10806,
+    "craftsmenToPay": 8
+  }
+}

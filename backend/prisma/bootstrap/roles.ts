@@ -120,6 +120,9 @@ export const ROLE_DEFS: readonly RoleDef[] = [
       'reports.view',
       'export.excel',
       'audit.view',
+      'wages.view',
+      'wages.advance',
+      'wages.pay',
     ],
   },
   {
@@ -168,6 +171,10 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'production.correct',
     'items.add',
     'items.complete',
+    'wages.view',
+    'wages.advance',
+    'wages.pay',
+    'wages.prices',
   ],
   purchasing_sales: ['imports.run'],
   warehouse_manager: [
@@ -217,6 +224,9 @@ const LATER_DEFAULTS: Record<string, readonly PermissionKey[]> = {
     'supplier_accounts.pay',
     'customer_accounts.view',
     'customer_accounts.pay',
+    'wages.view',
+    'wages.advance',
+    'wages.pay',
   ],
   invoicing: [
     'finished.view',

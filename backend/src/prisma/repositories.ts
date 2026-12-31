@@ -57,6 +57,10 @@ import { UnitRepository } from '../modules/catalog/unit.repository';
 import { UsageRepository } from '../modules/usage/usage.repository';
 import { UserRepository } from '../modules/users/user.repository';
 import { UserRoleRepository } from '../modules/users/user-role.repository';
+import { WageAccountRepository } from '../modules/wages/wage-account.repository';
+import { WageAdvanceRepository } from '../modules/wages/wage-advance.repository';
+import { WagePriceRepository } from '../modules/wages/wage-price.repository';
+import { WageSettlementRepository } from '../modules/wages/wage-settlement.repository';
 import { WorkerRepository } from '../modules/production/worker.repository';
 import { WorkstationRepository } from '../modules/production/workstation.repository';
 import { WarehouseRepository } from '../modules/structure/warehouse.repository';
@@ -122,6 +126,10 @@ export const REPOSITORIES = [
   UsageRepository,
   UserRepository,
   UserRoleRepository,
+  WageAccountRepository,
+  WageAdvanceRepository,
+  WagePriceRepository,
+  WageSettlementRepository,
   WarehouseRepository,
   WorkerRepository,
   WorkstationRepository,

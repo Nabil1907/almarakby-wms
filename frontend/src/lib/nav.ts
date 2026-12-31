@@ -9,6 +9,7 @@ import {
   IconScissors,
   IconTruckReturn,
   IconBuildingFactory2,
+  IconCash,
   IconChecks,
   IconClipboardCheck,
   IconCoin,
@@ -57,6 +58,8 @@ export interface NavItem {
   perms?: readonly string[];
   /** Matches by prefix (the dashboard matches only "/"). */
   exact?: boolean;
+  /** With `exact`: pages opened from this one, under another address. */
+  under?: string;
   /** Hidden until this part of the system is switched on in the settings. */
   feature?: 'customerAccounts';
 }
@@ -228,6 +231,36 @@ export const OPS_NAV: NavEntry[] = [
     to: '/production/machines',
     icon: IconNeedleThread,
     perms: ['production.view'],
+  },
+  'sep',
+  {
+    key: 'wages',
+    get label() {
+      return S.wages.nav.payday;
+    },
+    to: '/wages',
+    icon: IconCash,
+    exact: true,
+    under: '/wages/worker',
+    perms: ['wages.view'],
+  },
+  {
+    key: 'wageAdvances',
+    get label() {
+      return S.wages.nav.advances;
+    },
+    to: '/wages/advances',
+    icon: IconCash,
+    perms: ['wages.advance'],
+  },
+  {
+    key: 'wagePrices',
+    get label() {
+      return S.wages.nav.prices;
+    },
+    to: '/wages/prices',
+    icon: IconCash,
+    perms: ['wages.view'],
   },
   'sep',
   {
@@ -559,6 +592,14 @@ export const OPS_SECTIONS: NavSection[] = [
     ],
   },
   {
+    key: 's-wages',
+    get label() {
+      return S.menu.wages;
+    },
+    icon: IconCash,
+    pages: ['wages', 'wageAdvances', 'wagePrices'],
+  },
+  {
     key: 's-sales',
     get label() {
       return S.menu.sales;
@@ -637,6 +678,8 @@ export function menuSections(sections: NavSection[], visible: NavEntry[]): MenuS
 }
 
 export const isActive = (item: NavItem, pathname: string) =>
-  item.exact ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
+  item.exact
+    ? pathname === item.to || (!!item.under && pathname.startsWith(`${item.under}/`))
+    : pathname === item.to || pathname.startsWith(`${item.to}/`);
 
 export type { Icon };

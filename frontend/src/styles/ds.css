@@ -2605,3 +2605,239 @@ body:has(.ds-drawer) .ds-toasts[data-position='top-right'] {
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
 }
+
+/* الأجور */
+.wg-tbl {
+  max-height: none;
+}
+.wg-tbl td,
+.wg-tbl th {
+  padding-block: 9px;
+}
+.wg-tbl tbody th {
+  padding-inline: 14px;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: start;
+  white-space: nowrap;
+}
+.wg-tbl :is(td, tbody th) small {
+  display: block;
+  font-weight: 400;
+}
+.wg-tbl tbody tr:last-child th {
+  border-bottom: 0;
+}
+.ds-input.wg-money {
+  width: 110px;
+  text-align: start;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.wg-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+}
+.ds-chipbtn.soft.on {
+  background: var(--tint);
+  color: var(--ink);
+  border-color: var(--line2);
+  font-weight: 700;
+}
+.wg-start {
+  max-width: 640px;
+  padding: 20px;
+  margin-top: 20px;
+}
+.wg-start p {
+  color: var(--muted);
+  margin: 6px 0 16px;
+}
+.wg-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.wg-end {
+  margin-inline-start: auto;
+}
+.wg-search {
+  max-width: 420px;
+}
+.wg-gap {
+  margin-inline-start: 8px;
+}
+.wg-days {
+  align-items: center;
+}
+.wg-days .ds-chipbtn {
+  white-space: nowrap;
+}
+.ds-chipbtn.off:not(.on) {
+  background: var(--surface2);
+  color: var(--muted);
+}
+.wg-days .ds-chipbtn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.wg-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.wg-card {
+  padding: 12px 14px;
+}
+.wg-card .hd {
+  min-height: 0;
+  padding: 0;
+}
+.wg-card .hd > span {
+  font-size: 0.88rem;
+  text-align: end;
+}
+.wg-card .hd b {
+  font-weight: 500;
+}
+.wg-card small {
+  display: block;
+}
+.wg-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 0.88rem;
+}
+.wg-two .ds-input.wg-money {
+  width: 100%;
+  font-size: 1rem;
+}
+.wg-out small {
+  display: block;
+  color: var(--muted);
+}
+.wg-out b {
+  font-size: 1.25rem;
+}
+@media (max-width: 600px) {
+  /* The days stay one line that moves sideways by itself. */
+  .wg-days {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .wg-days > * {
+    flex: none;
+  }
+  .wg-search {
+    max-width: none;
+  }
+}
+.wg-name {
+  color: var(--ink);
+  text-decoration: none;
+}
+.wg-name:is(:hover, :focus-visible) {
+  color: var(--navy);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.wg-net b {
+  font-size: 1.02rem;
+}
+.wg-act {
+  text-align: end;
+}
+.wg-filters {
+  align-items: center;
+}
+.ds-kpi .wg-kpi {
+  color: var(--ok);
+  font-size: inherit;
+}
+.wg-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.wg-missing svg {
+  color: var(--tape);
+  flex: none;
+}
+.wg-tbl td small.ds-neg {
+  color: var(--warn);
+}
+.wg-missing span {
+  flex: 1 1 220px;
+}
+.wg-missing a {
+  margin-inline-start: auto;
+  color: var(--tape);
+  font-weight: 700;
+}
+.wg-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 18px 26px;
+  margin-bottom: 20px;
+}
+.wg-sum small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.wg-sum b {
+  font-size: 1.4rem;
+  white-space: nowrap;
+}
+.wg-sum i {
+  color: var(--muted);
+  font-size: 1.4rem;
+  font-style: normal;
+}
+.wg-sum .end b {
+  font-size: 1.8rem;
+}
+/* A table that fills a box has the box's border. */
+.wg-tbl.in {
+  border: 0;
+  border-radius: 0;
+}
+.wg-tbl.in :is(td, th) {
+  padding-inline: 11px;
+}
+.wg-before {
+  margin-top: 24px;
+}
+.wg-before summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 20px;
+  cursor: pointer;
+  list-style: none;
+}
+.wg-before summary::-webkit-details-marker {
+  display: none;
+}
+.wg-before summary svg {
+  margin-inline-start: auto;
+}
+.wg-before[open] summary svg {
+  transform: rotate(180deg);
+}

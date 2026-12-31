@@ -37,7 +37,7 @@ export interface BoardCard {
   supervisor: PersonName | null;
   /** Arrival of the oldest pieces still here; null before the start. */
   since: Date | null;
-  /** Working days here, Fridays not counted. */
+  /** Working days here, without the days off. */
   days: number;
   /** Days above the stage's limit; 0 when it is not late. */
   lateDays: number;

@@ -242,8 +242,9 @@ export const REPORTS: readonly ReportDefinition[] = [
     key: 'series-in-production',
     ar: 'السريهات تحت التشغيل',
     en: 'Series in production',
-    noteAr: 'كل سري واقف في أنهي مرحلة دلوقتي، ومن كام يوم. الجمعة مش محسوبة.',
-    noteEn: 'The stage each series is in now, and for how many days. Fridays are not counted.',
+    noteAr: 'كل سري واقف في أنهي مرحلة دلوقتي، ومن كام يوم. الجمعة والحد مش محسوبين.',
+    noteEn:
+      'The stage each series is in now, and for how many days. Fridays and Sundays are not counted.',
     filters: ['factory', 'search'],
     columns: [
       SERIES,

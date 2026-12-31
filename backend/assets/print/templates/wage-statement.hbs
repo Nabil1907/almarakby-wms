@@ -1,0 +1,83 @@
+{{!-- page: A4 portrait --}}
+{{!-- كشف حساب صنايعي (WG-17). Not part of the approved print pack: how the pay of one craftsman for one week came about,
+     built from the pack's header, grid and classes, with a line for the craftsman and one for whoever paid. --}}
+<style>
+  .wage-statement h2 { margin: 4mm 0 1.5mm; font-size: 10.5pt; font-weight: 700; break-after: avoid; }
+  .wage-statement tr { break-inside: avoid; }
+  .wage-statement tfoot { display: table-row-group; }
+  .wage-statement .totals { width: 88mm; margin-top: 4mm; }
+  .wage-statement .totals .row { break-inside: avoid; }
+  .wage-end { break-inside: avoid; }
+</style>
+<div class="wage-statement">
+{{> header titleAr=doc.titleAr titleEn="Craftsman's statement"}}
+<section class="meta c2">
+  <div class="field"><span class="k">الصنايعي</span><span class="v">{{doc.worker}}</span></div>
+  <div class="field"><span class="k">المكنة</span><span class="v">{{doc.stations}}</span></div>
+  <div class="field"><span class="k">الأسبوع</span><span class="v">من السبت <span class="num">{{doc.from}}</span> للجمعة <span class="num">{{doc.to}}</span></span></div>
+  <div class="field"><span class="k">المصنع</span><span class="v">{{doc.factory}}</span></div>
+</section>
+{{#each tables}}
+<h2>{{title}}</h2>
+{{#if work}}
+<table class="grid">
+  <thead><tr>
+    <th>اليوم<span class="en">Day</span></th>
+    <th>الخطوة<span class="en">Step</span></th>
+    <th>السري<span class="en">Series</span></th>
+    <th>العدد<span class="en">Pieces</span></th>
+    <th>سعر القطعة<span class="en">Price</span></th>
+    <th>الأجر<span class="en">Pay</span></th>
+  </tr></thead>
+  <tbody>
+    {{#each work}}
+    <tr>
+      <td>{{weekday}} <span class="num">{{day}}</span>{{#if corrects}}<span class="subcode">تصحيح لأسبوع <span class="num">{{corrects}}</span> بعد ما اتقبض</span>{{/if}}</td>
+      <td>{{step}}</td>
+      <td class="c num">{{seriesNo}}</td>
+      <td class="c num">{{qty}}</td>
+      <td class="c">{{#if price}}<span class="num">{{price}}</span>{{else}}من غير سعر{{/if}}</td>
+      <td class="c num">{{amount}}</td>
+    </tr>
+    {{/each}}
+  </tbody>
+  {{#if workTotal}}<tfoot><tr>
+    <td colspan="3" class="label">الإجمالي</td>
+    <td class="num">{{workTotal.pieces}}</td><td></td><td class="num">{{workTotal.pay}}</td>
+  </tr></tfoot>{{/if}}
+</table>
+{{/if}}
+{{#if money}}
+<table class="grid"{{#if work}} style="margin-top:2mm"{{/if}}>
+  <thead><tr>
+    <th>اليوم<span class="en">Day</span></th>
+    <th>النوع<span class="en">Kind</span></th>
+    <th>المبلغ<span class="en">Amount</span></th>
+  </tr></thead>
+  <tbody>
+    {{#each money}}
+    <tr>
+      <td>{{weekday}} <span class="num">{{day}}</span>{{#if corrects}}<span class="subcode">اتكتب بعد قبض أسبوع <span class="num">{{corrects}}</span></span>{{/if}}</td>
+      <td class="c">{{kind}}</td>
+      <td class="c num">{{amount}}</td>
+    </tr>
+    {{/each}}
+  </tbody>
+</table>
+{{/if}}
+{{#if empty}}<div class="summary"><div class="note">{{empty}}</div></div>{{/if}}
+{{/each}}
+<div class="wage-end">
+<div class="summary" style="display:block">
+  <div class="totals">
+    {{#each sum}}<div class="row"><span>{{label}}</span><span class="num">{{amount}}</span></div>{{/each}}
+  </div>
+</div>
+{{#if doc.note}}<div class="summary"><div class="note">{{doc.note}}</div></div>{{/if}}
+<section class="signs c2">
+  <div class="sign"><div class="line"></div><div class="who">الصنايعي</div><div class="hint">{{doc.worker}}</div></div>
+  <div class="sign"><div class="line"></div><div class="who">اللي صرف</div><div class="hint">{{doc.paidBy}}</div></div>
+</section>
+{{> footer}}
+</div>
+</div>

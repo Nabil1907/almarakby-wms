@@ -12,6 +12,14 @@ export class SettingRepository extends BaseRepository {
     return this.db.setting.findUnique({ where: { key } });
   }
 
+  /** Held until the transaction ends: readers share it, whoever changes the value waits for them. */
+  async lockByKey(key: string, mode: 'SHARE' | 'UPDATE') {
+    if (mode === 'SHARE')
+      await this.db.$queryRaw`SELECT 1 FROM settings WHERE key = ${key} FOR SHARE`;
+    else await this.db.$queryRaw`SELECT 1 FROM settings WHERE key = ${key} FOR UPDATE`;
+    return this.findByKey(key);
+  }
+
   save(key: string, value: Prisma.InputJsonValue, updatedById: string | undefined) {
     return this.db.setting.upsert({
       where: { key },
