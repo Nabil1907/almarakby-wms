@@ -42,6 +42,8 @@ PORT=3000
 TZ=Africa/Cairo
 # Comma-separated list of allowed browser origins
 CORS_ORIGIN=http://localhost:5173
+# Optional: where staff open the system, printed in the codes of the scan cards. Without it, the first CORS_ORIGIN.
+# APP_URL=https://wms.example
 # Optional, at least 8 characters: first password of the `admin` user. Without it the seed makes a random one and
 # saves it in a private file in your home folder.
 ADMIN_INITIAL_PASSWORD=
@@ -192,7 +194,8 @@ The document display number (`F1-R-26/4`) is built in the app (`common/document-
 The stock is a ledger: `stock_movements` rows are only ever inserted, and `stock_balances` is a cached
 projection that must always be rebuildable from the ledger. `audit_log` is append-only too, and so are the
 production moves (`production_moves`, `production_move_lines`), whose projection is `production_balances`, and the
-output of the machines (`production_outputs`).
+output of the machines (`production_outputs`). The codes of the scan cards (`production_tags`) are on paper in the
+factory, so they never change either.
 
 Craftsmen's pay is stricter than a normal table but not append-only: in `wage_advances`, `wage_settlements`,
 `wage_settlement_outputs` and `wage_settlement_advances` a row can only be cancelled, once (`wages_only_cancel()` lets
@@ -231,7 +234,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO wms_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO wms_app;
 
 -- the ledgers: insert and read only
-REVOKE UPDATE, DELETE, TRUNCATE ON audit_log, stock_movements, production_moves, production_move_lines, production_outputs FROM wms_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON audit_log, stock_movements, production_moves, production_move_lines, production_outputs, production_tags FROM wms_app;
 -- pay: a row is cancelled, never deleted
 REVOKE DELETE, TRUNCATE ON wage_advances, wage_settlements, wage_settlement_outputs, wage_settlement_advances FROM wms_app;
 
@@ -997,6 +1000,26 @@ machine or a craftsman takes the craftsman off.
 | ------ | ---------------------------------------------- | ----------------- |
 | GET    | `/production/cards/:seriesId/:itemId/pdf`      | `production.view` |
 | GET    | `/production/output/weekly/pdf?stageId=&week=` | `production.view` |
+
+### Scan cards (كروت المسح)
+
+- A paper with a square code goes with the pieces of each part of a model. Its code (`production_tags`, 8 letters and
+  digits that are not mistaken for each other) is made at the first print; printing again gives the same one. The square
+  holds `<APP_URL>/c/<code>`, so any phone camera opens it, and «امسح» in the app reads it without leaving the app.
+  From the address only the code is used. Changing the system's address makes the printed squares open the old one from
+  the phone's own camera; the camera inside the app still reads them.
+- **A scan never moves anything.** It shows where the pieces are; one press moves them, through the same
+  `/production/start` and `/production/hand-over` as the board. `scanActions` in `frontend/src/lib/production-scan.ts` is
+  the one place that decides which button shows. For ten minutes after pieces arrived, their stage is only told so.
+- When the next stage takes pieces itself, the supervisor who had them gets a notification (`production.taken`).
+- A storekeeper's scan opens the count of the suits that wait for them, and tells them nothing else.
+- The browser's `BarcodeDetector` reads the code where there is one; elsewhere (iPhone) `jsqr`, loaded with the first use
+  of the camera. The camera needs https, or `localhost`.
+
+| Method | Path                                     | Permission                                                            |
+| ------ | ---------------------------------------- | --------------------------------------------------------------------- |
+| GET    | `/production/tags/:seriesId/pdf?itemId=` | `production.view`                                                     |
+| GET    | `/production/scan/:code`                 | signed in; `production.view` or `finished.receive` decides the answer |
 
 ## Craftsmen's pay (الأجور)
 

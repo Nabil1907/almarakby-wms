@@ -40,10 +40,20 @@ export class ProductionBoardService {
   /** Everything the board needs, in one answer. */
   async board(factoryId?: string) {
     const scope = await this.access.visible([VIEW], factoryId);
+    return this.withPeople(scope, this.cards({ scope }));
+  }
+
+  /** The same for one model, for whoever was checked before. */
+  modelBoard(seriesId: string, itemId: string, factoryId: string) {
+    const scope = { factoryIds: [factoryId], warehouseIds: [], warehouseFactoryIds: [] };
+    return this.withPeople(scope, this.cards({ seriesId, itemId }));
+  }
+
+  private async withPeople(scope: VisibleScope, asked: ReturnType<typeof this.cards>) {
     const [stages, supervisors, cards, stores] = await Promise.all([
       this.stages.findAllWithSteps(),
       this.supervisors.findVisible(scope),
-      this.cards({ scope }),
+      asked,
       this.stores(scope),
     ]);
     return {
@@ -268,7 +278,7 @@ export class ProductionBoardService {
 }
 
 type Model = Awaited<ReturnType<ProductionMoveRepository['findModels']>>[number];
-const modelName = (m: Model) => ({
+export const modelName = (m: Model) => ({
   code: m.code,
   base: { nameAr: m.base.nameAr, nameEn: m.base.nameEn },
   variantNameAr: m.variantNameAr,

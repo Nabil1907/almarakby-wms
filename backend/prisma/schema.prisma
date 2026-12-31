@@ -316,6 +316,7 @@ model User {
   productionMovesReceived     ProductionMove[]         @relation("ProductionMoveSupervisor")
   productionMovesCreated      ProductionMove[]         @relation("ProductionMoveCreatedBy")
   productionOutputs           ProductionOutput[]       @relation("ProductionOutputCreatedBy")
+  productionTags              ProductionTag[]
   wagePricesUpdated           WagePrice[]              @relation("WagePriceUpdatedBy")
   wageWorkerPricesUpdated     WageWorkerPrice[]        @relation("WageWorkerPriceUpdatedBy")
   wageAdvancesCreated         WageAdvance[]            @relation("WageAdvanceCreatedBy")
@@ -779,6 +780,7 @@ model Item {
   productionMoves         ProductionMove[]
   productionMoveLines     ProductionMoveLine[]
   productionBalances      ProductionBalance[]
+  productionTags          ProductionTag[]
   productionOutputs       ProductionOutput[]
   productionHandovers     ProductionHandover[]
   productionHandoverLines ProductionHandoverLine[]
@@ -1837,6 +1839,7 @@ model Series {
   planLines           SeriesPlanLine[]
   productionMoves     ProductionMove[]
   productionBalances  ProductionBalance[]
+  productionTags      ProductionTag[]
   productionOutputs   ProductionOutput[]
   productionHandovers ProductionHandover[]
 
@@ -2342,6 +2345,28 @@ model ProductionBalance {
   @@index([itemId])
   @@index([stageId])
   @@map("production_balances")
+}
+
+/// كارت المسح: the code on the card that goes with one part of a model of a series. Printing again uses the same row.
+/// The code is no secret: whoever scans it still needs a login and the right to see that factory.
+model ProductionTag {
+  id          String         @id @default(uuid()) @db.Uuid
+  code        String         @unique
+  seriesId    String         @map("series_id") @db.Uuid
+  /// The style-colour.
+  itemId      String         @map("item_id") @db.Uuid
+  part        ProductionPart
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String         @map("created_by_id") @db.Uuid
+
+  series    Series @relation(fields: [seriesId], references: [id])
+  item      Item   @relation(fields: [itemId], references: [id])
+  createdBy User   @relation(fields: [createdById], references: [id])
+
+  @@unique([seriesId, itemId, part])
+  @@index([itemId])
+  @@index([createdById])
+  @@map("production_tags")
 }
 
 // ───────────────────── Craftsmen's pay (الأجور) ─────────────────────

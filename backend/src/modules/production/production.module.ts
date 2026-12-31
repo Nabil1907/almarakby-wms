@@ -12,6 +12,8 @@ import { ProductionOutputController } from './production-output.controller';
 import { ProductionOutputService } from './production-output.service';
 import { ProductionPeople } from './production-people.service';
 import { ProductionPrintService } from './production-print.service';
+import { ProductionScanController } from './production-scan.controller';
+import { ProductionScanService } from './production-scan.service';
 import { ProductionSetupController } from './production-setup.controller';
 import { ProductionSetupService } from './production-setup.service';
 import { ProductionStoreController } from './production-store.controller';
@@ -26,6 +28,7 @@ import { StoreTaskProvider } from './store-task.provider';
     ProductionMovesController,
     ProductionOutputController,
     ProductionStoreController,
+    ProductionScanController,
   ],
   providers: [
     ProductionPeople,
@@ -35,6 +38,7 @@ import { StoreTaskProvider } from './store-task.provider';
     ProductionOutputService,
     ProductionStoreService,
     ProductionPrintService,
+    ProductionScanService,
     ProductionLateService,
     ProductionLateJob,
     ProductionIntegrityService,

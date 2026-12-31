@@ -11,6 +11,8 @@ export const envSchema = z.object({
   /** Proxies in front of the server; the visitor's address is read past them. */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  /** Where staff open the system, for the codes on the scan cards. Without it, the first address of CORS_ORIGIN. */
+  APP_URL: z.string().url().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

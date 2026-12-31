@@ -7,7 +7,7 @@ import { NotificationService } from '../notifications/notification.service';
 import { AccessService } from '../rbac/access.service';
 import { CUTTING_NO, PARTS, type BoardCard } from './production-board';
 import { ProductionBoardService } from './production-board.service';
-import { isUndoable } from './production-card';
+import { effective, isUndoable } from './production-card';
 import { ProductionLedger, seriesNoOf, type LockedSeries } from './production-ledger.service';
 import { ProductionMoveRepository } from './production-move.repository';
 import type { CutCountDto, HandOverDto, StartDto, UndoDto, WasteDto } from './production-moves.dto';
@@ -92,6 +92,7 @@ export class ProductionMovesService {
         );
       await this.assertReceiver(to, series.factoryId, dto.supervisorId);
       await this.assertSizes(dto.itemId, dto.lines);
+      const giver = !back && dto.supervisorId === userId ? await this.holderOf(dto, from.id) : null;
       await this.ledger.post(series, {
         ...this.header(dto, dto.part, userId),
         kind: back ? 'BACK' : 'FORWARD',
@@ -115,7 +116,7 @@ export class ProductionMovesService {
             ? `${n} ${part.en} of series ${no} came back to you in ${to.nameEn}`
             : `You received ${n} ${part.en} of series ${no} in ${to.nameEn}`,
         });
-      }
+      } else if (giver && giver !== userId) await this.tellGiver(giver, series, dto, to);
     });
   }
 
@@ -256,6 +257,34 @@ export class ProductionMovesService {
     const stage = stages.find((s) => s.id === id);
     if (!stage) throw notFound('المرحلة غير موجودة', 'Stage not found');
     return stage;
+  }
+
+  /** The supervisor who has the pieces of a part in a stage: whoever received the last ones that came. */
+  private async holderOf(
+    dto: Pick<HandOverDto, 'seriesId' | 'itemId' | 'part'>,
+    stageId: string,
+  ): Promise<string | null> {
+    const moves = await this.moves.findMoves(dto.seriesId, dto.itemId);
+    const last = effective(moves)
+      .filter((m) => m.part === dto.part && m.toStageId === stageId && m.kind !== 'ADJUST')
+      .at(-1);
+    return last?.supervisorId ?? null;
+  }
+
+  /** SC-17: the next stage came and took the pieces, so whoever had them hears about it. */
+  private async tellGiver(giver: string, series: LockedSeries, dto: HandOverDto, to: Stage) {
+    const people = await this.supervisors.findUsers([giver, dto.supervisorId]);
+    const taker = people.find((u) => u.id === dto.supervisorId);
+    if (!taker || !people.find((u) => u.id === giver)?.isActive) return;
+    const n = sum(dto.lines);
+    const no = seriesNoOf(series);
+    const part = PART_NAME[dto.part];
+    await this.notifications.notify([giver], {
+      type: 'production.taken',
+      documentId: cardRef(series.id, dto.itemId),
+      titleAr: `${n} ${part.ar} من السري ${no} بقوا مع ${taker.fullNameAr} في ${to.nameAr}`,
+      titleEn: `${taker.fullNameEn ?? taker.fullNameAr} took ${n} ${part.en} of series ${no} in ${to.nameEn}`,
+    });
   }
 
   /** Who answers for cutting: whoever pressed when it is their stage, else the only one linked to it. */

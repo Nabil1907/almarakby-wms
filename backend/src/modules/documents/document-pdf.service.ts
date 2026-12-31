@@ -293,6 +293,26 @@ interface ProductionPaper {
 }
 
 /** كارت التشغيل: a page for each size. What is null or missing is left empty, to be written by hand. */
+/** كروت المسح: a sheet for each model, with a card for each of its parts. */
+export interface ScanCardsPrintData {
+  seriesNo: string;
+  factory: string;
+  customer: string;
+  printedAt: string;
+  models: {
+    model: string;
+    cards: {
+      part: string;
+      code: string;
+      /** An SVG of the square code. */
+      qr: string;
+      countLabel: string;
+      sizes: { size: string; qty: number }[];
+      total: number;
+    }[];
+  }[];
+}
+
 export interface ProductionCardPrintData extends ProductionPaper {
   /** An SVG of the series number, for the scanners. */
   barcode: string;
@@ -480,6 +500,10 @@ export class DocumentPdfService {
 
   renderProductionCard(data: ProductionCardPrintData): Promise<Buffer> {
     return this.renderer.renderPdf('production-card', data as unknown as Record<string, unknown>);
+  }
+
+  renderScanCards(data: ScanCardsPrintData): Promise<Buffer> {
+    return this.renderer.renderPdf('scan-card', data as unknown as Record<string, unknown>);
   }
 
   renderProductionWeekly(data: ProductionWeeklyPrintData): Promise<Buffer> {

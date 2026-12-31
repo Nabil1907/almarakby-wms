@@ -109,6 +109,7 @@ export const MESSAGES_EN: Record<string, string> = {
   ABOVE_SENT: 'The count cannot be above what was sent',
   HANDOVER_CLOSED: 'This hand-over was already received or cancelled',
   MODEL_IN_PRODUCTION: 'This model is in production, so its sizes cannot be taken out of the plan',
+  NO_SCAN_CARDS: 'Nothing in this series goes through the production stages',
   NAME_AR_REQUIRED: 'The Arabic name is required and must contain Arabic letters',
   NAME_EN_REQUIRED: 'The English name is required',
   VALIDATION: 'Invalid data',
